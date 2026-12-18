@@ -116,11 +116,15 @@ shared/      Front end: screens and input (bc_app), room actors (bc_scene),
 shared/generated/  Meshes, textures and font made by tools/export_assets.mjs (do not edit)
 3ds/         libctru + Citro3D adapter
 dsi/         BlocksDS + libnds adapter
-pc/          WebAssembly adapter, software 3D renderer, tiny libc, page shell
-web/         The packed PC build
+shared/fp/   Black Circuit 3D (first person, 3DS): walkable site (bc_walk), front end
+             (bc_fp), software renderer for the PC preview and tests (bc_soft)
+3ds_fp/      Black Circuit 3D 3DS adapter (libctru + Citro3D, with fog)
+pc/          WebAssembly adapters, software 3D renderer, tiny libc, page shells
+web/         The packed PC builds (the director game, and the 3D walk preview)
 tools/       models.js (model builders), export_assets.mjs, import_models.py + b3d.py
              (SCP:CB model import), imported/ (converted SCP-173, SCP:CB credits)
-tests/       core tests with a scripted director, UI fuzzer, host screen preview
+tests/       core tests with a scripted director, UI fuzzer, host screen preview,
+             walk tests and a first-person fuzzer
 ```
 
 The core uses only integers and a fixed LCG, so every build plays the same
@@ -146,6 +150,17 @@ PC (clang 15+ with wasm-ld, and Node.js):
 pc/build_web.sh
 ```
 
+Black Circuit 3D, the first-person walk test (see docs/3DS_FIRST_PERSON_PLAN.md),
+for the 3DS and as a PC preview:
+
+```bash
+docker run --rm -v "$PWD":/src -w /src/3ds_fp devkitpro/devkitarm make
+```
+
+```bash
+pc/build_3d.sh
+```
+
 Tests:
 
 ```bash
@@ -154,6 +169,18 @@ cc -std=c99 -O2 tests/test_core.c core/bc_core.c -o test_core && ./test_core
 
 ```bash
 cc -std=c99 -g -fsanitize=address,undefined tests/fuzz_app.c shared/bc_app.c core/bc_core.c -lm -o fuzz_app && ./fuzz_app
+```
+
+Walk tests (collision, doors, every Light Containment room reached on foot,
+the triangle budget; give a folder to also write PPM shots of the views), and
+the first-person fuzzer:
+
+```bash
+cc -std=c99 -O2 tests/test_walk.c shared/fp/bc_walk.c shared/fp/bc_soft.c shared/fp/generated/bc_walk_data.c core/bc_core.c shared/generated/bc_assets_data.c shared/generated/bc_tex_3ds.c -lm -o test_walk && ./test_walk
+```
+
+```bash
+cc -std=c99 -g -fsanitize=address,undefined tests/fuzz_fp.c shared/fp/*.c shared/fp/generated/*.c shared/bc_app.c shared/bc_scene.c core/bc_core.c shared/generated/bc_assets_data.c shared/generated/bc_tex_3ds.c -lm -o fuzz_fp && ./fuzz_fp
 ```
 
 Screen previews (writes PPM images of every screen):
@@ -185,6 +212,11 @@ python3 tools/import_models.py /path/to/SCP-Containment-Breach
   36-49 fps, and the 3D feed stays under the DS's 2048-triangle limit.
 - The PC page was driven in headless Chromium: 60 fps, saving and loading
   work, no console errors.
+- Black Circuit 3D: the walk tests pass under AddressSanitizer and UBSan,
+  and the PC preview was driven in headless Chromium (title, walking, a door
+  opened and walked through, the pause map) with no console errors. The 3DS
+  build compiles without warnings but has not been run, so its frame rate
+  and fog are unchecked.
 - The 3DS build has not been run: no 3DS emulator was available here. Please
   test it on hardware or in Azahar, especially texture orientation and touch.
 

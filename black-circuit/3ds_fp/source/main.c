@@ -1,0 +1,294 @@
+/*
+ * Black Circuit 3D - Nintendo 3DS adapter (libctru + Citro3D).
+ *
+ * Step 2 of docs/3DS_FIRST_PERSON_PLAN.md: walk an empty Light Containment Zone.
+ * Top screen: the first-person view drawn by the GPU from the site mesh built
+ * by shared/fp/bc_walk.c, with fog, and the 2D overlay on top as a texture.
+ * Bottom screen: the touch screen (look pad, minimap, pause map), as a texture.
+ * Game logic lives in core/ and shared/fp/; the PC preview runs the same code.
+ */
+#include <3ds.h>
+#include <citro3d.h>
+#include <math.h>
+#include <string.h>
+
+#include "feed_shbin.h"
+#include "../../shared/fp/bc_fp.h"
+
+#define DISPLAY_TRANSFER_FLAGS                                                                          \
+    (GX_TRANSFER_FLIP_VERT(0) | GX_TRANSFER_OUT_TILED(0) | GX_TRANSFER_RAW_COPY(0) |                    \
+     GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) | GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGB8) |     \
+     GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO))
+
+#define CLEAR_COLOR 0x081010FF /* RGBA, the fog colour 0x0882 */
+#define FOG_COLOR 0x101008     /* the same colour as 0xBBGGRR */
+#define NEAR_PLANE .08f
+#define FAR_PLANE 40.f
+#define POOL_VERTICES 30000
+#define MAX_DRAWS 64
+#define STICK_DEAD 18
+#define STICK_FULL 150
+
+static DVLB_s *shaderDvlb;
+static shaderProgram_s program;
+static int uProjection, uScale;
+static C3D_RenderTarget *topTarget, *bottomTarget;
+static C3D_Tex surfaceTex[64];
+static C3D_Tex hudTex, bottomTex;
+static C3D_FogLut fogLut;
+static bc_vertex *quadVertices;
+static uint16_t hudPixels[400 * 240], bottomPixels[320 * 240];
+static bc_draw draws[MAX_DRAWS];
+
+static void bind_vertices(const bc_vertex *v) {
+    C3D_BufInfo *buf = C3D_GetBufInfo();
+    BufInfo_Init(buf);
+    /* attribute order in memory: position(0), uv(1), normal(3, unused), light(2) */
+    BufInfo_Add(buf, v, sizeof(bc_vertex), 4, 0x2310);
+}
+
+/* 8x8 Morton order inside each tile, as the PICA200 expects. */
+static uint8_t mortonTable[64];
+static void build_morton(void) {
+    int x, y;
+    for (y = 0; y < 8; y++)
+        for (x = 0; x < 8; x++)
+            mortonTable[y * 8 + x] = (uint8_t)((x & 1) | ((y & 1) << 1) | ((x & 2) << 1) | ((y & 2) << 2) | ((x & 4) << 2) | ((y & 4) << 3));
+}
+
+/* Canvas row y becomes texture row y. alpha: RGB565 -> RGBA5551 with 0 transparent. */
+static void swizzle(const uint16_t *src, int w, int h, C3D_Tex *tex, int alpha) {
+    uint16_t *dst = tex->data;
+    int tilesPerRow = tex->width / 8, x, y;
+    for (y = 0; y < h; y++) {
+        const uint16_t *row = src + y * w;
+        uint16_t *tileRow = dst + (y >> 3) * tilesPerRow * 64;
+        const uint8_t *m = mortonTable + (y & 7) * 8;
+        for (x = 0; x < w; x++) {
+            uint16_t c = row[x];
+            if (alpha) c = c ? (uint16_t)((c & 0xFFC0) | ((c & 0x1F) << 1) | 1) : 0;
+            tileRow[(x >> 3) * 64 + m[x & 7]] = c;
+        }
+    }
+    C3D_TexFlush(tex);
+}
+
+static void set_quad(bc_vertex *q, int w, int h) {
+    static const int corner[6][2] = {{0, 0}, {0, 1}, {1, 1}, {0, 0}, {1, 1}, {1, 0}};
+    int i;
+    memset(q, 0, 6 * sizeof *q);
+    for (i = 0; i < 6; i++) {
+        q[i].x = (int16_t)(corner[i][0] * w);
+        q[i].y = (int16_t)(corner[i][1] * h);
+        q[i].u = (int16_t)(corner[i][0] * w);
+        q[i].v = (int16_t)(corner[i][1] * h);
+        q[i].light = 1;
+    }
+}
+
+static void draw_layer(const bc_vertex *quad, C3D_Tex *tex, int w, int h) {
+    C3D_Mtx ortho;
+    Mtx_OrthoTilt(&ortho, 0, (float)w, (float)h, 0, -1, 1, true);
+    C3D_FogGasMode(GPU_NO_FOG, GPU_PLAIN_DENSITY, false);
+    C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uProjection, &ortho);
+    C3D_FVUnifSet(GPU_VERTEX_SHADER, uScale, 1.f / tex->width, 1.f / tex->height, .5f, 0);
+    C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+    C3D_AlphaTest(true, GPU_GREATER, 0);
+    C3D_TexBind(0, tex);
+    bind_vertices(quad);
+    C3D_DrawArrays(GPU_TRIANGLES, 0, 6);
+}
+
+/* Linear fog over view depth, BC_FOG_NEAR to BC_FOG_FAR, as the software renderer does. */
+static void build_fog(void) {
+    float data[256];
+    int i;
+    for (i = 0; i <= 128; i++) {
+        float z = FogLut_CalcZ(i / 128.f, NEAR_PLANE, FAR_PLANE);
+        float keep = (BC_FOG_FAR - z) / (BC_FOG_FAR - BC_FOG_NEAR);
+        keep = keep < 0 ? 0 : keep > 1 ? 1 : keep;
+        if (i < 128) data[i] = keep;
+        if (i > 0) data[i + 127] = keep - data[i - 1];
+    }
+    FogLut_FromArray(&fogLut, data);
+}
+
+static void draw_view(bc_fp *g) {
+    C3D_Mtx projection, view, pv, model, mvp;
+    bc_camera c;
+    int n, i, row, b;
+    n = bc_fp_view(g, draws, MAX_DRAWS, &c, BC_FP_TAN_HALF_Y * 400.f / 240.f);
+    Mtx_PerspTilt(&projection, 2 * atanf(BC_FP_TAN_HALF_Y), C3D_AspectRatioTop, NEAR_PLANE, FAR_PLANE, false);
+    /* view: rows right, up, -forward, in metres */
+    Mtx_Zeros(&view);
+    {
+        const float *r[3] = {c.right, c.up, c.forward};
+        for (row = 0; row < 3; row++) {
+            float sign = row == 2 ? -1.f : 1.f;
+            view.r[row].x = sign * r[row][0];
+            view.r[row].y = sign * r[row][1];
+            view.r[row].z = sign * r[row][2];
+            view.r[row].w = -sign * (r[row][0] * c.eye[0] + r[row][1] * c.eye[1] + r[row][2] * c.eye[2]);
+        }
+        view.r[3].w = 1;
+    }
+    Mtx_Multiply(&pv, &projection, &view);
+    C3D_FVUnifSet(GPU_VERTEX_SHADER, uScale, 1.f / (BC_UV_ONE * BC_TEX_SIZE), 1.f / (BC_UV_ONE * BC_TEX_SIZE), 1.f / 154.f, 0);
+    C3D_DepthTest(true, GPU_GREATER, GPU_WRITE_ALL);
+    C3D_AlphaTest(false, GPU_ALWAYS, 0);
+    C3D_FogGasMode(GPU_FOG, GPU_PLAIN_DENSITY, false);
+    C3D_FogColor(FOG_COLOR);
+    C3D_FogLutBind(&fogLut);
+    for (i = 0; i < n; i++) {
+        const bc_draw *d = &draws[i];
+        Mtx_Zeros(&model);
+        for (row = 0; row < 3; row++) {
+            model.r[row].x = d->model.m[row][0];
+            model.r[row].y = d->model.m[row][1];
+            model.r[row].z = d->model.m[row][2];
+            model.r[row].w = d->model.m[row][3];
+        }
+        model.r[3].w = 1;
+        Mtx_Multiply(&mvp, &pv, &model);
+        C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uProjection, &mvp);
+        bind_vertices(d->vertices);
+        for (b = 0; b < d->batchCount; b++) {
+            if (!d->batches[b].count) continue;
+            C3D_TexBind(0, &surfaceTex[d->batches[b].surface]);
+            C3D_DrawArrays(GPU_TRIANGLES, d->batches[b].first, d->batches[b].count * 3);
+        }
+    }
+}
+
+static float stick(int v) {
+    float f;
+    if (v > -STICK_DEAD && v < STICK_DEAD) return 0;
+    f = (v - (v > 0 ? STICK_DEAD : -STICK_DEAD)) / (float)(STICK_FULL - STICK_DEAD);
+    return f > 1 ? 1 : f < -1 ? -1 : f;
+}
+
+static void read_input(bc_fp_input *in) {
+    static const struct { u32 ctr; unsigned bc; } map[] = {
+        {KEY_A, BC_KEY_A}, {KEY_B, BC_KEY_B}, {KEY_X, BC_KEY_X}, {KEY_Y, BC_KEY_Y},
+        {KEY_L, BC_KEY_L}, {KEY_R, BC_KEY_R}, {KEY_START, BC_KEY_START}, {KEY_SELECT, BC_KEY_SELECT},
+        {KEY_DUP, BC_KEY_UP}, {KEY_DDOWN, BC_KEY_DOWN}, {KEY_DLEFT, BC_KEY_LEFT}, {KEY_DRIGHT, BC_KEY_RIGHT},
+    };
+    u32 down, held;
+    circlePosition pad;
+    unsigned i;
+    hidScanInput();
+    down = hidKeysDown();
+    held = hidKeysHeld();
+    memset(in, 0, sizeof *in);
+    for (i = 0; i < sizeof map / sizeof map[0]; i++) {
+        if (down & map[i].ctr) in->down |= map[i].bc;
+        if (held & map[i].ctr) in->held |= map[i].bc;
+    }
+    hidCircleRead(&pad);
+    in->moveX = stick(pad.dx);
+    in->moveY = stick(pad.dy);
+    if (held & KEY_TOUCH) {
+        touchPosition t;
+        hidTouchRead(&t);
+        in->touchDown = (down & KEY_TOUCH) != 0;
+        in->touching = 1;
+        in->tx = t.px;
+        in->ty = t.py;
+    }
+}
+
+int main(void) {
+    static bc_fp game;
+    bc_canvas hud = {hudPixels, 400, 240, 400}, bottom = {bottomPixels, 320, 240, 320};
+    bc_vertex *pool;
+    C3D_TexEnv *env;
+    C3D_AttrInfo *attr;
+    u64 last;
+    int i;
+
+    gfxInitDefault();
+    gfxSet3D(false);
+    C3D_Init(C3D_DEFAULT_CMDBUF_SIZE * 2);
+    build_morton();
+    build_fog();
+
+    topTarget = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
+    C3D_RenderTargetSetOutput(topTarget, GFX_TOP, GFX_LEFT, DISPLAY_TRANSFER_FLAGS);
+    bottomTarget = C3D_RenderTargetCreate(240, 320, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
+    C3D_RenderTargetSetOutput(bottomTarget, GFX_BOTTOM, GFX_LEFT, DISPLAY_TRANSFER_FLAGS);
+
+    shaderDvlb = DVLB_ParseFile((u32 *)feed_shbin, feed_shbin_size);
+    shaderProgramInit(&program);
+    shaderProgramSetVsh(&program, &shaderDvlb->DVLE[0]);
+    C3D_BindProgram(&program);
+    uProjection = shaderInstanceGetUniformLocation(program.vertexShader, "projection");
+    uScale = shaderInstanceGetUniformLocation(program.vertexShader, "scale");
+
+    attr = C3D_GetAttrInfo();
+    AttrInfo_Init(attr);
+    AttrInfo_AddLoader(attr, 0, GPU_SHORT, 3);         /* v0 position */
+    AttrInfo_AddLoader(attr, 1, GPU_SHORT, 2);         /* v1 uv */
+    AttrInfo_AddLoader(attr, 2, GPU_UNSIGNED_BYTE, 1); /* v2 light */
+    AttrInfo_AddLoader(attr, 3, GPU_BYTE, 3);          /* v3 normal, unused */
+
+    /* colour = texture * vertex colour * 2: textures are lit for light 77, vertex colour is light / 154 */
+    env = C3D_GetTexEnv(0);
+    C3D_TexEnvInit(env);
+    C3D_TexEnvSrc(env, C3D_Both, GPU_TEXTURE0, GPU_PRIMARY_COLOR, 0);
+    C3D_TexEnvFunc(env, C3D_Both, GPU_MODULATE);
+    C3D_TexEnvScale(env, C3D_RGB, GPU_TEVSCALE_2);
+    C3D_CullFace(GPU_CULL_NONE);
+
+    for (i = 0; i < BC_SURFACE_COUNT && i < 64; i++) {
+        C3D_TexInit(&surfaceTex[i], 64, 64, GPU_RGB565);
+        memcpy(surfaceTex[i].data, BC_TEX_3DS[i], 64 * 64 * 2);
+        C3D_TexFlush(&surfaceTex[i]);
+        C3D_TexSetFilter(&surfaceTex[i], GPU_LINEAR, GPU_NEAREST);
+        C3D_TexSetWrap(&surfaceTex[i], GPU_REPEAT, GPU_REPEAT);
+    }
+    C3D_TexInit(&hudTex, 512, 256, GPU_RGBA5551);
+    C3D_TexSetFilter(&hudTex, GPU_NEAREST, GPU_NEAREST);
+    C3D_TexInit(&bottomTex, 512, 256, GPU_RGB565);
+    C3D_TexSetFilter(&bottomTex, GPU_NEAREST, GPU_NEAREST);
+
+    quadVertices = linearAlloc(12 * sizeof(bc_vertex));
+    set_quad(quadVertices, 400, 240);
+    set_quad(quadVertices + 6, 320, 240);
+    GSPGPU_FlushDataCache(quadVertices, 12 * sizeof(bc_vertex));
+
+    /* The site mesh is built once, straight into GPU-readable memory. */
+    pool = linearAlloc(POOL_VERTICES * sizeof(bc_vertex));
+    bc_fp_init(&game, pool, POOL_VERTICES, (uint32_t)osGetTime());
+    GSPGPU_FlushDataCache(pool, POOL_VERTICES * sizeof(bc_vertex));
+    last = osGetTime();
+
+    while (aptMainLoop()) {
+        bc_fp_input in;
+        u64 now = osGetTime();
+        int elapsed = (int)(now - last);
+        last = now;
+        read_input(&in);
+        if (game.mode == BC_FP_TITLE && (in.down & BC_KEY_SELECT)) break; /* SELECT on the title exits */
+        bc_fp_update(&game, &in, elapsed);
+
+        bc_fp_draw_overlay(&game, &hud);
+        bc_fp_draw_bottom(&game, &bottom);
+        swizzle(hudPixels, 400, 240, &hudTex, 1);
+        swizzle(bottomPixels, 320, 240, &bottomTex, 0);
+
+        C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+        C3D_RenderTargetClear(topTarget, C3D_CLEAR_ALL, CLEAR_COLOR, 0);
+        C3D_RenderTargetClear(bottomTarget, C3D_CLEAR_ALL, CLEAR_COLOR, 0);
+        C3D_FrameDrawOn(topTarget);
+        draw_view(&game);
+        draw_layer(quadVertices, &hudTex, 400, 240);
+        C3D_FrameDrawOn(bottomTarget);
+        draw_layer(quadVertices + 6, &bottomTex, 320, 240);
+        C3D_FrameEnd(0);
+    }
+
+    linearFree(pool);
+    C3D_Fini();
+    gfxExit();
+    return 0;
+}

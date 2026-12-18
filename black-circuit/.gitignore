@@ -4,3 +4,6 @@
 dsi/build/
 tools/__pycache__/
 pc/build/
+3ds_fp/build/
+3ds_fp/*.elf
+3ds_fp/*.smdh

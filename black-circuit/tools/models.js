@@ -678,4 +678,103 @@ const actorMarks=[
   [[0,0],[-.4,1.6],[1.0,1.8],[.3,-1.6]],
   [[0,0],[-.2,1.4],[1.1,1.7],[.2,-1.4]]
 ];
+
+/* ---------------------------------------------------------------- first person: walkable tiles
+   Each room is an 8 m tile (x east, z south, centred on 0). The C side (shared/fp/bc_walk.c)
+   builds floors, ceilings and walls from the room links, then adds these interiors. Props keep
+   to the corners so a doorway can sit in the middle of any side; `solids` are their collision
+   boxes [x0,z0,x1,z1]. Corridors (halls, teslas, checkpoints) take only their light, except the
+   tesla gate, built for a north-south corridor and turned by the C side. */
+function walkInterior(visual){
+  const mesh=[], solids=[], solidBox=(x,z,w,d)=>solids.push([x-w/2,z-d/2,x+w/2,z+d/2]);
+  const corners=[[-1,-1],[1,-1],[-1,1],[1,1]];
+  const crates=(x,z)=>{crate(mesh,x,0,z,1.0);crate(mesh,x+(x<0?.75:-.75),0,z+.1,.7);crate(mesh,x,.86,z,.62);solidBox(x+(x<0?.35:-.35),z,1.8,1.1);};
+  /* a rack in under 60 triangles, front toward +z before turning */
+  const liteRack=(m,x,z)=>{box(m,mat.dark,x,1.23,z,.70,2.46,.67);box(m,mat.steel,x,1.27,z+.344,.59,2.24,.03);
+    box(m,mat.green,x-.155,1.0,z+.37,.085,.9,.025);box(m,mat.red,x-.155,1.6,z+.37,.085,.05,.025);box(m,mat.edge,x+.08,1.27,z+.37,.17,1.8,.025);};
+  const racks=(sx,sz)=>{for(let i=0;i<2;i++){const start=mesh.length,x=sx*3.55,z=sz*(2.3+i*.74);liteRack(mesh,0,0);
+    reshape(mesh,start,(px,py,pz)=>[x-sx*pz,py,z+sx*px]);} solidBox(sx*3.55,sz*2.67,.75,1.5);};
+  const rackAt=(x,z,yaw)=>{const start=mesh.length;liteRack(mesh,0,0);reshape(mesh,start,(px,py,pz)=>[x+px*Math.cos(yaw)+pz*Math.sin(yaw),py,z-px*Math.sin(yaw)+pz*Math.cos(yaw)]);solidBox(x,z,.8,.8);};
+  const corridor=visual===1||visual===3||visual===8;
+  lightFixture(mesh,0,0,visual===9||visual===6?mat.red:visual===10?mat.amber:mat.light,corridor?2.98:3.5);
+  switch(visual){
+    case 0: /* containment cell: observation console, crates, a drain grate */
+      crates(-2.9,-3.0);
+      rackAt(3.2,-3.25,0); rackAt(2.45,-3.25,0);
+      box(mesh,mat.steel,-3.0,.45,3.1,1.6,.9,.9); solidBox(-3.0,3.1,1.6,.9);
+      box(mesh,mat.red,3.85,2.9,3.0,.1,.14,.24);
+      box(mesh,mat.grate,0,.012,0,1.4,.02,1.4);
+      slab(mesh,mat.hazard,0,0,.006,3.2,.08); slab(mesh,mat.hazard,0,0,.007,.08,3.2);
+      break;
+    case 2: /* equipment room: racks, a desk with a monitor */
+      racks(-1,-1); racks(1,-1); racks(1,1);
+      box(mesh,mat.desk,-2.9,.76,2.9,1.6,.08,.8); for(const dx of [-.7,.7]) box(mesh,mat.dark,-2.9+dx,.38,2.9,.06,.76,.7);
+      box(mesh,mat.dark,-2.9,1.12,3.1,.7,.45,.06); panel(mesh,mat.monitor,-2.9,1.12,3.065,.62,.38,1,1);
+      solidBox(-2.9,2.9,1.6,.8);
+      break;
+    case 3: /* tesla gate across a north-south corridor */
+      for(const x of [-1.3,1.3]){teslaColumn(mesh,x,0); solidBox(x,0,.8,.9);}
+      slab(mesh,mat.hazard,0,-.8,.012,3.0,.25); slab(mesh,mat.hazard,0,.8,.012,3.0,.25);
+      box(mesh,mat.dark,0,2.88,0,2.9,.16,.2);
+      break;
+    case 4: /* D-Class block: barred bunks in the corners */
+      for(const [sx,sz] of corners){
+        const x=sx*2.85, z=sz*2.6;
+        box(mesh,mat.steel,x,.5,z,1.9,.12,.9); box(mesh,mat.sheet,x,.6,z,1.8,.1,.8); box(mesh,mat.orange,x+sx*.6,.68,z,.4,.08,.6);
+        box(mesh,mat.steel,x,1.6,z,1.9,.08,.9); box(mesh,mat.sheet,x,1.7,z,1.8,.1,.8);
+        for(const dx of [-.9,.9]) box(mesh,mat.dark,x+dx,.9,z,.06,1.8,.06);
+        bars(mesh,x,z-sz*.75,1.9); solidBox(x,z,2.0,1.6);
+      }
+      break;
+    case 5: /* gate */
+      crates(-2.9,-2.9); crates(2.9,2.9);
+      break;
+    case 6: /* SCP-049's cell: a desk, shelves */
+      box(mesh,mat.desk,-2.9,.78,-2.9,1.4,.08,.8); for(const dx of [-.6,.6]) box(mesh,mat.dark,-2.9+dx,.38,-2.9,.06,.76,.7);
+      for(let i=0;i<5;i++) box(mesh,i%2?mat.document:mat.robe,-3.4+i*.18,.98,-3.05,.14,.32,.4);
+      solidBox(-2.9,-2.9,1.4,.8);
+      box(mesh,mat.dark,3.55,1.5,2.7,.7,3.0,1.8); for(let i=0;i<4;i++) box(mesh,mat.steel,3.18,.5+i*.62,2.7,.06,.04,1.7);
+      solidBox(3.55,2.7,.8,1.8);
+      break;
+    case 7: /* medical */
+      gurney(mesh,-2.9,-2.6); gurney(mesh,2.9,-2.6); drip(mesh,-2.1,-2.0); solidBox(-2.9,-2.6,.9,1.9); solidBox(2.9,-2.6,.9,1.9);
+      box(mesh,mat.wallPale,3.3,1.1,2.9,1.2,2.2,1.4); box(mesh,mat.red,2.69,1.75,2.9,.04,.36,.12); solidBox(3.3,2.9,1.2,1.4);
+      break;
+    case 9: /* SCP-106's chamber: lead blocks */
+      for(const [sx,sz] of corners){box(mesh,mat.lead,sx*3.2,1.4,sz*3.2,1.1,2.8,1.1); solidBox(sx*3.2,sz*3.2,1.1,1.1);}
+      box(mesh,mat.grate,0,.01,0,3.4,.02,3.4);
+      break;
+    case 10: /* storage with ducts (SCP-939) */
+      duct(mesh,-3.4,2.9,-2.6,.9,.8,2.4); duct(mesh,3.4,2.9,2.6,.9,.8,2.4); duct(mesh,-2.6,3.3,3.4,2.4,.5,.8);
+      crates(2.9,-2.9); crates(-2.9,2.9);
+      box(mesh,mat.grate,0,.01,0,2.4,.02,2.4);
+      break;
+    case 12: /* SCP-914's chamber: the machine (an actor model) stands against a wall; keep the floor clear */
+      slab(mesh,mat.hazard,0,0,.006,5.6,.1);
+      box(mesh,mat.red,3.85,2.9,-3.0,.1,.14,.24); box(mesh,mat.red,-3.85,2.9,3.0,.1,.14,.24);
+      break;
+    case 11: /* biolab: tanks and a bench */
+      tank(mesh,2.9,-2.9,.65,2.3,mat.toxic); tank(mesh,-2.9,2.9,.45,1.8,mat.green); solidBox(2.9,-2.9,1.6,1.6); solidBox(-2.9,2.9,1.2,1.2);
+      box(mesh,mat.steel,-3.0,.9,-2.8,1.6,.08,1.0); box(mesh,mat.dark,-3.0,.45,-2.8,1.5,.9,.9); solidBox(-3.0,-2.8,1.6,1.0);
+      for(let i=0;i<4;i++) solid(mesh,i%2?mat.green:mat.toxic,[[.94,-3.5+i*.3,-2.8,.12,.12],[1.18,-3.5+i*.3,-2.8,.12,.12]],6);
+      break;
+  }
+  return {mesh,solids};
+}
+/* Door: 2.14 x 2.69 m, centred on 0, sliding along x. Frame posts sit at x = +-1.19. */
+function walkDoor(){ return movingDoor(0,0); }
+function walkFrame(){
+  const mesh=[], w=2.14, h=2.79;
+  for(const s of [-1,1]) box(mesh,mat.steel,s*(w/2+.12),h/2,0,.22,h,.3);
+  box(mesh,mat.steel,0,h,0,w+.43,.2,.3);
+  box(mesh,mat.edge,0,h+.025,.16,w+.39,.035,.025); box(mesh,mat.edge,0,h+.025,-.16,w+.39,.035,.025);
+  slab(mesh,mat.hazard,0,0,.01,w,.36);
+  return mesh;
+}
+const walk={
+  interiors:Array.from({length:13},(_,v)=>walkInterior(v)),
+  door:walkDoor(), frame:walkFrame(),
+  style:roomSpecs.map((spec,v)=>({wall:spec.wall.id,inner:spec.inner.id,sign:roomSigns[v].id})),
+  floor:mat.floor.id, ceiling:mat.ceiling.id, hazard:mat.hazard.id, dark:mat.dark.id, steel:mat.steel.id, grate:mat.grate.id
+};
 /* MODEL BUILDERS END */

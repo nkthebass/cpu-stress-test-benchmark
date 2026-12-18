@@ -1,7 +1,8 @@
 # Black Circuit 3D: first-person 3DS plan
 
-Status: step 1 (the shared core changes) is done; the 3D game itself is not
-started. The DSi and PC versions stay the site-director game; this is a second,
+Status: steps 1 (the shared core changes) and 2 (walk an empty Light
+Containment Zone) are done. Step 2 builds for the 3DS (`3ds_fp/`) and as a PC
+preview (`web/Black_Circuit_3D.html`); it has not been run on a 3DS yet. The DSi and PC versions stay the site-director game; this is a second,
 first-person game for the 3DS that runs the same site simulation underneath.
 
 ## The idea in one paragraph
@@ -134,6 +135,17 @@ Every 3DS model, including the original 3DS and 2DS:
    there for it; that comes with step 3).
 2. **Walk the site**: modules, collision, doors, stylus look, pause map.
    Empty site, Light Containment only. Check 30 fps on an original 3DS.
+   **Done, except the frame-rate check on hardware.** `shared/fp/bc_walk.c`
+   builds the 13 Light Containment tiles from the room links (7,138
+   triangles in all), with per-tile collision walls and boxes, doors that
+   open, lock in a checkpoint lockdown and seal toward zones not built yet,
+   and a view list (your room, rooms through open doors and one ring beyond,
+   frustum-culled). `shared/fp/bc_fp.c` is the front end: Circle Pad walking
+   (B runs), stylus or D-Pad look, A for doors, START for the pause map, a
+   minimap, and the simulation ticking underneath every 6 seconds. The
+   busiest view is 4,410 triangles with every door open, inside the
+   4,000-6,000 budget; the 3DS build has fog from 9 m to 22 m. Not done:
+   30 fps measured on an original 3DS, the C-Stick, and stereo 3D.
 3. **A living site**: simulation people walk the halls, patrols, escorts,
    tests acted out where they happen (the camera choreography we already
    have, in 3D space).
