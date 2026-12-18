@@ -1,0 +1,1778 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111610">
+<title>Black Circuit: Lockdown | SCP Security Console</title>
+<style>
+:root{color-scheme:dark;--bg:#111610;--panel:#171e17;--inset:#0c120e;--edge:#394439;--muted:#a0ad98;--text:#edf0df;--green:#c5dc9e;--orange:#f0b477;--red:#ff9c82;--mono:"Courier New",monospace}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 19% 0%,#20281b,var(--bg) 55%);color:var(--text);font:14px var(--mono)}
+button{font:inherit;color:inherit;cursor:pointer}
+button:disabled{cursor:default;opacity:.45}
+button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--orange);outline-offset:3px}
+a{color:var(--green)}
+.shell{width:min(1320px,calc(100% - 48px));margin:auto;padding:24px 0 22px}
+.masthead{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-bottom:16px}
+.identity{display:flex;align-items:center;gap:16px}
+.mark{height:49px;width:49px;flex:none;display:grid;place-content:center;border:1px solid #657954;background:#263522;color:var(--green);font-size:27px;font-weight:bold;line-height:1}
+.mark span{transform:rotate(-13deg)}
+.overline,.label,.panel-heading,h2,.micro{font-size:11px;font-weight:bold;letter-spacing:.12em;text-transform:uppercase}
+.overline{margin:0 0 4px;color:var(--muted)}
+h1{margin:0;font:900 clamp(26px,4vw,42px)/.93 Impact,"Arial Black",sans-serif;letter-spacing:.045em;text-transform:uppercase}
+.top-actions{display:flex;gap:8px}
+.utility{padding:8px 11px;min-height:39px;background:#182019;border:1px solid var(--edge);white-space:nowrap;color:var(--muted)}
+.utility:hover:not(:disabled){border-color:var(--green);color:var(--text)}
+.metrics{display:grid;grid-template-columns:.7fr 1fr .8fr 1.6fr;margin-bottom:14px;border:1px solid var(--edge);background:var(--panel)}
+.metric{padding:10px 14px;min-width:0;min-height:60px}
+.metric+.metric{border-left:1px solid var(--edge)}
+.metric .label{display:block;color:var(--muted);margin-bottom:5px}
+.metric strong{font-size:19px;line-height:1.05}
+.metric .micro{display:inline-block;color:var(--muted);letter-spacing:.02em;margin-left:5px}
+.metric-objective strong{font-size:13px;display:block;line-height:1.22}
+meter{display:inline-block;width:min(100px,37%);height:8px;margin-left:8px;appearance:none;-webkit-appearance:none;background:#344332;border:0;vertical-align:2px}
+meter::-webkit-meter-bar{background:#344332;border:0;border-radius:0;height:7px}
+meter::-webkit-meter-optimum-value{background:var(--green)}
+meter::-webkit-meter-suboptimum-value,meter::-webkit-meter-even-less-good-value{background:var(--red)}
+meter::-moz-meter-bar{background:var(--green)}
+.main{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(380px,1fr);align-items:start;gap:14px}
+.stack{display:grid;min-width:0;gap:12px}
+.panel{min-width:0;border:1px solid var(--edge);background:var(--panel)}
+.panel-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:39px;padding:8px 12px;border-bottom:1px solid var(--edge);color:var(--muted)}
+.panel-heading h2{margin:0;color:var(--text);font-size:12px}
+.panel-heading span{text-align:right}
+.signal{color:var(--green);white-space:nowrap}
+.signal[data-state="down"]{color:var(--red)}
+.signal[data-state="idle"]{color:var(--orange)}
+.screen{position:relative;overflow:hidden;aspect-ratio:16/9;background:#131a10}
+#feed{display:block;width:100%;height:100%;image-rendering:pixelated;cursor:grab;touch-action:pan-y}
+#feed.dragging{cursor:grabbing}
+.screen::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,#0a100d40 0px,#0a100d40 1px,transparent 2px,transparent 4px),radial-gradient(ellipse at center,transparent 40%,#03080590 100%)}
+.screen[data-view="desk"] .corner,.screen[data-view="desk"] .osd-right{display:none}
+#desk-toggle{min-height:30px;padding:4px 8px;color:var(--green)}
+.view-actions{display:flex;align-items:center;gap:10px}
+.osd{position:absolute;color:#e8ecd1;z-index:1;font-size:12px;text-shadow:1px 2px #10150e;letter-spacing:.08em;font-weight:bold;pointer-events:none}
+.osd-left{top:13px;left:15px}
+.osd-right{top:13px;right:15px}
+.osd-bottom{left:15px;bottom:12px;font-size:10px;color:#ced7bb}
+.osd-warn{right:15px;bottom:12px;font-size:11px;color:var(--red)}
+.corner{position:absolute;inset:33px 15px 26px;pointer-events:none;background:linear-gradient(#ccd9b34f,#ccd9b34f) 0 0 / 15px 1px,linear-gradient(#ccd9b34f,#ccd9b34f) 0 0 / 1px 15px,linear-gradient(#ccd9b34f,#ccd9b34f) 100% 0 / 15px 1px,linear-gradient(#ccd9b34f,#ccd9b34f) 100% 0 / 1px 15px,linear-gradient(#ccd9b34f,#ccd9b34f) 0 100% / 15px 1px,linear-gradient(#ccd9b34f,#ccd9b34f) 0 100% / 1px 15px,linear-gradient(#ccd9b34f,#ccd9b34f) 100% 100% / 15px 1px,linear-gradient(#ccd9b34f,#ccd9b34f) 100% 100% / 1px 15px;background-repeat:no-repeat}
+.overlay{position:absolute;z-index:2;left:18px;bottom:7%;width:min(420px,calc(100% - 36px));padding:14px 16px;background:#101710f5;border:1px solid #7f936c;box-shadow:0 9px 25px #0009}
+[hidden]{display:none!important}
+.overlay h2{margin:0 0 7px;color:var(--green);font-size:15px}
+.overlay p{margin:0 0 10px;line-height:1.45;color:var(--text);font-size:12px}
+.overlay .go{background:var(--green);border:1px solid var(--green);color:#182014;padding:8px 17px;font-weight:bold}
+.overlay .go:hover{background:var(--text)}
+.nights{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 10px}
+.nights button{padding:6px 4px;background:#1b261c;border:1px solid #54634e;font-size:11px;text-align:left}
+.nights button[aria-pressed="true"]{border-color:var(--green);color:var(--green);background:#2b392a}
+.legend{min-height:36px;display:flex;gap:8px 18px;flex-wrap:wrap;align-items:center;padding:8px 12px;border-top:1px solid var(--edge);color:var(--muted);font-size:11px}
+.map{isolation:isolate;position:relative;height:230px;margin:0 9px;background:radial-gradient(circle at center,#202a20,#141b14)}
+.map::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#35403536 1px,transparent 1px),linear-gradient(90deg,#35403536 1px,transparent 1px);background-size:15px 15px}
+#paths{position:absolute;width:100%;height:100%;z-index:-1}
+.map button{position:absolute;transform:translate(-50%,-50%);width:23%;min-height:46px;padding:3px 2px;background:#1b261c;border:1px solid #54634e;text-align:center}
+.map button:hover{border-color:var(--green)}
+.map button[aria-pressed="true"]{background:#344630;border-color:var(--green);color:var(--green)}
+.map button[data-offline="true"]{border-style:dashed;color:var(--red)}
+.map button[data-hazard="true"]{box-shadow:inset 0 0 0 2px #7fb34a88}
+.map button strong,.map button span{display:block}
+.map button strong{font-size:12px;margin-bottom:2px}
+.map button span{font-size:10px;line-height:1.1}
+.map button i{position:absolute;right:2px;top:1px;font-style:normal;font-size:9px;color:var(--orange)}
+.booth{position:absolute;transform:translate(-50%,-50%);font-size:10px;color:var(--orange);border:1px solid #7e6246;padding:1px 5px;background:#221c14;pointer-events:none}
+.map-key{padding:8px 11px;margin:0;border-top:1px solid var(--edge);color:var(--muted);font-size:11px;line-height:1.45}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:8px}
+.control{display:flex;flex-direction:column;align-items:start;gap:3px;background:#202920;position:relative;text-align:left;border:1px solid #485648;min-height:44px;padding:6px 24px 6px 8px}
+.control:hover:not(:disabled){border-color:var(--green);background:#2b392a}
+.control span{font-size:11px;font-weight:bold}
+.control small{color:var(--muted);font-size:10px;line-height:1.2}
+.control[data-tone="orange"]{border-color:#7e6246}
+.control[data-tone="orange"] small{color:var(--orange)}
+.control[data-active="true"]{border-color:var(--orange);background:#2e2619}
+kbd{font:10px var(--mono);display:inline-block;padding:2px 4px;line-height:1;color:var(--muted);border:1px solid var(--edge);background:#131b13}
+.control kbd{position:absolute;right:5px;top:6px}
+.log{list-style:none;min-height:66px;margin:0;padding:6px 12px}
+.log li{display:flex;gap:12px;line-height:1.4;padding:3px 0;font-size:11px;color:#d5ddc6}
+.log time{color:#91a187;flex:none}
+.log li[data-type="alert"] span{color:var(--orange)}
+.log li[data-type="ok"] span{color:var(--green)}
+details{border-top:1px solid var(--edge);margin-top:14px;color:var(--muted);font-size:12px;line-height:1.53}
+summary{cursor:pointer;padding:9px 1px;color:var(--text);width:max-content;max-width:100%}
+.details-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 28px;padding:2px 0 12px}
+.details-grid p{margin:0}
+.details-grid b{color:var(--text)}
+@media(max-width:900px){.shell{width:calc(100% - 20px);padding-top:12px}.main{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(3,1fr)}.metric-objective{grid-column:1/-1;border-top:1px solid var(--edge)}.metric+.metric-objective{border-left:0}.details-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main class="shell">
+<header class="masthead">
+<div class="identity"><div class="mark" aria-hidden="true"><span>ϟ</span></div><div><p class="overline">SCP Foundation / Annex 19-B</p><h1>Black Circuit: Lockdown</h1></div></div>
+<div class="top-actions"><button type="button" class="utility" id="sound" aria-pressed="false">Sound off</button><button type="button" class="utility" id="pause" disabled>Pause</button></div>
+</header>
+<div class="metrics" aria-label="Shift status">
+<div class="metric"><span class="label">Shift clock</span><strong id="clock">00:00</strong><span class="micro"> / 06:00</span></div>
+<div class="metric"><label class="label" for="power">Grid charge</label><strong id="charge">100%</strong><meter id="power" value="100" min="0" max="100" low="23" optimum="100">100%</meter></div>
+<div class="metric"><span class="label">D-Class out</span><strong id="rescued">0 / 3</strong><span class="micro" id="missing">0 lost</span></div>
+<div class="metric metric-objective"><span class="label" id="nightLabel">Shift orders</span><strong id="orders">Extract 2 D-Class. Hold until 06:00.</strong></div>
+</div>
+<div class="main">
+<div class="stack left">
+<section class="panel camera" aria-labelledby="cameraHeading">
+<div class="panel-heading"><h2 id="cameraHeading">Security booth</h2><div class="view-actions"><span class="signal" id="signal" data-state="idle">● LOCAL</span><button class="utility" id="desk-toggle" type="button">Monitor <kbd>M</kbd></button></div></div>
+<div class="screen" id="screen" data-view="desk">
+<canvas id="feed" width="320" height="180" role="img" aria-label="Security booth in 3D"></canvas>
+<div class="osd osd-left" id="record">CAM-04</div><div class="osd osd-right" id="feedclock">00:00</div><div class="osd osd-bottom" id="viewHint">ANNEX 19-B</div><div class="osd osd-warn" id="warn"></div><div class="corner"></div>
+<div class="overlay" id="overlay"><h2 id="overlay-title">Night shift briefing</h2><p id="overlay-copy"></p><div class="nights" id="nights"></div><button class="go" id="start" type="button">Begin shift</button></div>
+</div>
+<div class="legend" id="feedInfo">Standby · Select a night to begin.</div>
+</section>
+<section class="panel radio" aria-labelledby="radioHeading">
+<div class="panel-heading"><h2 id="radioHeading">Radio log</h2><span>Most recent first</span></div>
+<ol class="log" id="log" aria-live="polite"></ol>
+</section>
+</div>
+<div class="stack right">
+<section class="panel routing" aria-labelledby="mapHeading">
+<div class="panel-heading"><h2 id="mapHeading">Camera map</h2><span>1–9, 0, −, = to tune</span></div>
+<div class="map" id="map"><canvas id="paths" width="460" height="230" aria-hidden="true"></canvas></div>
+<p class="map-key" id="sighting">Last sightings appear here.</p>
+</section>
+<section class="panel systems" aria-labelledby="controlsHeading">
+<div class="panel-heading"><h2 id="controlsHeading">Facility controls</h2><span id="drain">Load</span></div>
+<div class="controls" id="controls"></div>
+</section>
+</div>
+</div>
+<details id="notes">
+<summary>Field notes, controls &amp; credits</summary>
+<div class="details-grid">
+<p><b>SCP-173.</b> A concrete-and-rebar figure that cannot move under direct line of sight. CCTV is not enough: a dispatched security team holds it in person. The West door diverts it through Relay. The Tesla gate in Tesla Junction forces it back to Containment, and can hurt anyone else in the room. If it reaches the Evac Lift, it escapes.</p>
+<p><b>SCP-049.</b> A plague doctor that believes it cures "the Pestilence". It walks from its cell through Medical Bay and East Hall to the booth door, and knocks three times before it enters. Seal the booth door until the footsteps fade. It also hunts D-Class in Relay. Security in the same room keeps it from moving.</p>
+<p><b>SCP-939.</b> A predator that mimics human voices. It moves through the ducts from Vent Junction to Intake, Medical Bay and Lab 008. When a voice asks you to open the booth vent, keep the vent sealed. Any message that starts with VENT or RADIO may be SCP-939. Use the audio lure on a vent camera to draw it away. Security drives it back into the ducts.</p>
+<p><b>SCP-106.</b> It passes through solid matter and leaves black corrosion. Doors cannot stop it. Each emergence is reported on the radio. When corrosion reaches the booth floor, broadcast the recall immediately. Recalling early saves D-Class on the extraction route.</p>
+<p><b>SCP-008.</b> On Nights 5 and 6, Lab 008 suffers a seal failure. Contamination spreads one room at a time through halls and ducts. D-Class caught in it turn and walk toward the booth. Purge the selected room, put down instances with security or the Tesla gate, and seal the booth door and vent when contamination is next door.</p>
+<p><b>SCP-079.</b> A fictional annex wiring fault lets it jam one camera at a time. Wait for the relay backup or restore the feed for charge.</p>
+<p><b>Controls.</b> 1–9, 0, −, = select cameras. Q West door · E Exit door · T Tesla · G Dispatch security · R Restore feed · D Booth door · V Booth vent · L Audio lure · F Recall SCP-106 · P Purge. M switches between the booth and the monitor. In the booth, drag or use the arrow keys to look at the door (right) and the vent (left). Space pauses.</p>
+<p><b>Credits.</b> Black Circuit: Lockdown adapts <a href="https://scpwiki.com/scp-173">SCP-173</a>, <a href="https://scpwiki.com/scp-049">SCP-049</a>, <a href="https://scpwiki.com/scp-939">SCP-939</a>, <a href="https://scpwiki.com/scp-106">SCP-106</a>, <a href="https://scpwiki.com/scp-008">SCP-008</a> and <a href="https://scpwiki.com/scp-079">SCP-079</a> from the SCP Wiki. Authors are listed in CREDITS.md. The facility, scenario, game rules, models and artwork are original. This work is licensed under <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>. The feed uses an original SCP-173 design.</p>
+</div>
+</details>
+</main>
+<script>
+/* GAME CORE START. Mirrors core/bc_core.c. No browser dependencies. */
+const BC_ROOMS=12, BC_BOOTH=12;
+const R={CONT:0,WEST:1,RELAY:2,JCT:3,INTAKE:4,EVAC:5,C049:6,MED:7,EAST:8,C106:9,VENTS:10,LAB:11};
+const ROOMS=[
+  {name:"Containment",short:"Cell 173",x:12,y:14},
+  {name:"West Hall",short:"West Hall",x:37,y:14},
+  {name:"Relay",short:"Relay",x:37,y:44},
+  {name:"Tesla Junction",short:"Tesla Jct",x:62,y:14},
+  {name:"D-Class Intake",short:"Intake",x:12,y:44},
+  {name:"Evac Lift",short:"Evac Lift",x:87,y:14},
+  {name:"Cell 049",short:"Cell 049",x:87,y:44},
+  {name:"Medical Bay",short:"Medical",x:62,y:44},
+  {name:"East Hall",short:"East Hall",x:62,y:74},
+  {name:"Chamber 106",short:"Chmbr 106",x:87,y:74},
+  {name:"Vent Junction",short:"Vents",x:37,y:74},
+  {name:"Lab 008",short:"Lab 008",x:12,y:74},
+  {name:"Security Booth",short:"Booth",x:50,y:95}
+];
+const DOOR={NONE:0,WEST:1,EXIT:2,BOOTH:3,VENT:4};
+const LINKS=[[0,1,0,0],[1,3,1,0],[1,2,0,0],[4,2,0,0],[2,3,0,0],[3,5,2,0],[6,7,0,0],[7,2,0,0],[7,8,0,0],[8,12,3,0],
+  [9,8,0,0],[4,11,0,0],[10,11,0,1],[10,4,0,1],[10,7,0,1],[10,12,4,1]];
+const CMD={WEST:0,EXIT:1,TESLA:2,GUARD:3,RESTORE:4,DOOR:5,VENT:6,LURE:7,RECALL:8,PURGE:9};
+const COST=[0,0,170,90,70,0,0,60,150,110];
+const BASE_COST=3, DOOR_COST=12, VENT_COST=8;
+const T={S173:0,S049:1,S939:2,S106:3,S008:4};
+const THREAT_NAME=["SCP-173","SCP-049","SCP-939","SCP-106","SCP-008"];
+const RUNNING=0, WON=1, LOST=2;
+const PENDING=0, ACTIVE=1, RESCUED=2, GONE=3;
+const TONE=["info","alert","ok","mimic"], CUE=["","click","tesla","alarm","success","knock","mimic"];
+const bit=t=>1<<t, ALL=31;
+function night(title,brief,seconds,power,base,people,starts,required,threats,s173,a049,b049,c049,a939,b939,c939,a106,b106,c106,outbreakAt,outbreakStep){
+  return {title,brief,seconds,power,base,people,starts,required,threats,scp173Step:s173,scp049Start:a049,scp049Step:b049,scp049Knock:c049,
+    scp939Start:a939,scp939Step:b939,scp939Window:c939,scp106Start:a106,scp106Step:b106,scp106Window:c106,outbreakAt,outbreakStep};
+}
+const NIGHTS=[
+  night("Night 1: Black Circuit","Containment has a lock fault. Keep SCP-173 off the extraction route.",84,1000,3,3,[7,32,54],2,bit(0),8,0,0,0,0,0,0,0,0,0,0,0),
+  night("Night 2: House Call","SCP-049 is out of its cell. It knocks before it enters. Seal the booth door.",120,1700,2,4,[6,30,56,86],2,bit(0)|bit(1),8,14,8,3,0,0,0,0,0,0,0,0),
+  night("Night 3: Voices","SCP-939 is in the ducts. It can copy any voice on the radio. Trust the cameras.",150,2300,2,4,[6,34,64,98],2,bit(0)|bit(1)|bit(2),8,16,8,3,20,7,3,0,0,0,0,0),
+  night("Night 4: Corrosion","SCP-106 walks through walls. Doors will not stop it. Broadcast the recall.",180,3500,2,5,[6,32,60,92,124],2,15,8,16,8,3,22,7,3,30,11,5,0,0),
+  night("Night 5: Outbreak","Lab 008 reports a seal failure. If the air turns, purge it before it reaches you.",210,4200,2,5,[6,30,58,96,140],2,ALL,8,16,8,3,24,7,3,36,11,5,60,9),
+  night("Night 6: Endurance","Total lockdown. Every anomaly is loose. Hold the site until the relief crew arrives.",300,6400,2,6,[6,30,60,100,150,200],2,ALL,7,12,7,3,18,6,3,28,10,5,80,8)
+];
+const D_ROUTE=[4,2,3,5];
+const JAM_AT=[23,46,69], JAM_ROOM=[-1,3,-1];
+const TO_BOOTH=[1,2,7,2,2,3,7,8,12,8,4,4];
+const pad2=n=>String(n).padStart(2,"0");
+
+function nextRandom(s,range){
+  s.rng=(Math.imul(s.rng,1664525)+1013904223)>>>0;
+  return (s.rng>>>16)%range;
+}
+function note(s,message,tone,cue){
+  s.events.unshift({tick:s.tick,message:message.slice(0,71),tone,cue,number:++s.eventNumber});
+  if(s.events.length>8) s.events.pop();
+}
+const has=(s,t)=>(s.cfg.threats&bit(t))!==0;
+const offline=(s,room)=>room===s.jam.room&&s.tick<s.jam.until;
+const guardAt=(s,room)=>s.guard.room===room&&s.tick>=s.guard.arrive&&s.tick<s.guard.leave;
+const personRoom=p=>p.status===ACTIVE?D_ROUTE[p.stage]:-1;
+const peopleAt=(s,room)=>s.people.filter(p=>personRoom(p)===room);
+const instancesAt=(s,room)=>s.instance.filter(i=>i.alive&&i.room===room).length;
+const load=s=>s.cfg.base+DOOR_COST*(s.doors[1]+s.doors[2]+s.doors[3])+VENT_COST*s.doors[4];
+const count=(s,status)=>s.people.filter(p=>p.status===status).length;
+function threatRoom(s,t){
+  if(t<0||t>=T.S008||!has(s,t)) return -1;
+  if(t===T.S106&&s.stage106===0) return R.C106;
+  return s.scp[t].room;
+}
+function displayTime(s,tick){
+  let m=Math.floor(tick*360/s.cfg.seconds);
+  m=Math.max(0,Math.min(360,m));
+  return pad2(Math.floor(m/60))+":"+pad2(m%60);
+}
+function observe(s){
+  if(!s.monitor||offline(s,s.room)) return;
+  for(let t=0;t<T.S008;t++) if(threatRoom(s,t)===s.room){s.scp[t].seenRoom=s.room;s.scp[t].seenAt=s.tick;}
+}
+function stop(s,status,reason){
+  s.status=status;
+  s.reason=reason.slice(0,71);
+  note(s,reason,status===WON?2:1,status===WON?4:3);
+}
+function spend(s,cost){
+  if(s.power<=cost){note(s,"Insufficient grid charge.",1,0);return false;}
+  s.power-=cost;
+  return true;
+}
+function losePerson(s,p,reason){
+  p.status=GONE;
+  note(s,"D-"+p.id+" lost "+reason+".",1,3);
+}
+function losePeopleAt(s,room,reason){for(const p of s.people) if(personRoom(p)===room) losePerson(s,p,reason);}
+const ventRoom=room=>room===R.VENTS||room===R.INTAKE||room===R.MED||room===R.LAB;
+function guardFallBack(s,why){s.guard.leave=s.tick;s.guard.ready=s.tick+8;note(s,why,1,0);}
+function killInstancesAt(s,room){
+  let n=0;
+  for(const i of s.instance) if(i.alive&&i.room===room){i.alive=0;n++;}
+  return n;
+}
+function commandUsed(s,c){
+  switch(c){
+    case CMD.DOOR: return has(s,T.S049)||has(s,T.S008);
+    case CMD.VENT: return has(s,T.S939)||has(s,T.S008);
+    case CMD.LURE: return has(s,T.S939);
+    case CMD.RECALL: return has(s,T.S106);
+    case CMD.PURGE: return has(s,T.S008);
+    default: return true;
+  }
+}
+function commandEnabled(s,c){
+  if(s.status!==RUNNING||!commandUsed(s,c)) return false;
+  switch(c){
+    case CMD.TESLA: return s.tick>=s.gateReady&&s.power>COST[c];
+    case CMD.GUARD: return s.tick>=s.guard.ready&&s.power>COST[c];
+    case CMD.RESTORE: return offline(s,s.room)&&s.power>COST[c];
+    case CMD.LURE: return s.tick>=s.lureReady&&ventRoom(s.room)&&s.power>COST[c];
+    case CMD.RECALL: return s.tick>=s.recallReady&&s.stage106>0&&s.power>COST[c];
+    case CMD.PURGE: return s.tick>=s.purgeReady&&s.outbreak!==0&&s.power>COST[c];
+    default: return true;
+  }
+}
+function setMonitor(s,on){s.monitor=on?1:0;observe(s);}
+function select(s,room){
+  if(!Number.isInteger(room)||room<0||room>=BC_ROOMS) return;
+  s.room=room;
+  observe(s);
+}
+function toggle(s,door,label){
+  s.doors[door]=s.doors[door]?0:1;
+  note(s,label+(s.doors[door]?" sealed.":" opened."),0,1);
+}
+function command(s,c){
+  let done=false;
+  if(s.status!==RUNNING||c<0||c>=COST.length||!commandUsed(s,c)) return false;
+  switch(c){
+    case CMD.WEST: toggle(s,DOOR.WEST,"West door"); done=true; break;
+    case CMD.EXIT: toggle(s,DOOR.EXIT,"Exit door"); done=true; break;
+    case CMD.DOOR: toggle(s,DOOR.BOOTH,"Booth door"); done=true; break;
+    case CMD.VENT: toggle(s,DOOR.VENT,"Booth vent"); done=true; break;
+    case CMD.TESLA:
+      if(s.tick<s.gateReady||!spend(s,COST[c])) break;
+      done=true;
+      s.gateReady=s.tick+12;
+      s.flashUntil=s.tick+1;
+      note(s,"Tesla discharged in Junction.",1,2);
+      losePeopleAt(s,R.JCT,"in Tesla discharge");
+      if(killInstancesAt(s,R.JCT)) note(s,"Tesla destroyed an SCP-008 instance.",2,0);
+      if(guardAt(s,R.JCT)) guardFallBack(s,"Security team fell back after the discharge.");
+      if(s.scp[0].room===R.JCT){
+        s.scp[0].room=R.CONT;
+        s.scp[0].next=s.tick+9;
+        note(s,"Containment sensor confirms SCP-173 returned.",2,0);
+        s.scp[0].seenRoom=R.CONT;
+        s.scp[0].seenAt=s.tick;
+      }
+      break;
+    case CMD.GUARD:
+      if(s.tick<s.guard.ready||!spend(s,COST[c])) break;
+      done=true;
+      s.guard={room:s.room,arrive:s.tick+3,leave:s.tick+15,ready:s.tick+23};
+      note(s,"Security en route to CAM "+pad2(s.room+1)+".",0,1);
+      break;
+    case CMD.RESTORE:
+      if(!offline(s,s.room)||!spend(s,COST[c])) break;
+      done=true;
+      s.jam.room=-1;
+      s.jam.until=s.tick;
+      note(s,"Signal restored on CAM "+pad2(s.room+1)+".",2,1);
+      break;
+    case CMD.LURE:
+      if(s.tick<s.lureReady||!ventRoom(s.room)||!spend(s,COST[c])) break;
+      done=true;
+      s.lure=s.room;
+      s.lureReady=s.tick+10;
+      note(s,"Audio lure playing on CAM "+pad2(s.room+1)+".",0,1);
+      break;
+    case CMD.RECALL:
+      if(s.tick<s.recallReady||s.stage106===0||!spend(s,COST[c])) break;
+      done=true;
+      s.stage106=0;
+      s.scp[3].room=R.C106;
+      s.scp[3].next=s.tick+s.cfg.scp106Step+8;
+      s.recallReady=s.tick+20;
+      note(s,"Recall broadcast. SCP-106 sank back into Chamber 106.",2,4);
+      break;
+    case CMD.PURGE:
+      if(s.tick<s.purgeReady||!s.outbreak||!spend(s,COST[c])) break;
+      done=true;
+      s.purgeReady=s.tick+6;
+      s.contaminated[s.room]=0;
+      if(killInstancesAt(s,s.room)) note(s,"Purge destroyed SCP-008 instances on CAM "+pad2(s.room+1)+".",2,1);
+      else note(s,"Decontamination purge on CAM "+pad2(s.room+1)+".",2,1);
+      break;
+  }
+  observe(s);
+  return done;
+}
+function initialState(nightNumber=1,seed=0){
+  nightNumber=Math.max(1,Math.min(NIGHTS.length,nightNumber|0));
+  const cfg=NIGHTS[nightNumber-1];
+  const s={night:nightNumber,cfg,rng:(seed>>>0)||((0x5C9173+nightNumber)>>>0),tick:0,room:R.JCT,power:cfg.power,capacity:cfg.power,
+    status:RUNNING,monitor:1,reason:"",doors:[0,0,0,0,0],gateReady:0,flashUntil:0,
+    guard:{room:-1,arrive:0,leave:0,ready:0},jam:{room:-1,until:0},
+    people:cfg.starts.map((start,i)=>({id:401+i,start,stage:-1,next:start,status:PENDING})),
+    scp:[{room:R.CONT,next:9,seenRoom:R.CONT,seenAt:0},{room:R.C049,next:cfg.scp049Start,seenRoom:R.C049,seenAt:0},
+      {room:R.VENTS,next:cfg.scp939Start,seenRoom:R.VENTS,seenAt:0},{room:R.C106,next:cfg.scp106Start,seenRoom:R.C106,seenAt:0}],
+    stage106:0,lure:-1,lureReady:0,recallReady:0,purgeReady:0,outbreak:0,nextSpread:0,boothAir:0,
+    contaminated:new Array(BC_ROOMS).fill(0),
+    instance:Array.from({length:6},()=>({room:0,next:0,alive:0,banging:0})),
+    events:[],eventNumber:0};
+  return s;
+}
+function move173(s){
+  const a=s.scp[0];
+  if(s.tick<a.next) return;
+  if(guardAt(s,a.room)){a.next=s.tick+1;return;}
+  switch(a.room){
+    case R.CONT: a.room=R.WEST; break;
+    case R.WEST: a.room=s.doors[DOOR.WEST]?R.RELAY:R.JCT; break;
+    case R.RELAY: a.room=R.JCT; break;
+    case R.JCT:
+      if(s.doors[DOOR.EXIT]){a.next=s.tick+1;return;}
+      a.room=R.EVAC;
+      note(s,"Evac Lift motion alarm. Check CAM 06.",1,3);
+      break;
+    case R.EVAC: stop(s,LOST,"SCP-173 escaped through Evac Lift."); return;
+  }
+  a.next=s.tick+(a.room===R.EVAC?6:s.cfg.scp173Step);
+}
+function movePeople(s){
+  for(const p of s.people){
+    if(s.tick<p.next) continue;
+    if(p.status===PENDING){
+      p.status=ACTIVE;p.stage=0;p.next=s.tick+4;
+      note(s,"D-"+p.id+" tagged at Intake. Track CAM 05.",0,1);
+      continue;
+    }
+    if(p.status!==ACTIVE) continue;
+    if(p.stage===2&&s.doors[DOOR.EXIT]) continue;
+    if(p.stage===3) continue;
+    p.stage++;
+    p.next=s.tick+(p.stage===2?5:4);
+  }
+}
+function move049(s){
+  const a=s.scp[1], n=s.cfg;
+  if(!has(s,T.S049)||s.tick<a.next) return;
+  if(a.room<BC_ROOMS&&guardAt(s,a.room)){a.next=s.tick+1;return;}
+  switch(a.room){
+    case R.C049: a.room=R.MED; note(s,"Cell 049 door forced. Medical Bay motion.",1,3); break;
+    case R.MED: a.room=peopleAt(s,R.RELAY).length?R.RELAY:R.EAST; break;
+    case R.RELAY: a.room=R.MED; break;
+    case R.EAST:
+      a.room=BC_BOOTH;
+      note(s,"Three slow knocks at the booth door.",1,5);
+      a.next=s.tick+n.scp049Knock;
+      return;
+    case BC_BOOTH:
+      if(!s.doors[DOOR.BOOTH]){stop(s,LOST,"SCP-049 entered the booth. \"You are not well.\"");return;}
+      a.room=R.MED;
+      note(s,"Footsteps fade from the booth door.",2,0);
+      break;
+  }
+  a.next=s.tick+n.scp049Step;
+}
+const VENT_LINES=["VENT: \"It's D-%d! I'm stuck in the duct, open up!\"","VENT: \"Operator? D-%d. Please, the vent, I can't breathe.\"","VENT: \"D-%d here. They're gone. You can open it now.\""];
+const RADIO_LINES=["RADIO: \"D-%d at Relay. All clear down here.\"","RADIO: \"Security to booth: D-%d is with us, stand by.\"","RADIO: \"D-%d... is anyone there? Hello?\""];
+function mimic(s,atVent){
+  const who=401+nextRandom(s,s.people.length);
+  const line=nextRandom(s,3);
+  note(s,(atVent?VENT_LINES:RADIO_LINES)[line].replace("%d",who),3,6);
+}
+function move939(s){
+  const a=s.scp[2], n=s.cfg;
+  if(!has(s,T.S939)||s.tick<a.next) return;
+  if(a.room===BC_BOOTH){
+    if(s.doors[DOOR.VENT]){a.room=R.VENTS;note(s,"Vent seal held. Scraping moves away.",2,0);}
+    else if(s.lure>=0){a.room=s.lure;s.lure=-1;}
+    else {stop(s,LOST,"SCP-939 came through the booth vent.");return;}
+  } else if(s.lure>=0&&s.lure!==a.room){
+    a.room=s.lure;s.lure=-1;
+  } else if(a.room!==R.VENTS){
+    s.lure=-1;a.room=R.VENTS;
+  } else {
+    s.lure=-1;
+    if(peopleAt(s,R.INTAKE).length) a.room=R.INTAKE;
+    else {
+      const roll=nextRandom(s,4);
+      if(roll===0||roll===3){
+        a.room=BC_BOOTH;
+        mimic(s,true);
+        a.next=s.tick+n.scp939Window;
+        return;
+      }
+      a.room=roll===1?R.MED:R.LAB;
+      if(nextRandom(s,3)===0) mimic(s,false);
+    }
+  }
+  a.next=s.tick+n.scp939Step;
+}
+function move106(s){
+  const a=s.scp[3], n=s.cfg;
+  if(!has(s,T.S106)||s.tick<a.next) return;
+  if(s.stage106>=2){
+    if(s.stage106===3){stop(s,LOST,"SCP-106 pulled the operator through the floor.");return;}
+    s.stage106=3;
+    a.room=BC_BOOTH;
+    note(s,"Black corrosion is spreading across the booth floor!",1,3);
+    a.next=s.tick+n.scp106Window;
+    return;
+  }
+  let pick=nextRandom(s,BC_ROOMS-1);
+  if(pick>=R.C106) pick++;
+  if(pick===a.room) pick=pick===R.CONT?R.WEST:R.CONT;
+  a.room=pick;
+  s.stage106++;
+  note(s,"Corrosion through the wall on CAM "+pad2(a.room+1)+".",1,3);
+  if(guardAt(s,a.room)) guardFallBack(s,"Security team fled the corrosion.");
+  a.next=s.tick+n.scp106Step;
+}
+const linkOpen=(s,l)=>l[2]===0||!s.doors[l[2]];
+function spread008(s){
+  const n=s.cfg;
+  if(!has(s,T.S008)) return;
+  if(s.tick===n.outbreakAt){
+    s.outbreak=1;
+    s.contaminated[R.LAB]=1;
+    s.nextSpread=s.tick+n.outbreakStep;
+    note(s,"Lab 008 seal failure! Contamination alarm.",1,3);
+    return;
+  }
+  if(!s.outbreak||s.tick<s.nextSpread) return;
+  s.nextSpread=s.tick+n.outbreakStep;
+  for(const l of LINKS){
+    if(l[1]===BC_BOOTH&&s.contaminated[l[0]]&&linkOpen(s,l)){
+      s.boothAir++;
+      if(s.boothAir>=2){stop(s,LOST,"SCP-008 reached the booth air supply.");return;}
+      note(s,"Booth air sensor: SCP-008 trace! Seal the booth.",1,3);
+      break;
+    }
+  }
+  const frontier=[];
+  for(let r=0;r<BC_ROOMS;r++){
+    if(s.contaminated[r]) continue;
+    for(const l of LINKS){
+      const other=l[0]===r?l[1]:l[1]===r?l[0]:-1;
+      if(other<0||other>=BC_ROOMS||!s.contaminated[other]||!linkOpen(s,l)) continue;
+      frontier.push(r);
+      break;
+    }
+  }
+  if(!frontier.length) return;
+  const r=frontier[nextRandom(s,frontier.length)];
+  s.contaminated[r]=1;
+  note(s,"Contamination spread to CAM "+pad2(r+1)+".",1,0);
+}
+const findLink=(a,b)=>LINKS.find(l=>(l[0]===a&&l[1]===b)||(l[0]===b&&l[1]===a));
+function infect(s){
+  for(const p of s.people){
+    const room=personRoom(p);
+    if(room<0||(!s.contaminated[room]&&!instancesAt(s,room))) continue;
+    losePerson(s,p,"to SCP-008 infection");
+    const slot=s.instance.find(i=>!i.alive);
+    if(slot){slot.alive=1;slot.room=room;slot.next=s.tick+4;slot.banging=0;}
+  }
+}
+function moveInstances(s){
+  for(const z of s.instance){
+    if(!z.alive) continue;
+    if(guardAt(s,z.room)){z.alive=0;note(s,"Security put down an SCP-008 instance.",2,0);continue;}
+    if(s.tick<z.next) continue;
+    const hop=TO_BOOTH[z.room], l=findLink(z.room,hop);
+    if(l&&!linkOpen(s,l)){
+      z.next=s.tick+1;
+      if(hop===BC_BOOTH&&!z.banging){z.banging=1;note(s,"Something is pounding on the booth door.",1,5);}
+      continue;
+    }
+    if(hop===BC_BOOTH){stop(s,LOST,"An SCP-008 instance broke into the booth.");return;}
+    z.room=hop;z.banging=0;z.next=s.tick+5;
+  }
+}
+function step(s){
+  const n=s.cfg;
+  if(s.status!==RUNNING) return;
+  s.tick++;
+  s.power=Math.max(0,s.power-load(s));
+  if(!s.power){stop(s,LOST,"Grid exhausted. The facility went dark.");return;}
+  if(s.tick===s.guard.arrive){
+    note(s,"Security on station at CAM "+pad2(s.guard.room+1)+".",2,1);
+    if(has(s,T.S939)&&s.scp[2].room===s.guard.room){
+      s.scp[2].room=R.VENTS;s.scp[2].next=s.tick+n.scp939Step;
+      note(s,"Security drove SCP-939 back into the ducts.",2,0);
+    }
+    if(has(s,T.S106)&&s.stage106&&s.scp[3].room===s.guard.room) guardFallBack(s,"Security team fled the corrosion.");
+  }
+  if(s.tick===s.guard.leave) note(s,"Security returning to staging.",0,0);
+  if(s.night===1){
+    for(let i=0;i<3;i++){
+      if(s.tick!==JAM_AT[i]) continue;
+      const room=JAM_ROOM[i]<0?s.room:JAM_ROOM[i];
+      s.jam={room,until:s.tick+5};
+      note(s,"SCP-079 disrupted CAM "+pad2(room+1)+".",1,3);
+    }
+  } else if(s.tick%23===0){
+    const room=Math.floor(s.tick/23)%2?s.room:nextRandom(s,BC_ROOMS);
+    s.jam={room,until:s.tick+5};
+    note(s,"SCP-079 disrupted CAM "+pad2(room+1)+".",1,3);
+  }
+  if(s.tick===s.jam.until&&s.jam.room>=0){s.jam.room=-1;note(s,"Camera relay backup is online.",2,0);}
+  move173(s);
+  if(s.status!==RUNNING) return;
+  movePeople(s);
+  if(!guardAt(s,s.scp[0].room)) losePeopleAt(s,s.scp[0].room,"near SCP-173");
+  for(const move of [move049,move939,move106,spread008,moveInstances]){
+    move(s);
+    if(s.status!==RUNNING) return;
+  }
+  if(has(s,T.S049)){const room=s.scp[1].room;if(room<BC_ROOMS&&!guardAt(s,room)) losePeopleAt(s,room,"to SCP-049's \"cure\"");}
+  if(has(s,T.S939)){const room=s.scp[2].room;if(room<BC_ROOMS&&!guardAt(s,room)) losePeopleAt(s,room,"to SCP-939");}
+  if(has(s,T.S106)&&(s.stage106===1||s.stage106===2)) losePeopleAt(s,s.scp[3].room,"into SCP-106's pocket dimension");
+  if(has(s,T.S008)) infect(s);
+  for(const p of s.people){
+    if(personRoom(p)===R.EVAC&&s.tick>=p.next){p.status=RESCUED;note(s,"D-"+p.id+" cleared the lift.",2,4);}
+  }
+  observe(s);
+  const lost=count(s,GONE);
+  if(lost>=s.people.length-n.required+1){
+    stop(s,LOST,lost===2?"Two D-Class were lost. Extraction objective failed.":lost+" D-Class were lost. Extraction objective failed.");
+  } else if(s.tick>=n.seconds){
+    const found=count(s,RESCUED);
+    if(found>=n.required) stop(s,WON,found+" D-Class extracted. Relief crew has the console.");
+    else stop(s,LOST,n.required===2?"Relief crew arrived before two D-Class were extracted.":"Relief crew arrived before "+n.required+" D-Class were extracted.");
+  }
+}
+/* Trace line in the same format as tests/trace.h. */
+function traceLine(s){
+  let mask=0,inst=0;
+  for(let i=0;i<BC_ROOMS;i++) if(s.contaminated[i]) mask|=1<<i;
+  for(const z of s.instance) if(z.alive) inst=inst*13+z.room+1;
+  const sc=s.scp;
+  return "t"+s.tick+" p"+s.power+" st"+s.status+" sel"+s.room+" d"+s.doors[1]+s.doors[2]+s.doors[3]+s.doors[4]+
+    " 173:"+sc[0].room+"/"+sc[0].next+" 049:"+sc[1].room+"/"+sc[1].next+" 939:"+sc[2].room+"/"+sc[2].next+
+    " 106:"+sc[3].room+"/"+sc[3].next+"/"+s.stage106+" g"+s.guard.room+","+s.guard.arrive+","+s.guard.leave+","+s.guard.ready+
+    " j"+s.jam.room+","+s.jam.until+" r"+count(s,RESCUED)+" l"+count(s,GONE)+" c"+mask.toString(16)+" a"+s.boothAir+" i"+inst+
+    " lu"+s.lure+" ev"+s.eventNumber;
+}
+/* GAME CORE END */
+
+/* MODEL BUILDERS START. Pure JavaScript. tools/export_assets.mjs runs this section to make the handheld meshes. */
+/* 5x7 font, columns top bit first, ASCII 32-126. Shared with the handheld UI. */
+const FONT5X7=[0,0,0,0,0, 0,0,95,0,0, 0,7,0,7,0, 20,127,20,127,20, 36,42,127,42,18, 35,19,8,100,98, 54,73,85,34,80, 0,5,3,0,0,
+  0,28,34,65,0, 0,65,34,28,0, 8,42,28,42,8, 8,8,62,8,8, 0,80,48,0,0, 8,8,8,8,8, 0,96,96,0,0, 32,16,8,4,2,
+  62,81,73,69,62, 0,66,127,64,0, 66,97,81,73,70, 33,65,69,75,49, 24,20,18,127,16, 39,69,69,69,57, 60,74,73,73,48, 1,113,9,5,3,
+  54,73,73,73,54, 6,73,73,41,30, 0,54,54,0,0, 0,86,54,0,0, 8,20,34,65,0, 20,20,20,20,20, 0,65,34,20,8, 2,1,81,9,6,
+  50,73,121,65,62, 126,17,17,17,126, 127,73,73,73,54, 62,65,65,65,34, 127,65,65,34,28, 127,73,73,73,65, 127,9,9,1,1, 62,65,65,81,50,
+  127,8,8,8,127, 0,65,127,65,0, 32,64,65,63,1, 127,8,20,34,65, 127,64,64,64,64, 127,2,4,2,127, 127,4,8,16,127, 62,65,65,65,62,
+  127,9,9,9,6, 62,65,81,33,94, 127,9,25,41,70, 70,73,73,73,49, 1,1,127,1,1, 63,64,64,64,63, 31,32,64,32,31, 127,32,24,32,127,
+  99,20,8,20,99, 3,4,120,4,3, 97,81,73,69,67, 0,0,127,65,65, 2,4,8,16,32, 65,65,127,0,0, 4,2,1,2,4, 64,64,64,64,64,
+  0,1,2,4,0, 32,84,84,84,120, 127,72,68,68,56, 56,68,68,68,32, 56,68,68,72,127, 56,84,84,84,24, 8,126,9,1,2, 8,20,84,84,60,
+  127,8,4,4,120, 0,68,125,64,0, 32,64,68,61,0, 0,127,16,40,68, 0,65,127,64,0, 124,4,24,4,120, 124,8,4,4,120, 56,68,68,68,56,
+  124,20,20,20,8, 8,20,20,24,124, 124,8,4,4,8, 72,84,84,84,32, 4,63,68,64,32, 60,64,64,32,124, 28,32,64,32,28, 60,64,48,64,60,
+  68,40,16,40,68, 12,80,80,80,60, 68,100,84,76,68, 0,8,54,65,0, 0,0,127,0,0, 0,65,54,8,0, 8,4,8,16,8];
+function glyphColumn(code,column){
+  if(code<32||code>126) code=63;
+  return FONT5X7[(code-32)*5+column];
+}
+const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));
+const channels=value=>[value>>16&255,value>>8&255,value&255];
+function makeRandom(seed){
+  return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return (seed>>>16)/65536;};
+}
+/* A material is a 64x64 shade map (0-63) plus a 128-light x 64-shade colour table of [r,g,b]. */
+function material(color,type="paint",emissive=0,repeat=1){
+  const texture=new Uint8Array(64*64), random=makeRandom(color+97), tones=channels(color);
+  const pits=Array.from({length:8},()=>[random()*64,random()*64,3+random()*10]);
+  for(let y=0;y<64;y++) for(let x=0;x<64;x++){
+    const grit=(random()-.5)*(type==="cloth"?9:19);
+    let wear=grit;
+    if(type==="concrete"||type==="stone"){
+      wear+=Math.sin(x*.11+y*.18)*5+Math.sin(y*.37-x*.23)*4;
+      for(const [px,py,r] of pits){const dx=x-px,dy=y-py;if(dx*dx+dy*dy<r*r) wear-=6;}
+      if((y===1&&x>38)||(x===0&&y<33)) wear-=16;
+    } else if(type==="tile"){
+      if(!x||!y) wear-=26;
+      if(x===1||y===1) wear+=11;
+      if((x+y*3)%59===0) wear-=18;
+    } else if(type==="metal"){
+      wear+=(y%7===0?7:-3);
+      if(y===1||y===62) wear-=16;
+      if((x<3||x>60)&&(y<3||y>60)) wear+=24;
+    } else if(type==="hazard"){
+      wear+=((x+y)>>4)%2===0?12:-76;
+    } else if(type==="glass"){
+      wear+=(y%5===0?10:-2)+Math.sin(x*.14)*5;
+    } else if(type==="grate"){
+      wear+=(x%8<2||y%8<2)?14:-60;
+    } else if(type==="flesh"){
+      wear+=Math.sin(x*.5+Math.sin(y*.3)*2)*9+(y%9<2?-12:0);
+    } else if(type==="tar"){
+      for(const [px,py,r] of pits){const dx=x-px,dy=y-py;if(dx*dx+dy*dy<r*r) wear+=14;}
+      wear-=10;
+    }
+    texture[(y<<6)+x]=clamp(31+Math.round(wear*.5),0,63);
+  }
+  const table=new Uint8Array(128*64*3);
+  for(let light=0;light<128;light++) for(let shade=0;shade<64;shade++){
+    const tone=(light/77)*(1+emissive), scuff=(shade-31)*2, at=((light<<6)+shade)*3;
+    table[at]=clamp(Math.round((tones[0]+scuff)*tone),1,255);
+    table[at+1]=clamp(Math.round((tones[1]+scuff)*tone),1,255);
+    table[at+2]=clamp(Math.round((tones[2]+scuff)*tone+(1-Math.min(1,tone))*9),1,255);
+  }
+  return {texture,table,repeat,emissive,sign:false};
+}
+/* A sign is a two-tone 64x64 texture drawn with the shared 5x7 font. */
+function signage(text,ink,background){
+  const texture=new Uint8Array(4096);
+  const put=(x,y)=>{if(x>=0&&x<64&&y>=0&&y<64) texture[(y<<6)+x]=1;};
+  for(let x=2;x<62;x++){put(x,4);put(x,59);}
+  for(let y=4;y<60;y++){put(2,y);put(61,y);}
+  const top=32-text.length*6+2;
+  text.forEach((row,index)=>{
+    const width=row.length*6-1, left=32-(width>>1), baseY=top+index*12;
+    for(let c=0;c<row.length;c++) for(let col=0;col<5;col++){
+      const bits=glyphColumn(row.charCodeAt(c),col);
+      for(let b=0;b<7;b++) if(bits&(1<<b)) put(left+c*6+col,baseY+b);
+    }
+  });
+  const fore=channels(parseInt(ink.slice(1),16)), back=channels(parseInt(background.slice(1),16));
+  const table=new Uint8Array(128*2*3);
+  for(let light=0;light<128;light++) for(let tone=0;tone<2;tone++)
+    (tone?fore:back).forEach((value,i)=>table[((light<<1)+tone)*3+i]=clamp(Math.round(value*Math.max(.42,light/79)),1,255));
+  return {texture,table,repeat:1,emissive:.08,sign:true};
+}
+const mat={
+  wall:material(0x777d75,"concrete",0,.83), stone:material(0xa3a38c,"stone",0,1.15),
+  wallBlue:material(0x58686e,"concrete",0,.82), wallWarm:material(0x8a7661,"concrete",0,.87), wallPale:material(0x8d9890,"tile",0,1.6),
+  floor:material(0x454947,"tile",0,.95), ceiling:material(0x515653,"tile",0,.64), dark:material(0x202d31,"metal",0,.9),
+  steel:material(0x5e7275,"metal",0,.83), edge:material(0x8a9187,"metal",0,1.1), lead:material(0x34393a,"metal",0,.7),
+  rubber:material(0x282c29,"cloth",0,1.8), amber:material(0xd08d45,"metal",.25), hazard:material(0xc39546,"hazard",0,.8),
+  panel:material(0x525954,"paint",0,.8), orange:material(0xbb642f,"cloth",.10,2.1), patch:material(0xe3c88f,"cloth",.12,1.4),
+  skin:material(0x987a62,"paint",0,2.1), suit:material(0x4e6572,"cloth",0,1.1), visor:material(0x25363c,"glass",.15),
+  green:material(0x81b5a3,"glass",.34), red:material(0xc35339,"metal",.38), light:material(0xd2d0aa,"glass",.58,1.1),
+  blue:material(0x7599bf,"glass",.34), desk:material(0x70624b,"paint",0,1.39), document:material(0xb6ad89,"paint",0,1.3),
+  sheet:material(0xc9cbbf,"cloth",.06,1.2), grate:material(0x4d5a5c,"grate",0,1.4), toxic:material(0x7fc24a,"glass",.45),
+  robe:material(0x23211f,"cloth",0,1.6), mask:material(0xd8cfb6,"paint",.05,1.6), flesh:material(0xa4483c,"flesh",.05,1.5),
+  teeth:material(0xe6dfca,"paint",.2), tar:material(0x16130f,"tar",0,1.2), oldskin:material(0x5a5148,"flesh",0,1.8),
+  sick:material(0x7d9a62,"paint",0,2.1), stained:material(0x8f5a2c,"cloth",.05,2.1), glow:material(0xff5a3c,"glass",.9),
+  monitor:signage(["ANNEX 19-B","CCTV","LOCKDOWN"],"#a3d7ab","#17382e")
+};
+const roomSigns=[
+  signage(["CELL A","SCP-173"],"#d7d5bb","#263638"),
+  signage(["WEST HALL","02"],"#d7d5bb","#2e3935"),
+  signage(["RELAY","03"],"#b8d4d1","#203638"),
+  signage(["HIGH","VOLTAGE"],"#f7ce82","#4d351c"),
+  signage(["D-CLASS","INTAKE"],"#ffd6ab","#493222"),
+  signage(["EVAC","LIFT 06"],"#b8dacc","#243a37"),
+  signage(["CELL B","SCP-049"],"#e5d7c0","#3a2b2b"),
+  signage(["MEDICAL","BAY"],"#f2d8cf","#3f2b2b"),
+  signage(["EAST HALL","BOOTH"],"#d8d4bb","#2e3935"),
+  signage(["CHAMBER","SCP-106"],"#e0c7a7","#2b2420"),
+  signage(["VENT","JUNCTION"],"#b8d4d1","#203638"),
+  signage(["BIOHAZARD","LAB 008"],"#e8f0a0","#3b3a1c"),
+  signage(["SECTOR B","SECURITY"],"#d8d4bb","#3b4038")
+];
+const surfaces=[...Object.values(mat),...roomSigns];
+surfaces.forEach((surface,index)=>surface.id=index);
+const surfaceNames=[...Object.keys(mat),...roomSigns.map((_,i)=>"sign"+i)];
+
+function quad(mesh,surface,positions,uv){
+  const points=positions.map((pos,index)=>[...pos,...uv[index]]);
+  mesh.push({points:[points[0],points[1],points[2]],surface},{points:[points[0],points[2],points[3]],surface});
+}
+function panel(mesh,surface,x,y,z,w,h,u=w,v=h){
+  quad(mesh,surface,[[x-w/2,y+h/2,z],[x-w/2,y-h/2,z],[x+w/2,y-h/2,z],[x+w/2,y+h/2,z]],[[0,0],[0,v],[u,v],[u,0]]);
+}
+function box(mesh,surface,x,y,z,w,h,d){
+  const a=x-w/2,b=x+w/2,c=y-h/2,e=y+h/2,f=z-d/2,g=z+d/2;
+  const texture=(width,height)=>[[0,0],[0,height],[width,height],[width,0]];
+  quad(mesh,surface,[[a,e,g],[a,c,g],[b,c,g],[b,e,g]],texture(w,h));
+  quad(mesh,surface,[[b,e,g],[b,c,g],[b,c,f],[b,e,f]],texture(d,h));
+  quad(mesh,surface,[[b,e,f],[b,c,f],[a,c,f],[a,e,f]],texture(w,h));
+  quad(mesh,surface,[[a,e,f],[a,c,f],[a,c,g],[a,e,g]],texture(d,h));
+  quad(mesh,surface,[[a,e,f],[a,e,g],[b,e,g],[b,e,f]],texture(w,d));
+  quad(mesh,surface,[[a,c,g],[a,c,f],[b,c,f],[b,c,g]],texture(w,d));
+}
+function solid(mesh,surface,rings,sides=8){
+  const positions=rings.map(([y,x,z,w,d,twist=0])=>Array.from({length:sides},(_,index)=>{
+    const a=(index+.5)*Math.PI*2/sides+twist;
+    return [x+Math.cos(a)*w/2,y,z+Math.sin(a)*d/2];
+  }));
+  for(let row=1;row<positions.length;row++) for(let i=0;i<sides;i++){
+    const j=(i+1)%sides;
+    quad(mesh,surface,[positions[row][j],positions[row-1][j],positions[row-1][i],positions[row][i]],[[0,0],[0,1],[1,1],[1,0]]);
+  }
+  for(const ring of [0,positions.length-1]) for(let i=1;i<sides-1;i++){
+    const face=[positions[ring][0],positions[ring][i],positions[ring][i+1]].map((p,j)=>[...p,j===2?1:0,j===1?1:0]);
+    mesh.push({points:ring===0?face:face.reverse(),surface});
+  }
+}
+/* Transform every vertex of a freshly built part, e.g. to lay a solid on its side. */
+function reshape(mesh,start,fn){
+  for(let i=start;i<mesh.length;i++) mesh[i].points=mesh[i].points.map(([x,y,z,u,v])=>[...fn(x,y,z),u,v]);
+}
+function slab(mesh,surface,x,z,y,w,d){
+  quad(mesh,surface,[[x-w/2,y,z-d/2],[x-w/2,y,z+d/2],[x+w/2,y,z+d/2],[x+w/2,y,z-d/2]],[[0,0],[0,d],[w,d],[w,0]]);
+}
+function doorFrame(mesh,x,z,w=2.14,h=2.79){
+  box(mesh,mat.dark,x,h/2+.02,z-.5,w+.16,h+.07,.12);
+  box(mesh,mat.steel,x-w/2-.12,h/2,z,.22,h,.42);
+  box(mesh,mat.steel,x+w/2+.12,h/2,z,.22,h,.42);
+  box(mesh,mat.steel,x,h,z,w+.43,.20,.42);
+  box(mesh,mat.edge,x,h+.025,z+.23,w+.39,.035,.025);
+  box(mesh,mat.hazard,x,.018,z+.34,w+.41,.03,.22);
+}
+function movingDoor(x,z,w=2.14,h=2.69){
+  const mesh=[];
+  box(mesh,mat.steel,x,h/2,z,w,h,.25);
+  box(mesh,mat.dark,x,h/2,z+.13,.045,h,.021);
+  for(let n=1;n<7;n++) box(mesh,mat.dark,x,n*h/7,z+.13,w,.032,.028);
+  box(mesh,mat.hazard,x,.58,z+.15,w,.31,.025);
+  box(mesh,mat.red,x-.55,h-.35,z+.16,.12,.07,.04);
+  box(mesh,mat.edge,x+.59,h*.48,z+.17,.33,.14,.044);
+  return mesh;
+}
+function crate(mesh,x,y,z,size){
+  box(mesh,mat.panel,x,y+size*.43,z,size,.86*size,size*.81);
+  box(mesh,mat.steel,x,y+size*.84,z,size+.06,.1,size*.84);
+  for(const offset of [-.37,.37]) box(mesh,mat.dark,x+offset*size,y+size*.43,z+size*.409,.07,size*.82,.032);
+  box(mesh,mat.patch,x+.18*size,y+.62*size,z+size*.427,.22*size,.10*size,.012);
+}
+function consoleRack(mesh,x,z){
+  box(mesh,mat.dark,x,1.23,z,.70,2.46,.67);
+  box(mesh,mat.steel,x,1.27,z+.344,.59,2.24,.03);
+  for(let n=0;n<6;n++){
+    const y=.42+n*.29;
+    box(mesh,mat.dark,x,y,z+.366,.49,.21,.032);
+    box(mesh,n===2?mat.red:mat.green,x-.155,y+.016,z+.387,.085,.041,.025);
+    box(mesh,mat.edge,x+.069,y-.013,z+.387,.17,.029,.027);
+  }
+}
+function teslaColumn(mesh,x,z){
+  box(mesh,mat.dark,x,.14,z,.92,.28,1.04);
+  box(mesh,mat.hazard,x,.36,z,.68,.20,.72);
+  box(mesh,mat.steel,x,1.57,z,.43,2.51,.51);
+  for(let n=0;n<7;n++) solid(mesh,mat.dark,[[.61+n*.29,x,z,.66,.66],[.735+n*.29,x,z,.66,.66]]);
+  solid(mesh,mat.steel,[[2.68,x,z,.77,.77],[2.87,x,z,.66,.66],[2.93,x,z,.42,.42]]);
+  box(mesh,mat.blue,x,1.51,z+.355,.117,1.75,.06);
+}
+function lightFixture(mesh,x,z,tone,y=3.48){
+  box(mesh,mat.dark,x,y,z,1.44,.11,.43);
+  box(mesh,tone,x,y-.064,z,1.20,.026,.25);
+}
+function bars(mesh,x,z,w){
+  box(mesh,mat.dark,x,.20,z,w,.08,.08);
+  box(mesh,mat.dark,x,2.46,z,w,.08,.08);
+  for(let i=0;i<8;i++) box(mesh,mat.steel,x-w*.47+i*w*.134,1.34,z,.065,2.28,.073);
+}
+function gurney(mesh,x,z){
+  box(mesh,mat.steel,x,.74,z,.86,.08,1.9);
+  box(mesh,mat.sheet,x,.84,z+.08,.8,.12,1.7);
+  box(mesh,mat.sheet,x,.93,z-.68,.55,.1,.3);
+  for(const dx of [-.36,.36]) for(const dz of [-.84,.84]) box(mesh,mat.dark,x+dx,.36,z+dz,.05,.72,.05);
+}
+function drip(mesh,x,z){
+  solid(mesh,mat.edge,[[0,x,z,.04,.04],[1.9,x,z,.04,.04]],4);
+  box(mesh,mat.green,x+.1,1.72,z,.14,.22,.06);
+}
+function duct(mesh,x,y,z,w,h,d){
+  box(mesh,mat.steel,x,y,z,w,h,d);
+  const n=Math.max(1,Math.round(Math.max(w,d)/1.2));
+  for(let i=0;i<n;i++){
+    const t=(i+.5)/n-.5;
+    if(d>w) box(mesh,mat.dark,x,y,z+t*d,w+.04,h+.04,.06);
+    else box(mesh,mat.dark,x+t*w,y,z,.06,h+.04,d+.04);
+  }
+}
+function tank(mesh,x,z,r,h,fill){
+  solid(mesh,mat.dark,[[0,x,z,r*2+.3,r*2+.3],[.3,x,z,r*2+.3,r*2+.3]],10);
+  solid(mesh,fill,[[.3,x,z,r*2,r*2],[h,x,z,r*2,r*2]],10);
+  solid(mesh,mat.dark,[[h,x,z,r*2+.2,r*2+.2],[h+.25,x,z,r*2+.2,r*2+.2],[h+.45,x,z,.3,.3]],10);
+}
+const roomSpecs=[
+  {eye:[-1.23,2.79,8.02],yaw:.15,pitch:-.17,w:3.35,wall:mat.wallWarm,inner:mat.panel,sun:[1.65,3.28,-.3],point:[-1.7,2,-4],doorX:1.55,doorZ:-4.72},
+  {eye:[-1.12,2.94,8.63],yaw:.13,pitch:-.15,w:2.93,wall:mat.wallBlue,inner:mat.dark,sun:[-.9,3.35,1.7],point:[1.5,2,-4.5],doorX:.45,doorZ:-5.57},
+  {eye:[1.07,2.89,8.43],yaw:-.18,pitch:-.18,w:3.55,wall:mat.wallBlue,inner:mat.dark,sun:[-.8,3.3,.9],point:[1.7,2,-2],doorX:-.37,doorZ:-5.67},
+  {eye:[-.77,2.85,8.22],yaw:.105,pitch:-.17,w:3.91,wall:mat.wall,inner:mat.panel,sun:[-.3,3.25,1.1],point:[1.7,2.5,-3.5],doorX:.27,doorZ:-5.76},
+  {eye:[.85,2.83,8.27],yaw:-.08,pitch:-.17,w:3.54,wall:mat.wallWarm,inner:mat.desk,sun:[-.3,3.3,1.18],point:[-1.8,2.0,-4],doorX:-.97,doorZ:-5.45},
+  {eye:[.55,2.86,8.45],yaw:-.09,pitch:-.158,w:3.34,wall:mat.wallBlue,inner:mat.dark,sun:[.9,3.32,1.9],point:[-.9,2.7,-4.3],doorX:.17,doorZ:-5.20},
+  {eye:[1.02,2.86,8.3],yaw:-.14,pitch:-.17,w:3.3,wall:mat.wallWarm,inner:mat.panel,sun:[.6,3.3,1.2],point:[-1.6,2.2,-3.6],doorX:-.6,doorZ:-5.3},
+  {eye:[-1.0,2.9,8.4],yaw:.12,pitch:-.16,w:3.6,wall:mat.wallPale,inner:mat.panel,sun:[.4,3.3,.6],point:[1.8,2.4,-3.2],doorX:.9,doorZ:-5.5},
+  {eye:[.3,2.82,8.6],yaw:-.03,pitch:-.15,w:2.5,wall:mat.wallBlue,inner:mat.dark,sun:[0,3.3,2.2],point:[0,2.4,-4.8],doorX:0,doorZ:-6.2},
+  {eye:[-.9,2.95,8.2],yaw:.1,pitch:-.19,w:3.8,wall:mat.lead,inner:mat.dark,sun:[1.2,3.3,.4],point:[-1.2,2.1,-3],doorX:1.2,doorZ:-5.6},
+  {eye:[.8,2.8,8.3],yaw:-.1,pitch:-.17,w:3.0,wall:mat.steel,inner:mat.dark,sun:[-.6,3.25,.8],point:[1,2,-4],doorX:-.5,doorZ:-5.3},
+  {eye:[-.8,2.85,8.3],yaw:.1,pitch:-.17,w:3.5,wall:mat.wallBlue,inner:mat.panel,sun:[.2,3.3,1],point:[1.6,2.2,-3.6],doorX:1.1,doorZ:-5.4}
+];
+/* Doors that are always shut on camera: cell doors and the lift. */
+const SHUT_ROOMS=[0,5,6,9,11];
+function buildRoom(room){
+  const spec=roomSpecs[room], {w,sun,doorX,doorZ}=spec, mesh=[];
+  const back=doorZ-.36, front=10.2, depth=front-back, midpoint=(front+back)*.5, opening=1.13;
+  box(mesh,mat.floor,0,-.065,midpoint,w*2+.1,.13,depth);
+  box(mesh,mat.ceiling,0,3.68,midpoint,w*2,.24,depth);
+  for(const x of [-w,w]){
+    box(mesh,spec.wall,x,1.8,midpoint,.18,3.6,depth);
+    box(mesh,spec.inner,x*.978,.62,midpoint,.16,1.18,depth);
+    box(mesh,mat.dark,x*.952,1.21,midpoint,.084,.05,depth);
+    box(mesh,mat.steel,x*.951,2.79,midpoint,.11,.095,depth);
+    for(const z of [-3.8,-.2,3.42,6.5]) box(mesh,mat.dark,x*.963,1.82,z,.22,3.62,.24);
+  }
+  const left=doorX-opening, right=doorX+opening;
+  box(mesh,spec.wall,(left-w)/2,1.80,back,left+w,3.61,.18);
+  box(mesh,spec.wall,(right+w)/2,1.80,back,w-right,3.61,.18);
+  box(mesh,spec.wall,doorX,3.32,back,2.26,.58,.18);
+  box(mesh,mat.dark,doorX,1.4,back-1.2,2.4,2.9,.1);
+  doorFrame(mesh,doorX,doorZ);
+  panel(mesh,roomSigns[room],doorX,3.105,back+.105,1.15,.445,1,1);
+  lightFixture(mesh,sun[0],sun[2],mat.light);
+  lightFixture(mesh,doorX,doorZ+1.28,room===2||room===5||room===10?mat.blue:room===9||room===6?mat.red:mat.light);
+  slab(mesh,mat.hazard,-w+.49,midpoint,.006,.09,depth-.3);
+  slab(mesh,mat.hazard,w-.49,midpoint,.006,.09,depth-.3);
+  switch(room){
+    case 0:
+      bars(mesh,-2.30,-4.08,1.57);
+      box(mesh,mat.steel,-2.22,.39,-.96,1.56,.13,.54);
+      box(mesh,mat.dark,-2.65,.18,-.96,.18,.30,.44);
+      box(mesh,mat.dark,-1.77,.18,-.96,.18,.30,.44);
+      box(mesh,mat.red,-1.49,2.85,-4.11,.23,.14,.13);
+      break;
+    case 1:
+      crate(mesh,1.84,0,.20,.9);
+      crate(mesh,2.18,0,-.84,.76);
+      box(mesh,mat.steel,-1.85,2.58,-3.05,.46,.36,.26);
+      box(mesh,mat.red,-1.85,2.58,-2.89,.19,.091,.06);
+      break;
+    case 2:
+      for(let i=0;i<4;i++) consoleRack(mesh,-2.30+i*.74,-3.88);
+      for(const z of [-1.1,.06,1.22]) consoleRack(mesh,2.65,z);
+      box(mesh,mat.steel,-1.20,3.35,-2.40,3.5,.18,.42);
+      break;
+    case 3:
+      for(const x of [-1.67,1.72]) teslaColumn(mesh,x,-1.3);
+      slab(mesh,mat.hazard,0,-.42,.012,4.77,.25);
+      slab(mesh,mat.hazard,0,-2.18,.018,4.77,.25);
+      panel(mesh,roomSigns[3],-2.54,2.1,doorZ+.06,1.34,.81,1,1);
+      for(const x of [-2.86,2.83]){
+        box(mesh,mat.dark,x,2.79,doorZ+.21,.40,.23,.19);
+        box(mesh,mat.red,x,2.79,doorZ+.33,.30,.13,.06);
+      }
+      for(const x of [-1.67,1.72]) box(mesh,mat.dark,x,3.34,-2.74,.14,.22,3.18);
+      break;
+    case 4:
+      bars(mesh,1.90,-2.91,1.93);
+      crate(mesh,2.38,0,.9,1.05);
+      crate(mesh,2.52,.90,.9,.60);
+      box(mesh,mat.desk,-2.65,.44,-.4,.61,.17,2.91);
+      for(const z of [-1.53,.78]) box(mesh,mat.dark,-2.65,.21,z,.46,.39,.2);
+      box(mesh,mat.grate,-2.0,3.5,-2.6,.9,.05,.9);
+      break;
+    case 5:
+      box(mesh,mat.steel,-1.77,1.94,doorZ+.14,.48,.91,.19);
+      box(mesh,mat.green,-1.77,2.13,doorZ+.25,.31,.16,.034);
+      for(let i=0;i<3;i++) box(mesh,mat.dark,-1.77,1.94-i*.13,doorZ+.25,.23,.052,.051);
+      for(const x of [-2.33,2.33]){
+        box(mesh,mat.green,x,1.38,doorZ+.22,.17,1.63,.11);
+        box(mesh,mat.dark,x,.38,doorZ+.37,.36,.25,.42);
+      }
+      slab(mesh,mat.hazard,doorX,doorZ+1,.018,3.46,.27);
+      break;
+    case 6:
+      bars(mesh,1.7,-3.2,2.2);
+      box(mesh,mat.desk,-2.2,.78,-2.6,1.4,.08,.8);
+      for(const dx of [-.6,.6]) box(mesh,mat.dark,-2.2+dx,.38,-2.6,.06,.76,.7);
+      for(let i=0;i<5;i++) box(mesh,i%2?mat.document:mat.robe,-2.7+i*.18,.98,-2.75,.14,.32,.4);
+      box(mesh,mat.dark,-2.9,1.6,-.6,.5,3.0,1.6);
+      for(let i=0;i<4;i++) box(mesh,mat.steel,-2.62,.5+i*.62,-.6,.06,.04,1.5);
+      for(let i=0;i<4;i++) solid(mesh,mat.green,[[.56+i%2*.62,-2.65,-1+i*.25,.16,.16],[.8+i%2*.62,-2.65,-1+i*.25,.16,.16]],6);
+      box(mesh,mat.red,2.8,2.9,-4.6,.22,.14,.1);
+      break;
+    case 7:
+      gurney(mesh,-2.0,-2.4);
+      gurney(mesh,-2.0,.6);
+      drip(mesh,-1.2,-1.6);
+      box(mesh,mat.wallPale,2.85,1.1,-2.4,.6,2.2,1.6);
+      box(mesh,mat.red,2.54,1.75,-2.4,.04,.36,.12);
+      box(mesh,mat.red,2.54,1.75,-2.4,.04,.12,.36);
+      box(mesh,mat.sheet,1.6,1.6,1.4,.05,2.8,2.2);
+      box(mesh,mat.steel,1.6,3.05,1.4,.08,.06,2.4);
+      break;
+    case 8:
+      for(const x of [-1.9,1.9]) box(mesh,mat.steel,x,3.2,0,.22,.22,14);
+      box(mesh,mat.dark,-.8,3.38,0,.14,.14,14);
+      box(mesh,mat.desk,2.1,.42,1.5,.5,.1,2.2);
+      for(const z of [.6,2.4]) box(mesh,mat.dark,2.1,.2,z,.4,.4,.1);
+      box(mesh,mat.amber,-2.36,2.2,-2,.1,.2,.2);
+      box(mesh,mat.amber,-2.36,2.2,2,.1,.2,.2);
+      slab(mesh,mat.hazard,0,doorZ+.9,.015,2.6,.3);
+      break;
+    case 9:
+      tank(mesh,-.2,-2.2,1.05,2.6,mat.dark);
+      for(let i=0;i<4;i++) box(mesh,mat.hazard,-.2+Math.cos(i*1.57)*1.3,.02,-2.2+Math.sin(i*1.57)*1.3,.4,.04,.4);
+      box(mesh,mat.grate,0,.01,1.2,5.6,.02,3.4);
+      for(const x of [-3.2,3.2]) box(mesh,mat.lead,x,1.4,-1,.4,2.8,1);
+      box(mesh,mat.red,-3.0,2.9,-4.7,.24,.14,.1);
+      box(mesh,mat.red,3.0,2.9,-4.7,.24,.14,.1);
+      break;
+    case 10:
+      duct(mesh,-2.3,2.9,0,1.0,.9,12);
+      duct(mesh,2.4,.6,-1,.9,1.2,6);
+      duct(mesh,0,3.25,-3.2,4.8,.5,.9);
+      {
+        const start=mesh.length;
+        solid(mesh,mat.dark,[[0,-.2,-4.9,2.0,2.0],[.2,-.2,-4.9,2.0,2.0]],10);
+        reshape(mesh,start,(x,y,z)=>[x,1.6-(z+4.9),-4.9+y]);
+      }
+      for(let i=0;i<4;i++){
+        const start=mesh.length;
+        box(mesh,mat.steel,-.2,1.6,-4.95,.14,1.7,.05);
+        const a=i*Math.PI/4+.4;
+        reshape(mesh,start,(x,y,z)=>{const dx=x+.2,dy=y-1.6;return [-.2+dx*Math.cos(a)-dy*Math.sin(a),1.6+dx*Math.sin(a)+dy*Math.cos(a),z];});
+      }
+      box(mesh,mat.grate,1.5,.01,1,2.4,.02,4);
+      break;
+    case 11:
+      box(mesh,mat.steel,-2.4,.9,-1.6,1.0,.08,3.2);
+      box(mesh,mat.dark,-2.4,.45,-1.6,.9,.9,3.0);
+      for(let i=0;i<6;i++) solid(mesh,i%3?mat.green:mat.toxic,[[.94,-2.55+(i%2)*.3,-2.8+i*.45,.12,.12],[1.18,-2.55+(i%2)*.3,-2.8+i*.45,.12,.12]],6);
+      tank(mesh,1.9,-3.4,.65,2.3,mat.toxic);
+      tank(mesh,2.5,-1.3,.45,1.8,mat.green);
+      panel(mesh,roomSigns[11],-1.6,2.2,doorZ+.06,1.2,1.0,1,1);
+      solid(mesh,mat.edge,[[2.3,.6,1.6,.06,.06],[3.5,.6,1.6,.06,.06]],4);
+      box(mesh,mat.steel,.6,2.3,1.6,.5,.05,.5);
+      break;
+  }
+  const shut=movingDoor(doorX,doorZ+.145);
+  return {...spec,mesh,shut};
+}
+const cctv=roomSpecs.map((_,index)=>buildRoom(index));
+
+/* The booth: window wall ahead, a door on the right wall, a vent on the left wall. */
+const BOOTH_DOOR={z:-1.25,w:1.25,h:2.45}, BOOTH_VENT={z:.4,y:2.3,w:.95,h:.62};
+function wallWithHole(mesh,surface,x,zMin,zMax,holeZ,holeW,holeY0,holeY1,height,thick){
+  const z0=holeZ-holeW/2, z1=holeZ+holeW/2;
+  box(mesh,surface,x,height/2,(zMin+z0)/2,thick,height,z0-zMin);
+  box(mesh,surface,x,height/2,(z1+zMax)/2,thick,height,zMax-z1);
+  if(holeY0>0) box(mesh,surface,x,holeY0/2,holeZ,thick,holeY0,holeW);
+  box(mesh,surface,x,(holeY1+height)/2,holeZ,thick,height-holeY1,holeW);
+}
+function buildOffice(){
+  const mesh=[], w=3.40, z=-3.36, zMin=-4.1, zMax=6.12;
+  box(mesh,mat.floor,0,-.065,1,7,.13,10.25);
+  box(mesh,mat.ceiling,0,3.57,1,7,.18,10.25);
+  wallWithHole(mesh,mat.wallBlue,w,zMin,zMax,BOOTH_DOOR.z,BOOTH_DOOR.w,0,BOOTH_DOOR.h,3.48,.22);
+  wallWithHole(mesh,mat.wallBlue,-w,zMin,zMax,BOOTH_VENT.z,BOOTH_VENT.w,BOOTH_VENT.y-BOOTH_VENT.h/2,BOOTH_VENT.y+BOOTH_VENT.h/2,3.48,.22);
+  for(const x of [-w,w]){
+    box(mesh,mat.dark,x*.967,.65,2.75,.18,1.30,6.7);
+    box(mesh,mat.steel,x*.958,2.95,1,.13,.085,10.25);
+  }
+  /* door frame, corridor beyond, vent frame and duct beyond */
+  box(mesh,mat.steel,w-.13,BOOTH_DOOR.h/2,BOOTH_DOOR.z-BOOTH_DOOR.w/2-.08,.06,BOOTH_DOOR.h,.14);
+  box(mesh,mat.steel,w-.13,BOOTH_DOOR.h/2,BOOTH_DOOR.z+BOOTH_DOOR.w/2+.08,.06,BOOTH_DOOR.h,.14);
+  box(mesh,mat.steel,w-.13,BOOTH_DOOR.h+.07,BOOTH_DOOR.z,.06,.14,BOOTH_DOOR.w+.3);
+  box(mesh,mat.hazard,w-.3,.012,BOOTH_DOOR.z,.4,.02,BOOTH_DOOR.w);
+  box(mesh,mat.dark,w+1.6,1.4,BOOTH_DOOR.z,.1,2.8,3);
+  box(mesh,mat.floor,w+.8,-.06,BOOTH_DOOR.z,1.6,.12,3);
+  box(mesh,mat.wallBlue,w+.8,1.4,BOOTH_DOOR.z-1.5,1.6,2.8,.1);
+  box(mesh,mat.wallBlue,w+.8,1.4,BOOTH_DOOR.z+1.5,1.6,2.8,.1);
+  box(mesh,mat.light,w+.8,2.85,BOOTH_DOOR.z,.5,.04,.3);
+  const v=BOOTH_VENT;
+  box(mesh,mat.steel,-w+.13,v.y+v.h/2+.04,v.z,.06,.08,v.w+.16);
+  box(mesh,mat.steel,-w+.13,v.y-v.h/2-.04,v.z,.06,.08,v.w+.16);
+  box(mesh,mat.steel,-w+.13,v.y,v.z-v.w/2-.04,.06,v.h,.08);
+  box(mesh,mat.steel,-w+.13,v.y,v.z+v.w/2+.04,.06,v.h,.08);
+  box(mesh,mat.dark,-w-.8,v.y+v.h/2+.03,v.z,1.4,.06,v.w);
+  box(mesh,mat.dark,-w-.8,v.y-v.h/2-.03,v.z,1.4,.06,v.w);
+  box(mesh,mat.dark,-w-.8,v.y,v.z-v.w/2-.03,1.4,v.h,.06);
+  box(mesh,mat.dark,-w-.8,v.y,v.z+v.w/2+.03,1.4,v.h,.06);
+  box(mesh,mat.dark,-w-1.5,v.y,v.z,.05,v.h,v.w);
+  /* window wall */
+  box(mesh,mat.wallBlue,0,.63,z,6.7,1.26,.2);
+  box(mesh,mat.wallBlue,0,3.13,z,6.7,.70,.2);
+  for(const x of [-3.16,0,3.16]) box(mesh,mat.wallBlue,x,1.99,z,x===0?.49:.34,1.54,.21);
+  box(mesh,mat.steel,0,1.29,z+.09,6.62,.10,.35);
+  box(mesh,mat.dark,0,2.75,z+.09,6.62,.16,.32);
+  box(mesh,mat.dark,0,1.98,z-1.94,6.68,1.58,.16);
+  for(const x of [-2.37,2.41]){
+    box(mesh,mat.panel,x,1.95,z-1.76,.95,1.36,.17);
+    box(mesh,mat.dark,x,1.95,z-1.64,.74,1.18,.11);
+    box(mesh,mat.amber,x,2.48,z-1.56,.40,.074,.049);
+  }
+  lightFixture(mesh,-1.12,-1.30,mat.light,3.37);
+  box(mesh,mat.steel,0,2.86,z+.18,6.60,.095,.12);
+  panel(mesh,roomSigns[12],0,2.43,z+.115,.75,.42,1,1);
+  /* desk and console */
+  box(mesh,mat.desk,0,.94,-.76,5.39,.141,1.54);
+  box(mesh,mat.edge,0,.925,.019,5.45,.081,.038);
+  box(mesh,mat.steel,-2.03,.46,-.66,.94,.84,1.10);
+  box(mesh,mat.steel,2.07,.46,-.66,.94,.84,1.10);
+  box(mesh,mat.dark,0,.52,-1.35,3.34,.65,.18);
+  box(mesh,mat.dark,.36,1.075,-.80,1.12,.123,.62);
+  box(mesh,mat.dark,.36,1.53,-.83,1.64,.96,.74);
+  box(mesh,mat.steel,.36,1.53,-.433,1.62,.94,.075);
+  box(mesh,mat.dark,.36,1.54,-.389,1.43,.77,.035);
+  panel(mesh,mat.monitor,.36,1.55,-.366,1.31,.66,1,1);
+  box(mesh,mat.green,1.055,1.157,-.373,.079,.045,.036);
+  box(mesh,mat.rubber,.37,1.018,-.12,1.12,.040,.29);
+  for(let row=0;row<3;row++) for(let i=0;i<10;i++) box(mesh,mat.edge,-.104+i*.103,1.045,-.19+row*.056,.071,.019,.036);
+  box(mesh,mat.dark,-1.48,1.10,-.56,.67,.175,.46);
+  for(let i=0;i<3;i++) box(mesh,i===1?mat.red:mat.amber,-1.69+i*.165,1.20,-.49,.08,.04,.078);
+  box(mesh,mat.steel,-1.51,1.36,-.61,.073,.31,.066);
+  box(mesh,mat.dark,-1.51,1.54,-.61,.20,.09,.10);
+  slab(mesh,mat.document,-.89,-.12,1.018,.58,.31);
+  for(let i=0;i<5;i++) slab(mesh,mat.desk,-.89,-.21+i*.041,1.021,.43,.016);
+  solid(mesh,mat.steel,[[1.009,1.59,-.08,.22,.22],[1.24,1.59,-.08,.25,.25]]);
+  box(mesh,mat.dark,2.07,1.19,-1.05,.53,.36,.48);
+  box(mesh,mat.red,2.07,1.23,-.801,.245,.10,.025);
+  /* side switch panels for door and vent */
+  box(mesh,mat.dark,w-.16,1.5,-2.35,.06,.5,.35);
+  box(mesh,mat.amber,w-.2,1.58,-2.35,.03,.1,.16);
+  box(mesh,mat.dark,-w+.16,1.5,-2.5,.06,.5,.35);
+  box(mesh,mat.blue,-w+.2,1.58,-2.5,.03,.1,.16);
+  /* the door slab and the vent shutter, drawn while sealed */
+  const doorShut=[], ventShut=[];
+  box(doorShut,mat.steel,w+.02,BOOTH_DOOR.h/2,BOOTH_DOOR.z,.12,BOOTH_DOOR.h,BOOTH_DOOR.w);
+  for(let n=1;n<6;n++) box(doorShut,mat.dark,w-.05,n*BOOTH_DOOR.h/6,BOOTH_DOOR.z,.03,.03,BOOTH_DOOR.w);
+  box(doorShut,mat.hazard,w-.06,.5,BOOTH_DOOR.z,.03,.28,BOOTH_DOOR.w);
+  box(doorShut,mat.visor,w-.06,1.75,BOOTH_DOOR.z,.03,.36,.42);
+  box(ventShut,mat.steel,-w-.02,v.y,v.z,.08,v.h,v.w);
+  for(let n=1;n<5;n++) box(ventShut,mat.dark,-w+.03,v.y-v.h/2+n*v.h/5,v.z,.03,.03,v.w);
+  const ventGrille=[];
+  for(let n=0;n<5;n++) box(ventGrille,mat.grate,-w+.06,v.y,v.z-v.w/2+.1+n*v.w/5.4,.03,v.h,.04);
+  return {mesh,doorShut,ventShut,ventGrille,eye:[.04,1.86,2.48],yaw:0,pitch:-.09,sun:[-1.12,3.20,-1.30],point:[.37,1.55,-.02]};
+}
+const office3D=buildOffice();
+
+/* Actors: a body plus pivoting limbs. Legs swing in alternating pairs. */
+function limbs(uniform,hands,boots,guard){
+  const legs=[], arms=[];
+  for(const side of [-1,1]){
+    const leg=[], arm=[];
+    box(leg,uniform,0,-.343,0,.223,.69,.231);
+    box(leg,boots,0,-.763,.057,.24,.17,.325);
+    if(guard) box(leg,mat.dark,0,-.41,.118,.185,.18,.080);
+    box(arm,uniform,0,-.238,0,.177,.473,.196);
+    box(arm,hands,0,-.487,.009,.144,.11,.151);
+    legs.push({faces:leg,x:side*.153,y:.841,z:0});
+    arms.push({faces:arm,x:side*.354,y:1.405,z:0});
+  }
+  return {legs,arms};
+}
+function model(type){
+  const body=[];
+  if(type==="scp"){
+    solid(body,mat.stone,[[.22,-.25,0,.22,.30],[1.10,-.17,-.04,.38,.36],[1.33,-.18,-.02,.31,.37,.15]],6);
+    solid(body,mat.stone,[[.035,.26,.01,.29,.32],[1.23,.18,-.03,.41,.48],[1.47,.11,-.02,.31,.41]],6);
+    solid(body,mat.stone,[[1.05,.03,0,.63,.42],[1.49,0,.04,.78,.53],[1.88,-.16,-.03,.99,.61,.12],[1.99,-.21,-.06,.69,.49,.19]],7);
+    solid(body,mat.stone,[[1.83,-.22,.01,.41,.38],[2.13,-.27,.13,.50,.47],[2.29,-.35,.15,.44,.45,.10],[2.36,-.35,.06,.26,.29]],5);
+    solid(body,mat.stone,[[1.04,-.65,-.02,.25,.26],[1.52,-.67,.06,.31,.36],[1.91,-.52,-.03,.37,.48]],5);
+    solid(body,mat.stone,[[1.27,.59,.22,.20,.25],[1.61,.51,.10,.32,.34],[1.82,.34,-.02,.41,.44]],5);
+    box(body,mat.dark,-.35,2.15,.362,.20,.035,.026);
+    box(body,mat.dark,.048,1.57,.282,.046,.47,.036);
+    box(body,mat.steel,-.68,1.16,.073,.065,.34,.068);
+    box(body,mat.steel,.60,1.38,.253,.045,.32,.055);
+    return {body,legs:[],arms:[]};
+  }
+  if(type==="doctor"){
+    solid(body,mat.robe,[[0,0,0,.95,.8],[.5,0,0,.78,.62],[1.2,0,0,.56,.42],[1.5,0,0,.62,.44],[1.62,0,0,.34,.32]],9);
+    solid(body,mat.robe,[[1.62,0,0,.26,.26],[1.7,0,.02,.34,.32]],8);
+    solid(body,mat.mask,[[1.62,0,.02,.3,.3],[1.8,0,.04,.32,.32],[1.95,0,.02,.27,.27]],8);
+    const beak=body.length;
+    solid(body,mat.mask,[[1.74,0,.1,.16,.2],[1.75,0,.2,.13,.16],[1.73,0,.36,.06,.08],[1.7,0,.42,.02,.03]],6);
+    reshape(body,beak,(x,y,z)=>[x,y-(z>.12?(z-.12)*.55:0),z]);
+    box(body,mat.dark,-.075,1.85,.155,.07,.05,.04);
+    box(body,mat.dark,.075,1.85,.155,.07,.05,.04);
+    solid(body,mat.robe,[[1.94,0,0,.7,.66],[1.98,0,0,.7,.66],[2.0,0,0,.34,.34],[2.24,0,0,.32,.32],[2.26,0,0,.2,.2]],10);
+    box(body,mat.desk,.25,1.0,.24,.22,.18,.12);
+    const arms=[];
+    for(const side of [-1,1]){
+      const arm=[];
+      box(arm,mat.robe,0,-.3,0,.2,.6,.22);
+      box(arm,mat.rubber,0,-.65,.02,.14,.13,.15);
+      arms.push({faces:arm,x:side*.36,y:1.48,z:0});
+    }
+    return {body,legs:[],arms};
+  }
+  if(type==="hound"){
+    const legs=[];
+    solid(body,mat.flesh,[[-.9,0,.95,.36,.32],[-.4,0,1.0,.62,.5],[.3,0,1.05,.7,.56],[.8,0,1.02,.5,.44],[1.05,0,1.0,.3,.3]],8);
+    reshape(body,0,(x,y,z)=>[-x,z,y]);
+    let start=body.length;
+    solid(body,mat.flesh,[[1.0,0,1.0,.28,.24],[1.35,0,.96,.34,.3],[1.75,0,.9,.18,.16]],7);
+    reshape(body,start,(x,y,z)=>[-x,z,y]);
+    start=body.length;
+    solid(body,mat.flesh,[[1.3,0,.84,.3,.08],[1.76,0,.8,.14,.05]],6);
+    reshape(body,start,(x,y,z)=>[-x,z,y]);
+    for(let i=0;i<5;i++){box(body,mat.teeth,-.1+i*.05,.95,1.4+i*.06,.03,.07,.03);box(body,mat.teeth,.1-i*.05,.95,1.4+i*.06,.03,.07,.03);}
+    box(body,mat.glow,0,.9,1.62,.12,.04,.08);
+    start=body.length;
+    solid(body,mat.flesh,[[-.9,0,.95,.18,.14],[-1.6,0,.85,.06,.06]],6);
+    reshape(body,start,(x,y,z)=>[-x,z,y]);
+    for(const [x,z] of [[-.26,.75],[.26,.75],[-.24,-.6],[.24,-.6]]){
+      const leg=[];
+      box(leg,mat.flesh,0,-.32,0,.13,.66,.15);
+      box(leg,mat.flesh,0,-.72,.12,.11,.22,.34);
+      legs.push({faces:leg,x,y:.95,z});
+    }
+    return {body,legs,arms:[]};
+  }
+  if(type==="old"){
+    solid(body,mat.oldskin,[[.81,0,0,.44,.3],[1.25,0,.05,.5,.36],[1.4,0,.12,.46,.32]],8);
+    reshape(body,0,(x,y,z)=>[x,y,z+(y-.8)*.25]);
+    let start=body.length;
+    solid(body,mat.oldskin,[[1.38,0,.22,.12,.13],[1.46,0,.3,.24,.26],[1.68,0,.32,.27,.28],[1.74,0,.3,.18,.2]],8);
+    reshape(body,start,(x,y,z)=>[x,y-.04,z]);
+    box(body,mat.dark,-.06,1.6,.45,.05,.04,.03);
+    box(body,mat.dark,.06,1.6,.45,.05,.04,.03);
+    box(body,mat.tar,0,1.52,.45,.12,.03,.03);
+    box(body,mat.tar,0,.91,0,.48,.12,.32);
+    const {legs,arms}=limbs(mat.oldskin,mat.tar,mat.tar,false);
+    for(const arm of arms){arm.y=1.33;arm.z=.12;}
+    return {body,legs,arms};
+  }
+  const guard=type==="guard", infected=type==="instance";
+  const uniform=guard?mat.suit:infected?mat.stained:mat.orange;
+  const skin=infected?mat.sick:mat.skin;
+  solid(body,uniform,[[.81,0,0,.53,.36],[1.35,0,-.01,.66,.46],[1.51,0,-.02,.57,.37]],8);
+  box(body,mat.dark,0,.91,0,.56,.08,.38);
+  if(guard){
+    box(body,mat.dark,0,1.24,.19,.47,.43,.13);
+    for(const x of [-.14,0,.14]) box(body,mat.steel,x,1.14,.27,.085,.14,.047);
+    solid(body,mat.suit,[[1.51,0,-.02,.30,.30],[1.65,0,-.02,.42,.39],[1.82,0,-.01,.33,.35]],8);
+    box(body,mat.visor,0,1.65,.159,.31,.115,.104);
+    box(body,mat.steel,.145,1.59,.14,.090,.11,.10);
+  } else {
+    solid(body,skin,[[1.48,0,0,.14,.16],[1.56,0,.01,.29,.27],[1.78,0,.006,.32,.28],[1.83,0,-.02,.24,.23]],8);
+    solid(body,mat.dark,[[1.76,0,-.005,.316,.285],[1.84,0,-.018,.24,.238]],8);
+    box(body,infected?mat.toxic:mat.patch,.135,1.35,.210,.132,.082,.018);
+    if(infected){box(body,mat.toxic,-.06,1.68,.15,.05,.04,.03);box(body,mat.toxic,.06,1.68,.15,.05,.04,.03);}
+  }
+  const {legs,arms}=limbs(uniform,guard?mat.dark:skin,mat.rubber,guard);
+  return {body,legs,arms};
+}
+const models={scp:model("scp"),person:model("person"),guard:model("guard"),doctor:model("doctor"),hound:model("hound"),old:model("old"),instance:model("instance")};
+function puddle(){
+  const mesh=[];
+  solid(mesh,mat.tar,[[.012,0,0,1.6,1.1],[.02,0,0,1.5,1.0]],10);
+  return mesh;
+}
+const tarPool=puddle();
+/* Where actors stand in each room: [x,z] for SCP-173, the D-Class track, the security station and other anomalies. */
+const actorMarks=[
+  [[-.33,1.16],[-.96,.9],[1.26,1.7],[.9,-.6]],
+  [[.29,.48],[-.87,1.3],[1.2,1.47],[-.4,-1.2]],
+  [[-.49,.42],[-.86,1.15],[1.26,1.35],[.5,-.9]],
+  [[.20,-.26],[-.87,1.22],[1.23,1.12],[-.6,-2.6]],
+  [[.06,.19],[-.77,1.27],[1.13,1.12],[.4,-1.3]],
+  [[.08,-.12],[-.87,.95],[1.12,1.39],[.9,-1.6]],
+  [[0,0],[-.8,1.2],[1.2,1.4],[-.2,-1.0]],
+  [[0,0],[0,1.4],[1.2,1.6],[-.2,-.6]],
+  [[0,0],[-.6,1.4],[.9,1.8],[0,-2.4]],
+  [[0,0],[-1.2,1.6],[1.3,1.8],[.9,-.2]],
+  [[0,0],[-.4,1.6],[1.0,1.8],[.3,-1.6]],
+  [[0,0],[-.2,1.4],[1.1,1.7],[.2,-1.4]]
+];
+/* MODEL BUILDERS END */
+
+/* 3D RENDERER START. Mesh positions use x right, y up, and z toward the camera. */
+const WIDTH=320, HEIGHT=180, NEAR=.25;
+const canvas=document.querySelector("#feed");
+const context=canvas.getContext("2d",{alpha:false});
+context.imageSmoothingEnabled=false;
+const pixels=context.createImageData(WIDTH,HEIGHT);
+const rgba=pixels.data;
+const viewPixels=new Uint32Array(rgba.buffer);
+const inverseDepth=new Float32Array(WIDTH*HEIGHT);
+const littleEndian=new Uint8Array(new Uint32Array([1]).buffer)[0]===1;
+const pack=(r,g,b)=>littleEndian?(0xff000000|b<<16|g<<8|r):(r<<24|g<<16|b<<8|255)>>>0;
+const dither=[-3,1,3,-1];
+for(const surface of surfaces){
+  const t=surface.table;
+  surface.packed=new Uint32Array(t.length/3);
+  for(let i=0;i<surface.packed.length;i++) surface.packed[i]=pack(t[i*3],t[i*3+1],t[i*3+2]);
+}
+const screenLight=new Int8Array(WIDTH*HEIGHT);
+for(let y=0;y<HEIGHT;y++) for(let x=0;x<WIDTH;x++){
+  const dx=(x-WIDTH*.51)/(WIDTH*.55),dy=(y-HEIGHT*.48)/(HEIGHT*.57);
+  screenLight[y*WIDTH+x]=Math.round(12-18*(dx*dx+dy*dy));
+}
+function cameraView(scene,angle){
+  const yaw=scene.yaw+angle,pitch=scene.pitch;
+  const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+  return {eye:scene.eye,right:[cy,0,sy],up:[-sy*sp,cp,cy*sp],forward:[sy*cp,sp,-cy*cp],focal:WIDTH*(scene===office3D?.62:.67)};
+}
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const difference=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+function toView(point,camera){
+  const offset=difference(point,camera.eye);
+  return [dot(offset,camera.right),dot(offset,camera.up),dot(offset,camera.forward),point[3],point[4]];
+}
+function project(point,camera){
+  const q=1/point[2];
+  return [Math.round((WIDTH*.5+point[0]*q*camera.focal)*2)*.5,Math.round((HEIGHT*.5-point[1]*q*camera.focal)*2)*.5,q,point[3],point[4]];
+}
+function clipNear(points){
+  const clipped=[];
+  let last=points[points.length-1];
+  for(const point of points){
+    if((last[2]>=NEAR)!==(point[2]>=NEAR)){
+      const factor=(NEAR-last[2])/(point[2]-last[2]);
+      clipped.push(last.map((value,index)=>index===2?NEAR:value+(point[index]-value)*factor));
+    }
+    if(point[2]>=NEAR) clipped.push(point);
+    last=point;
+  }
+  return clipped;
+}
+function edge(a,b,x,y){return (b[0]-a[0])*(y-a[1])-(b[1]-a[1])*(x-a[0]);}
+function rasterize(a,b,c,surface,light){
+  let area=edge(a,b,c[0],c[1]);
+  if(Math.abs(area)<.25) return;
+  if(area<0){[b,c]=[c,b];area=-area;}
+  const x0=Math.max(0,Math.ceil(Math.min(a[0],b[0],c[0])-.5)), x1=Math.min(WIDTH-1,Math.floor(Math.max(a[0],b[0],c[0])-.5));
+  const y0=Math.max(0,Math.ceil(Math.min(a[1],b[1],c[1])-.5)), y1=Math.min(HEIGHT-1,Math.floor(Math.max(a[1],b[1],c[1])-.5));
+  const dx0=(b[1]-c[1])/area,dx1=(c[1]-a[1])/area,dx2=(a[1]-b[1])/area;
+  const dy0=(c[0]-b[0])/area,dy1=(a[0]-c[0])/area,dy2=(b[0]-a[0])/area;
+  let rowA=edge(b,c,x0+.5,y0+.5)/area,rowB=edge(c,a,x0+.5,y0+.5)/area,rowC=edge(a,b,x0+.5,y0+.5)/area;
+  const frequency=64*surface.repeat, shift=surface.sign?1:6, table=surface.packed;
+  for(let y=y0;y<=y1;y++){
+    let wa=rowA,wb=rowB,wc=rowC;
+    for(let x=x0;x<=x1;x++,wa+=dx0,wb+=dx1,wc+=dx2){
+      if(wa<-.00001||wb<-.00001||wc<-.00001) continue;
+      const index=y*WIDTH+x, q=a[2]*wa+b[2]*wb+c[2]*wc;
+      if(q<=inverseDepth[index]) continue;
+      inverseDepth[index]=q;
+      // Affine UVs and half-pixel vertex snapping give the low-resolution feed its texture wobble.
+      const u=Math.floor((a[3]*wa+b[3]*wb+c[3]*wc)*frequency)&63;
+      const v=Math.floor((a[4]*wa+b[4]*wb+c[4]*wc)*frequency)&63;
+      const lamp=clamp((light+screenLight[index]-2.02/q+dither[(y&1)*2+(x&1)])|0,9,127);
+      viewPixels[index]=table[(lamp<<shift)+surface.texture[(v<<6)+u]];
+    }
+    rowA+=dy0;rowB+=dy1;rowC+=dy2;
+  }
+}
+function drawMesh(mesh,scene,camera,transform,flash=0){
+  for(const {points,surface} of mesh){
+    const world=transform?points.map(transform):points;
+    const side=difference(world[1],world[0]), other=difference(world[2],world[0]);
+    const raw=[side[1]*other[2]-side[2]*other[1],side[2]*other[0]-side[0]*other[2],side[0]*other[1]-side[1]*other[0]];
+    const length=Math.hypot(...raw);
+    if(length<1e-6||dot(raw,difference(camera.eye,world[0]))<=0) continue;
+    const midpoint=[0,1,2].map(i=>(world[0][i]+world[1][i]+world[2][i])/3);
+    const toSun=difference(scene.sun,midpoint), toFill=difference(scene.point,midpoint);
+    const sunlight=Math.max(0,dot(raw,toSun)/(length*(Math.hypot(...toSun)||1)));
+    const fill=Math.max(0,dot(raw,toFill)/(length*(Math.hypot(...toFill)||1)));
+    const base=57+sunlight*31+fill*23+surface.emissive*45+flash*25;
+    const view=world.map(point=>toView(point,camera));
+    const visible=view.every(point=>point[2]>=NEAR)?view:clipNear(view);
+    if(visible.length<3) continue;
+    const vertices=visible.map(point=>project(point,camera));
+    for(let i=1;i<vertices.length-1;i++) rasterize(vertices[0],vertices[i],vertices[i+1],surface,base);
+  }
+}
+/* T(x,y,z) * RotateY(yaw) * T(pivot) * RotateX(joint) */
+function pose(x,y,z,yaw=0,joint=0,pivotX=0,pivotY=0,pivotZ=0){
+  const sy=Math.sin(yaw),cy=Math.cos(yaw),sj=Math.sin(joint),cj=Math.cos(joint);
+  return ([px,py,pz,u,v])=>{
+    const reach=py*sj+pz*cj+pivotZ, across=px+pivotX;
+    return [x+across*cy+reach*sy,y+py*cj-pz*sj+pivotY,z-across*sy+reach*cy,u,v];
+  };
+}
+function drawActor(name,scene,camera,actor,flash){
+  const asset=models[name], {x,z,yaw,walk,idle}=actor, height=Math.abs(walk)*.052+idle*.012;
+  drawMesh(asset.body,scene,camera,pose(x,height,z,yaw),flash);
+  asset.legs.forEach((part,index)=>drawMesh(part.faces,scene,camera,pose(x,height,z,yaw,walk*(index%2===0?.74:-.74)*(index>1?-1:1),part.x,part.y,part.z),flash));
+  asset.arms.forEach((part,index)=>{
+    const swing=walk*(index===0?-.57:.57)+idle*.027+(actor.reach||0);
+    drawMesh(part.faces,scene,camera,pose(x,height,z,yaw,swing,part.x,part.y,part.z),flash);
+  });
+}
+function softShadow(camera,x,z,size){
+  const center=toView([x,.024,z,0,0],camera);
+  if(center[2]<NEAR) return;
+  const [cx,cy]=project(center,camera);
+  const rx=Math.ceil(size*camera.focal/center[2]),ry=Math.max(2,Math.floor(rx*.24));
+  for(let y=Math.max(0,cy-ry|0);y<=Math.min(HEIGHT-1,cy+ry|0);y++){
+    for(let x=Math.max(0,cx-rx|0);x<=Math.min(WIDTH-1,cx+rx|0);x++){
+      const index=y*WIDTH+x, alpha=(1-((x-cx)/rx)**2-((y-cy)/ry)**2)*.76;
+      if(alpha<=0||!inverseDepth[index]||Math.abs(1/inverseDepth[index]-center[2])>size*1.2) continue;
+      const offset=index*4;
+      rgba[offset]*=1-alpha;rgba[offset+1]*=1-alpha;rgba[offset+2]*=1-alpha;
+    }
+  }
+}
+/* Shared with the handheld scene code: which actors stand where in the selected room. */
+function sceneActors(s,room,frame,fraction){
+  const [mark,track,station,extra]=actorMarks[room];
+  const actors=[];
+  if(s.scp[0].room===room) actors.push({name:"scp",x:mark[0],z:mark[1],yaw:-.22,walk:0,idle:0});
+  peopleAt(s,room).forEach((person,i)=>{
+    const arrival=person.next-(person.stage===2?5:4), age=s.tick+fraction-arrival;
+    const waiting=person.stage===2&&s.doors[DOOR.EXIT]&&s.tick>=person.next;
+    const walking=!waiting&&age<1.25&&age>=0, travel=walking?Math.max(0,1-age/1.25):0;
+    actors.push({name:"person",x:track[0]-i*.42+travel*.78,z:track[1]-i*.48-travel*1.25,yaw:walking?-.48:.29,
+      walk:walking?Math.sin(age*19)*.58:0,idle:Math.sin(frame*.27+i)});
+  });
+  let slot=0;
+  const place=(name,yaw,walk=0,extraProps={})=>{
+    actors.push({name,x:extra[0]+slot*.9,z:extra[1]+slot*.5,yaw,walk,idle:Math.sin(frame*.2+slot),...extraProps});
+    slot++;
+  };
+  if(has(s,T.S049)&&s.scp[1].room===room) place("doctor",-.15,0,{reach:-.35});
+  if(has(s,T.S939)&&s.scp[2].room===room) place("hound",-.6+Math.sin(frame*.05)*.2);
+  if(has(s,T.S106)&&s.stage106&&s.stage106<3&&s.scp[3].room===room) place("old",.1,0,{reach:-.6,pool:true});
+  s.instance.forEach((z,i)=>{if(z.alive&&z.room===room) place("instance",.4,Math.sin(frame*.4+i)*.35,{reach:-1.1});});
+  if(guardAt(s,room)) for(let i=0;i<2;i++){
+    const age=s.tick+fraction-s.guard.arrive, walking=age<.81, travel=walking?Math.max(0,1-age/.81):0;
+    const threat=s.scp[0].room===room||(has(s,T.S049)&&s.scp[1].room===room);
+    actors.push({name:"guard",x:station[0]+i*.59+travel*.42,z:station[1]+i*.53-travel*.75,yaw:threat?-1.34:-.42,
+      walk:walking?Math.sin(age*19)*.45:0,idle:Math.sin(frame*.23+i),reach:threat?-1.2:0});
+  }
+  return actors;
+}
+function paintNoise(ctx,frame,heavy){
+  const random=makeRandom(227+frame*137);
+  for(let i=0;i<(heavy?950:200);i++){
+    ctx.fillStyle=random()>.52?(heavy?"#b4c2ad66":"#e4ded42e"):"#080c1080";
+    ctx.fillRect(random()*WIDTH|0,random()*HEIGHT|0,1+(random()*3|0),1);
+  }
+  if(heavy||frame%19===12){ctx.fillStyle="#b4c9bb35";ctx.fillRect(0,random()*(HEIGHT-3)|0,WIDTH,2);}
+}
+function paintArc(camera,fraction){
+  const points=Array.from({length:9},(_,i)=>{
+    const x=-1.67+i*.424, edge=i===0||i===8;
+    return project(toView([x,1.86+Math.sin(i*4+fraction*14)*(edge?0:.44),-1.28,0,0],camera),camera);
+  });
+  for(const [width,color] of [[7,"#638cec63"],[3,"#8ab8ff"],[1,"#eefeff"]]){
+    context.beginPath();
+    context.moveTo(points[0][0],points[0][1]);
+    for(const [x,y] of points.slice(1)) context.lineTo(x,y);
+    context.lineWidth=width;context.strokeStyle=color;context.stroke();
+  }
+}
+function tint(r,g,b){
+  for(let i=0;i<rgba.length;i+=4){rgba[i]=rgba[i]*r;rgba[i+1]=rgba[i+1]*g;rgba[i+2]=rgba[i+2]*b;}
+}
+function paintFeed(s,frame,viewMode,angle,fraction){
+  const atDesk=viewMode==="desk", down=!atDesk&&(offline(s,s.room)||!s.power);
+  if(down){
+    context.fillStyle="#101b18";context.fillRect(0,0,WIDTH,HEIGHT);
+    paintNoise(context,frame,true);
+    context.font="bold 9px monospace";context.textAlign="center";context.fillStyle="#e3d7b5";
+    context.fillText(!s.power?"GRID OFFLINE":"NO SIGNAL",WIDTH/2,HEIGHT/2);
+    return;
+  }
+  const scene=atDesk?office3D:cctv[s.room], camera=cameraView(scene,angle);
+  const flash=Number(!atDesk&&s.room===R.JCT&&s.tick<s.flashUntil)*(1-fraction*.64);
+  viewPixels.fill(pack(13,19,19));
+  inverseDepth.fill(0);
+  drawMesh(scene.mesh,scene,camera,null,flash);
+  if(atDesk){
+    if(s.doors[DOOR.BOOTH]) drawMesh(office3D.doorShut,scene,camera,null,0);
+    else if(has(s,T.S049)&&s.scp[1].room===BC_BOOTH) drawActor("doctor",scene,camera,{x:3.95,z:BOOTH_DOOR.z-.3,yaw:-1.57,walk:0,idle:Math.sin(frame*.2),reach:-.5},0);
+    if(s.doors[DOOR.VENT]) drawMesh(office3D.ventShut,scene,camera,null,0);
+    else {
+      drawMesh(office3D.ventGrille,scene,camera,null,0);
+      if(has(s,T.S939)&&s.scp[2].room===BC_BOOTH) drawMesh(models.hound.body,scene,camera,pose(-5.25,BOOTH_VENT.y-.95,BOOTH_VENT.z,1.57),0);
+    }
+    if(has(s,T.S106)&&s.stage106===3) drawMesh(tarPool,scene,camera,pose(.6,0,1.2,0),0);
+  } else {
+    const locked=s.room===R.WEST?s.doors[DOOR.WEST]:s.room===R.JCT?s.doors[DOOR.EXIT]:s.room===R.EAST?s.doors[DOOR.BOOTH]:SHUT_ROOMS.includes(s.room);
+    if(locked) drawMesh(scene.shut,scene,camera,null,flash);
+    const actors=sceneActors(s,s.room,frame,fraction);
+    for(const actor of actors){
+      if(actor.pool) drawMesh(tarPool,scene,camera,pose(actor.x,0,actor.z,0),flash);
+      softShadow(camera,actor.x,actor.z,actor.name==="hound"?.9:.55);
+    }
+    for(const actor of actors) drawActor(actor.name,scene,camera,actor,flash);
+  }
+  const green=atDesk?s.boothAir>0:s.contaminated[s.room];
+  if(green) tint(.72,1,.62);
+  context.putImageData(pixels,0,0);
+  if(flash) paintArc(camera,fraction);
+  if(!atDesk) paintNoise(context,frame,false);
+}
+/* 3D RENDERER END */
+
+const ui=Object.fromEntries(Array.from(document.querySelectorAll("[id]"),element=>[element.id,element]));
+const CONTROL_INFO=[
+  {label:"West door",key:"Q"},{label:"Exit door",key:"E"},{label:"Fire Tesla",key:"T",tone:"orange"},
+  {label:"Dispatch security",key:"G"},{label:"Restore this feed",key:"R"},{label:"Booth door",key:"D"},
+  {label:"Booth vent",key:"V"},{label:"Audio lure",key:"L"},{label:"Recall SCP-106",key:"F",tone:"orange"},{label:"Decon purge",key:"P"}
+];
+const controlButtons=CONTROL_INFO.map((info,index)=>{
+  const button=document.createElement("button");
+  button.type="button";button.className="control";
+  if(info.tone) button.dataset.tone=info.tone;
+  button.innerHTML="<span></span><small></small><kbd></kbd>";
+  button.querySelector("span").textContent=info.label;
+  button.querySelector("kbd").textContent=info.key;
+  button.addEventListener("click",()=>act(index));
+  ui.controls.append(button);
+  return button;
+});
+const cameraButtons=ROOMS.slice(0,BC_ROOMS).map((room,index)=>{
+  const button=document.createElement("button");
+  button.type="button";
+  button.style.left=room.x+"%";button.style.top=room.y+"%";
+  button.innerHTML="<strong></strong><span></span><i></i>";
+  button.querySelector("strong").textContent="CAM "+pad2(index+1);
+  button.querySelector("span").textContent=room.short;
+  button.setAttribute("aria-label","CAM "+(index+1)+", "+room.name);
+  button.addEventListener("click",()=>chooseCamera(index));
+  ui.map.append(button);
+  return button;
+});
+{
+  const booth=document.createElement("div");
+  booth.className="booth";booth.textContent="BOOTH";
+  booth.style.left=ROOMS[12].x+"%";booth.style.top=ROOMS[12].y+"%";
+  ui.map.append(booth);
+}
+const mapContext=ui.paths.getContext("2d");
+function paintMap(s){
+  const {width,height}=ui.paths;
+  mapContext.clearRect(0,0,width,height);
+  for(const l of LINKS){
+    const [a,b,door,ductLink]=l;
+    const ax=ROOMS[a].x*width/100, ay=ROOMS[a].y*height/100, bx=ROOMS[b].x*width/100, by=ROOMS[b].y*height/100;
+    const closed=door&&s.doors[door];
+    mapContext.beginPath();
+    mapContext.setLineDash(ductLink?[4,4]:[]);
+    mapContext.strokeStyle=closed?"#e6aa6c":ductLink?"#5f7f84":"#627461";
+    mapContext.lineWidth=closed?3:2;
+    mapContext.moveTo(ax,ay);mapContext.lineTo(bx,by);mapContext.stroke();
+    if(door){mapContext.fillStyle=closed?"#e6aa6c":"#9aae91";mapContext.fillRect((ax+bx)/2-3,(ay+by)/2-3,6,6);}
+  }
+  mapContext.setLineDash([]);
+}
+function control(index,detail,enabled,active){
+  const button=controlButtons[index];
+  button.querySelector("small").textContent=detail;
+  button.disabled=!enabled;
+  button.dataset.active=String(!!active);
+}
+function drawLog(s){
+  const visible=s.events.slice(0,4);
+  const version=visible.map(event=>event.number).join(",")+"/"+s.night;
+  if(version===ui.log.dataset.version) return;
+  ui.log.dataset.version=version;
+  const initial={tick:0,message:"Console ready. See Field notes for anomaly procedures.",tone:0};
+  ui.log.replaceChildren(...(visible.length?visible:[initial]).map(event=>{
+    const li=document.createElement("li");
+    li.dataset.type=TONE[event.tone]==="mimic"?"info":TONE[event.tone];
+    const time=document.createElement("time");time.textContent=displayTime(s,event.tick);
+    const message=document.createElement("span");message.textContent=event.message;
+    li.append(time,message);
+    return li;
+  }));
+}
+function cooldown(ready,s){return s.tick<ready?"Cooling · "+(ready-s.tick)+"s":"";}
+function render(){
+  const number=pad2(s.room+1), live=mode==="playing", atDesk=viewMode==="desk";
+  const outage=offline(s,s.room)||s.power===0, charge=Math.ceil(s.power*100/s.capacity);
+  const clock=displayTime(s,s.tick);
+  ui.clock.textContent=clock;ui.feedclock.textContent=clock;
+  ui.charge.textContent=charge+"%";ui.power.value=charge;
+  ui.rescued.textContent=count(s,RESCUED)+" / "+s.people.length;
+  ui.missing.textContent=count(s,GONE)+" lost";
+  ui.nightLabel.textContent=s.cfg.title;
+  ui.orders.textContent="Extract "+s.cfg.required+" D-Class. Hold until 06:00.";
+  ui.screen.dataset.view=viewMode;
+  ui["desk-toggle"].firstChild.textContent=atDesk?"Monitor ":"Booth ";
+  ui.cameraHeading.textContent=atDesk?"Security booth":"CAM "+number+" / "+ROOMS[s.room].name;
+  ui.record.textContent=atDesk?"BOOTH":"CAM-"+number;
+  ui.viewHint.textContent=atDesk?"DOOR ▸  ·  ◂ VENT":"ANNEX 19-B / CCTV";
+  ui.warn.textContent=(atDesk?s.boothAir>0:s.contaminated[s.room])?"☣ BIOHAZARD":"";
+  ui.signal.textContent=atDesk?"● LOCAL":outage?"● NO SIGNAL":live?"● LIVE":mode==="paused"?"● PAUSED":"● STANDBY";
+  ui.signal.dataset.state=atDesk?"idle":outage?"down":live?"up":"idle";
+  ui.pause.disabled=!live&&mode!=="paused";
+  ui.pause.textContent=mode==="paused"?"Resume":"Pause";
+  const seen=[];
+  for(let t=0;t<T.S008;t++) if(has(s,t)){
+    const a=s.scp[t];
+    seen.push(THREAT_NAME[t]+" · "+ROOMS[a.seenRoom].short+" "+displayTime(s,a.seenAt));
+  }
+  if(has(s,T.S008)) seen.push(s.outbreak?"SCP-008 · "+s.contaminated.filter(Boolean).length+" rooms contaminated":"SCP-008 · sealed");
+  ui.sighting.textContent="Last seen: "+seen.join("  ·  ");
+  ui.drain.textContent="Load "+(load(s)*100/s.capacity).toFixed(1)+"% / sec";
+  const sightings=[];
+  if(!atDesk){
+    for(const actor of sceneActors(s,s.room,0,0)){
+      const label={scp:"SCP-173",doctor:"SCP-049",hound:"SCP-939",old:"SCP-106",instance:"SCP-008 instance",guard:"Security"}[actor.name];
+      if(label&&!sightings.includes(label)) sightings.push(label);
+    }
+    for(const person of peopleAt(s,s.room)) sightings.push("D-"+person.id+(person.stage===2&&s.doors[DOOR.EXIT]?" waiting at Exit door":""));
+  }
+  const visible=outage?"Feed unavailable.":sightings.join("  ·  ")||"No subjects in frame.";
+  ui.feedInfo.textContent=atDesk?"Look right for the booth door and left for the vent. Select a camera or press M for the monitor.":visible;
+  ui.feed.setAttribute("aria-label",atDesk?"First-person view of the security booth.":ROOMS[s.room].name+" camera. "+visible);
+  cameraButtons.forEach((button,index)=>{
+    button.setAttribute("aria-pressed",String(!atDesk&&s.room===index));
+    button.dataset.offline=String(offline(s,index));
+    button.dataset.hazard=String(!!s.contaminated[index]);
+    button.querySelector("i").textContent=index===s.guard.room&&s.tick<s.guard.leave?"SEC":"";
+  });
+  const sealed=(d,cost)=>s.doors[d]?"Sealed · open":"Open · +"+(cost*100/s.capacity).toFixed(1)+"% / sec";
+  const pct=c=>(COST[c]*100/s.capacity).toFixed(0)+"% charge";
+  const used=c=>commandUsed(s,c), live2=c=>live&&commandEnabled(s,c);
+  control(0,sealed(DOOR.WEST,DOOR_COST),live2(0),s.doors[1]);
+  control(1,sealed(DOOR.EXIT,DOOR_COST),live2(1),s.doors[2]);
+  control(2,cooldown(s.gateReady,s)||"Junction · "+pct(2),live2(2));
+  const team=s.guard;
+  control(3,s.tick<team.arrive?"En route · CAM "+pad2(team.room+1):s.tick<team.leave?"On station · CAM "+pad2(team.room+1)+" · "+(team.leave-s.tick)+"s":
+    s.tick<team.ready?"Returning · "+(team.ready-s.tick)+"s":"To CAM "+number+" · "+pct(3),live2(3));
+  control(4,offline(s,s.room)?"CAM "+number+" · "+pct(4):"Feed available",live2(4));
+  control(5,used(5)?sealed(DOOR.BOOTH,DOOR_COST):"Not needed tonight",live2(5),s.doors[3]);
+  control(6,used(6)?sealed(DOOR.VENT,VENT_COST):"Not needed tonight",live2(6),s.doors[4]);
+  control(7,!used(7)?"Not needed tonight":cooldown(s.lureReady,s)||(ventRoom(s.room)?"CAM "+number+" · "+pct(7):"Vent cameras only"),live2(7));
+  control(8,!used(8)?"Not needed tonight":cooldown(s.recallReady,s)||(s.stage106?"Broadcast · "+pct(8):"SCP-106 contained"),live2(8));
+  control(9,!used(9)?"Not needed tonight":cooldown(s.purgeReady,s)||(s.outbreak?"CAM "+number+" · "+pct(9):"No breach"),live2(9));
+  paintMap(s);
+  renderView();
+  drawLog(s);
+}
+
+let unlocked=1, chosenNight=1;
+try{unlocked=Math.max(1,Math.min(NIGHTS.length,parseInt(localStorage.getItem("blackCircuitLockdown.unlocked")||"1",10)||1));}catch(error){}
+chosenNight=unlocked;
+let s=initialState(chosenNight), mode="idle", frame=0, sound=null, soundEnabled=false;
+let lastTime=0, elapsed=0, noiseTime=0, viewMode="desk", lookAngle=0, drag=null;
+s.monitor=0;
+const reduceMotion=window.matchMedia("(prefers-reduced-motion: reduce)");
+function renderView(){paintFeed(s,frame,viewMode,lookAngle,reduceMotion.matches?0:elapsed/1000);}
+function setView(view){
+  viewMode=view;
+  setMonitor(s,view==="cctv");
+  lookAngle=0;
+}
+function look(delta){
+  const limit=viewMode==="desk"?.95:.26;
+  lookAngle=clamp(lookAngle+delta,-limit,limit);
+  renderView();
+}
+function cue(kind){
+  if(!soundEnabled||!sound||sound.state!=="running"||!kind) return;
+  const now=sound.currentTime;
+  const play=(type,freq,end,at,length,volume=.07)=>{
+    const oscillator=sound.createOscillator(), gain=sound.createGain();
+    oscillator.type=type;
+    oscillator.frequency.setValueAtTime(freq,now+at);
+    oscillator.frequency.exponentialRampToValueAtTime(end,now+at+length);
+    gain.gain.setValueAtTime(volume,now+at);
+    gain.gain.exponentialRampToValueAtTime(.001,now+at+length);
+    oscillator.connect(gain);gain.connect(sound.destination);
+    oscillator.start(now+at);oscillator.stop(now+at+length+.01);
+  };
+  if(kind==="knock") for(let i=0;i<3;i++) play("square",90,60,i*.42,.09,.1);
+  else if(kind==="mimic") for(let i=0;i<5;i++) play("sawtooth",180+((i*73)%90),140,i*.07,.06,.04);
+  else {
+    const freqs={click:260,tesla:79,alarm:137,success:410};
+    play(kind==="tesla"?"sawtooth":kind==="alarm"?"triangle":"sine",freqs[kind],freqs[kind]*(kind==="success"?1.5:.65),0,.18);
+  }
+}
+function cueNew(before){
+  const event=s.events.find(e=>e.number>before&&e.cue);
+  if(event) cue(CUE[event.cue]);
+}
+function nightButtons(){
+  ui.nights.replaceChildren(...NIGHTS.map((n,i)=>{
+    const button=document.createElement("button");
+    button.type="button";
+    button.textContent=(i+1>unlocked?"🔒 ":"")+n.title.replace(/^Night (\d): /,"$1 · ");
+    button.disabled=i+1>unlocked;
+    button.setAttribute("aria-pressed",String(i+1===chosenNight));
+    button.addEventListener("click",()=>{chosenNight=i+1;showBriefing();});
+    return button;
+  }));
+}
+function showBriefing(){
+  ui["overlay-title"].textContent=NIGHTS[chosenNight-1].title;
+  ui["overlay-copy"].textContent=NIGHTS[chosenNight-1].brief+" Extract "+NIGHTS[chosenNight-1].required+" D-Class and hold until 06:00.";
+  ui.start.textContent="Begin shift";
+  nightButtons();
+  ui.nights.hidden=false;
+  ui.overlay.hidden=false;
+}
+function updateOverlay(title,copy,button,showNights){
+  ui["overlay-title"].textContent=title;
+  ui["overlay-copy"].textContent=copy;
+  ui.start.textContent=button;
+  ui.nights.hidden=!showNights;
+  if(showNights) nightButtons();
+  ui.overlay.hidden=false;
+}
+function begin(){
+  if(mode==="paused"){togglePause();return;}
+  const selected=s.room;
+  s=initialState(chosenNight,(Math.random()*4294967295)>>>0||1);
+  select(s,selected);
+  setView("cctv");
+  elapsed=0;mode="playing";
+  ui.overlay.hidden=true;
+  note(s,s.cfg.brief,1,0);
+  render();
+}
+function togglePause(){
+  if(mode==="playing"){mode="paused";updateOverlay("Shift paused","The simulation clock is stopped.","Resume shift",false);}
+  else if(mode==="paused"){mode="playing";ui.overlay.hidden=true;}
+  render();
+}
+function concludeIfNeeded(){
+  if(s.status===RUNNING) return;
+  mode="ended";
+  if(s.status===WON){
+    if(s.night<NIGHTS.length&&s.night+1>unlocked){
+      unlocked=s.night+1;
+      try{localStorage.setItem("blackCircuitLockdown.unlocked",String(unlocked));}catch(error){}
+    }
+    chosenNight=Math.min(NIGHTS.length,s.night+1);
+    updateOverlay(s.night===NIGHTS.length?"Lockdown survived":"Shift cleared",s.reason+(s.night<NIGHTS.length?" "+NIGHTS[s.night].title+" is unlocked.":" Every anomaly held until dawn."),"Next shift",true);
+  } else {
+    chosenNight=s.night;
+    updateOverlay("Shift failed",s.reason,"Retry shift",true);
+  }
+}
+function chooseCamera(room){
+  select(s,room);
+  setView("cctv");
+  if(mode==="playing") cue("click");
+  render();
+}
+function act(index){
+  if(mode!=="playing"||!commandEnabled(s,index)) return;
+  const before=s.eventNumber;
+  command(s,index);
+  cueNew(before);
+  render();
+}
+function animate(now){
+  if(!lastTime) lastTime=now;
+  const delta=Math.min(250,now-lastTime);
+  lastTime=now;
+  if(mode==="playing"){
+    elapsed+=delta;
+    if(elapsed>=1000){
+      elapsed-=1000;
+      const before=s.eventNumber;
+      step(s);
+      cueNew(before);
+      concludeIfNeeded();
+      render();
+    }
+    if(mode==="playing"&&!reduceMotion.matches&&now-noiseTime>=100){noiseTime=now;frame++;renderView();}
+  }
+  window.requestAnimationFrame(animate);
+}
+ui.start.addEventListener("click",begin);
+ui["desk-toggle"].addEventListener("click",()=>{setView(viewMode==="desk"?"cctv":"desk");cue("click");render();});
+ui.feed.addEventListener("pointerdown",event=>{
+  if(event.button!==0) return;
+  drag={id:event.pointerId,x:event.clientX};
+  ui.feed.classList.add("dragging");
+  ui.feed.setPointerCapture(event.pointerId);
+});
+ui.feed.addEventListener("pointermove",event=>{
+  if(!drag||drag.id!==event.pointerId) return;
+  const delta=event.clientX-drag.x;
+  drag.x=event.clientX;
+  look(-delta/Math.max(180,ui.feed.clientWidth)*1.6);
+});
+for(const type of ["pointerup","pointercancel","lostpointercapture"]){
+  ui.feed.addEventListener(type,event=>{
+    if(!drag||drag.id!==event.pointerId) return;
+    drag=null;ui.feed.classList.remove("dragging");
+  });
+}
+ui.pause.addEventListener("click",togglePause);
+ui.sound.addEventListener("click",async()=>{
+  const Audio=window.AudioContext||window.webkitAudioContext;
+  if(!Audio){ui.sound.textContent="Sound unavailable";ui.sound.disabled=true;return;}
+  if(!sound) sound=new Audio();
+  soundEnabled=!soundEnabled;
+  if(soundEnabled) await sound.resume();
+  ui.sound.setAttribute("aria-pressed",String(soundEnabled));
+  ui.sound.textContent=soundEnabled?"Sound on":"Sound off";
+  cue("click");
+});
+const CAMERA_KEYS=["1","2","3","4","5","6","7","8","9","0","-","="];
+const COMMAND_KEYS={q:0,e:1,t:2,g:3,r:4,d:5,v:6,l:7,f:8,p:9};
+document.addEventListener("keydown",event=>{
+  if(event.altKey||event.ctrlKey||event.metaKey) return;
+  if(event.code==="ArrowLeft"||event.code==="ArrowRight"){
+    event.preventDefault();
+    look(event.code==="ArrowLeft"?-.071:.071);
+    return;
+  }
+  if(event.repeat) return;
+  if(event.code==="KeyM"){ui["desk-toggle"].click();return;}
+  if(event.code==="Space"){
+    if(event.target.closest?.("button,a,summary")) return;
+    event.preventDefault();
+    if(mode==="idle"||mode==="ended") begin();
+    else togglePause();
+    return;
+  }
+  const cam=CAMERA_KEYS.indexOf(event.key);
+  if(cam>=0){chooseCamera(cam);return;}
+  const action=COMMAND_KEYS[event.key.toLowerCase()];
+  if(action!==undefined) act(action);
+});
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&mode==="playing") togglePause();});
+showBriefing();
+render();
+window.requestAnimationFrame(animate);
+</script>
+</body>
+</html>

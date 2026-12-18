@@ -1,0 +1,4 @@
+3ds/build/
+3ds/*.elf
+3ds/*.smdh
+dsi/build/
