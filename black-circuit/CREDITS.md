@@ -19,6 +19,11 @@ By Joonas Rikkonen ("Regalis") and contributors. https://www.scpcbgame.com
   `door.jpg`, `gears.jpg`, `914panel.jpg`, `914labels.jpg`, `crtbev.jpg`)
   packed into one 64x64 atlas and reduced to 360 triangles by
   `tools/import_models.py` (`tools/rmesh.py` reads the room format).
+- Black Circuit 3D's sound effects (gunshots, footsteps, doors, SCP-173's
+  scraping, the SCPs' voices, the MTF radio lines, alarms and ambience) are
+  SCP:CB's `SFX/` sounds, by the sound credits in SCP:CB's list (Regalis,
+  Omniary, Class401, FireFox, gmodfan11, Kevin MacLeod, phlip45, revo794,
+  ENDSHN, Slagar and others), cut to 16 kHz mono by `tools/import_sounds.py`.
 - SCP:CB's own credits list is kept in `tools/imported/SCPCB_Credits.txt`.
 
 The SCP-173 design derives from the sculpture *Untitled 2004* by Izumi Kato,

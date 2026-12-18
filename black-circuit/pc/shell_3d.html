@@ -30,7 +30,7 @@ table{border-collapse:collapse}td{padding:1px 6px 1px 0;vertical-align:top;color
   </div>
   <aside>
     <h1>Black Circuit 3D</h1>
-    <p>A preview of the 3DS first-person build: a Site-19 security guard on shift. The whole facility is walkable and the site runs around you: staff on their rounds, D-Class under escort, breaches, riots and Chaos raids. Keep your eyes on SCP-173.</p>
+    <p>A preview of the 3DS first-person build: a Site-19 security guard on shift. The whole facility is walkable and the site runs around you: staff on their rounds, D-Class under escort, breaches, riots and Chaos raids, with guards and MTF fighting where you can see them. Keep your eyes on SCP-173, and call the MTF on it. Sound starts with your first key or click.</p>
     <h2>KEYS</h2>
     <table>
       <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td>walk (Circle Pad)</td></tr>
@@ -41,13 +41,13 @@ table{border-collapse:collapse}td{padding:1px 6px 1px 0;vertical-align:top;color
       <tr><td>left mouse / <kbd>J</kbd></td><td>fire the P90 (R)</td></tr>
       <tr><td>right mouse / <kbd>K</kbd></td><td>aim down the sights (L)</td></tr>
       <tr><td><kbd>R</kbd></td><td>reload (Y)</td></tr>
-      <tr><td><kbd>Q</kbd></td><td>radio for backup (X)</td></tr>
+      <tr><td><kbd>Q</kbd></td><td>radio (X): guards as backup, or the MTF on a loose SCP near you</td></tr>
       <tr><td><kbd>E</kbd> / <kbd>Space</kbd></td><td>open or close a door (A); after death, a new shift</td></tr>
       <tr><td><kbd>M</kbd> / <kbd>Enter</kbd></td><td>site map, pauses (START)</td></tr>
       <tr><td><kbd>F</kbd></td><td>frame counter (SELECT)</td></tr>
     </table>
     <h2>CREDITS</h2>
-    <p>Site layout, the SCP-173 and SCP-914 models: SCP - Containment Breach (Regalis and contributors), CC BY-SA 3.0. SCP content from the SCP Wiki, CC BY-SA 3.0.</p>
+    <p>Site layout, the SCP-173 and SCP-914 models, and the sound effects: SCP - Containment Breach (Regalis and contributors), CC BY-SA 3.0. SCP content from the SCP Wiki, CC BY-SA 3.0.</p>
   </aside>
 </main>
 <script>
@@ -75,6 +75,43 @@ function fromBase64(text) {
   const bottomCanvas = document.getElementById("bottom"), bottomCtx = bottomCanvas.getContext("2d");
   const topImage = topCtx.createImageData(400, 240), bottomImage = bottomCtx.createImageData(320, 240);
   w.web_init((Math.random() * 4294967295) >>> 0);
+
+  /* sound: Web Audio may only start after a key or click, so the first one starts it */
+  let audio = null, buffers = [];
+  function startAudio() {
+    if (audio) { if (audio.state === "suspended") audio.resume(); return; }
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    audio = new Ctx();
+    const rate = w.web_sound_rate();
+    for (let id = 0; id < w.web_sound_count(); id++) {
+      const frames = w.web_sound_frames(id);
+      if (!frames) { buffers.push(null); continue; }
+      const pcm = new Int16Array(memory.buffer, w.web_sound_pcm(id), frames), buf = audio.createBuffer(1, frames, rate), out = buf.getChannelData(0);
+      for (let i = 0; i < frames; i++) out[i] = pcm[i] / 32768;
+      buffers.push(buf);
+    }
+  }
+  let voices = 0;
+  function playQueue() {
+    if (!audio || audio.state !== "running") return;
+    for (let i = 0, n = w.web_queue_count(); i < n; i++) {
+      const buf = buffers[w.web_queue_id(i)];
+      if (!buf || voices >= 24) continue;
+      const src = audio.createBufferSource(), gain = audio.createGain();
+      src.buffer = buf;
+      gain.gain.value = w.web_queue_volume(i) / 1000 * 0.8;
+      let node = gain;
+      if (audio.createStereoPanner) { const pan = audio.createStereoPanner(); pan.pan.value = w.web_queue_pan(i) / 1000; gain.connect(pan); node = pan; }
+      src.connect(gain);
+      node.connect(audio.destination);
+      voices++;
+      src.onended = () => { voices--; };
+      src.start();
+    }
+  }
+  addEventListener("keydown", startAudio);
+  addEventListener("pointerdown", startAudio);
 
   let held = 0, down = 0, moving = new Set(), lookX = 0, lookY = 0;
   addEventListener("keydown", e => {
@@ -134,6 +171,7 @@ function fromBase64(text) {
     const t = touch || pressing || [0, 0];
     w.web_frame(elapsed, down, held, mx * 1000, my * 1000, Math.round(lookX), Math.round(lookY), touch ? 1 : 0, pressing ? 1 : 0, t[0], t[1]);
     down = 0; touch = null; lookX = 0; lookY = 0;
+    playQueue();
     topImage.data.set(new Uint8Array(memory.buffer, w.web_top(), 400 * 240 * 4));
     bottomImage.data.set(new Uint8Array(memory.buffer, w.web_bottom(), 320 * 240 * 4));
     topCtx.putImageData(topImage, 0, 0);

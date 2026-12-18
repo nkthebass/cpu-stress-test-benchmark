@@ -118,12 +118,14 @@ shared/generated/  Meshes, textures and font made by tools/export_assets.mjs (do
 dsi/         BlocksDS + libnds adapter
 shared/fp/   Black Circuit 3D (first person, 3DS): walkable site (bc_walk), people and
              SCPs walking it (bc_life), front end and the guard's P90 (bc_fp),
+             the P90 in 3D (bc_gun), sound list (bc_sfx; PCM in generated/),
              software renderer for the PC preview and tests (bc_soft)
-3ds_fp/      Black Circuit 3D 3DS adapter (libctru + Citro3D, with fog)
+3ds_fp/      Black Circuit 3D 3DS adapter (libctru + Citro3D, with fog; ndsp sound)
 pc/          WebAssembly adapters, software 3D renderer, tiny libc, page shells
 web/         The packed PC builds (the director game, and the 3D preview)
 tools/       models.js (model builders), export_assets.mjs, import_models.py + b3d.py
-             (SCP:CB model import), imported/ (converted SCP-173, SCP:CB credits)
+             (SCP:CB model import), import_sounds.py (SCP:CB sounds; needs ffmpeg),
+             imported/ (converted SCP-173, SCP:CB credits)
 tests/       core tests with a scripted director, UI fuzzer, host screen preview,
              walk tests, first-person game tests and a first-person fuzzer
 ```
@@ -154,7 +156,10 @@ pc/build_web.sh
 Black Circuit 3D, the first-person game (see docs/3DS_FIRST_PERSON_PLAN.md),
 for the 3DS and as a PC preview. You play a security guard: Circle Pad walks
 (B runs), the stylus, D-Pad or C-Stick looks, R fires the P90, L aims, Y
-reloads, X radios for backup, A opens doors, START pauses on the map:
+reloads, X radios (guards as backup, or the MTF on a loose SCP near you), A
+opens doors, START pauses on the map. Sound on the 3DS needs the DSP firmware
+dumped once (sdmc:/3ds/dspfirm.cdc, with the DSP1 tool); without it the game
+runs silent:
 
 ```bash
 docker run --rm -v "$PWD":/src -w /src/3ds_fp devkitpro/devkitarm make
@@ -231,7 +236,7 @@ python3 tools/import_models.py /path/to/SCP-Containment-Breach
 - Black Circuit 3D: the walk and game tests pass under AddressSanitizer and
   UBSan, and the PC preview was driven in headless Chromium (title, firing,
   aiming, reloading, the radio, walking through a door, the pause map) with
-  no console errors. On a real 3DS the empty walk test (step 2) ran at
+  no console errors; firing and reloading start Web Audio sounds there. On a real 3DS the empty walk test (step 2) ran at
   29-30 fps; the living site with the P90 has not been on hardware yet. Getting there needed a pass-through vertex
   shader with the transforms on the CPU and float-only vertices (the GPU
   hung otherwise), and every texture's t turned (t = 1 - row / height).

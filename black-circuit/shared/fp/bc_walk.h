@@ -128,6 +128,9 @@ typedef struct {
        with l the light's direction in the mesh's own space. */
     int lit;
     float l[3], base, gain;
+    /* front = 1: drawn last, over everything, without the depth test (the player's own gun). Its
+       triangles must already be in back-to-front order. */
+    int front;
 } bc_draw;
 
 /* Vertex light on the 0..127 scale (77: the texture as stored). */

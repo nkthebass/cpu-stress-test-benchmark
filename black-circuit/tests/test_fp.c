@@ -17,15 +17,27 @@ static bc_vertex pool[BC_FP_POOL];
 static bc_draw draws[BC_FP_MAX_DRAWS];
 static bc_fp g;
 static const char *dir;
+static int heard[BC_SFX_COUNT]; /* sounds queued since the last hush() */
+static int gunDrawn;            /* the last view had the player's gun in it */
+
+static void hush(void) { memset(heard, 0, sizeof heard); }
 
 static void frame(unsigned down, unsigned held) {
     bc_fp_input in;
     bc_camera cam;
+    int i, n;
     memset(&in, 0, sizeof in);
     in.down = down;
     in.held = held | down;
     bc_fp_update(&g, &in, 33);
-    bc_fp_view(&g, draws, BC_FP_MAX_DRAWS, &cam, 400.f / 240.f);
+    assert(g.soundCount <= BC_SFX_QUEUE);
+    for (i = 0; i < g.soundCount; i++) {
+        assert(g.sounds[i].id < BC_SFX_COUNT && g.sounds[i].volume > 0 && g.sounds[i].volume <= 1);
+        assert(BC_SFX[g.sounds[i].id].frames > 0);
+        heard[g.sounds[i].id]++;
+    }
+    n = bc_fp_view(&g, draws, BC_FP_MAX_DRAWS, &cam, 400.f / 240.f);
+    for (gunDrawn = 0, i = 0; i < n; i++) gunDrawn |= draws[i].front;
 }
 
 static void run(float seconds, unsigned held) {
@@ -64,10 +76,12 @@ static void face(float x, float z) {
 
 /* A unit that is not the player, moved into a room as `type`. */
 static int recruit(int type, int room, int hostile) {
+    static uint8_t taken[BC_MAX_UNITS];
     int i;
     for (i = 0; i < BC_MAX_UNITS; i++) {
         bc_unit *u = &g.sim.unit[i];
-        if (!u->alive || u->you || u->state == BC_ST_ARRIVING) continue;
+        if (!u->alive || u->you || u->state == BC_ST_ARRIVING || taken[i]) continue;
+        taken[i] = 1;
         u->type = (uint8_t)type;
         u->room = u->dest = u->home = (uint8_t)room;
         u->state = hostile ? BC_ST_HOSTILE : BC_ST_IDLE;
@@ -152,27 +166,88 @@ int main(int argc, char **argv) {
     face(g.life.unit[ci].x, g.life.unit[ci].z);
     shot("fp_ci");
     kills = g.kills;
+    hush();
     for (i = 0; i < 120 && g.sim.unit[ci].alive; i++) {
         face(g.life.unit[ci].x, g.life.unit[ci].z);
         frame(0, BC_KEY_R | BC_KEY_L);
     }
     printf("fp: the Chaos agent went down after %.1f s, %d rounds left, HP %d (%s)\n", i / 30.f, g.mag, (int)g.hp, bc_event_at(&g.sim, 0)->message);
     assert(!g.sim.unit[ci].alive && g.kills == kills + 1 && g.mag < BC_FP_MAG);
+    assert(heard[BC_SFX_GUN] >= BC_FP_MAG - g.mag && heard[BC_SFX_HIT] > 0);
+    assert(gunDrawn);
     shot("fp_aim");
+    /* the dead stay where they fell */
+    {
+        int k, found = 0;
+        frame(0, 0);
+        for (k = 0; k < BC_LIFE_CORPSES; k++)
+            if (g.life.corpse[k].on && hypotf(g.life.corpse[k].x - g.life.unit[ci].x, g.life.corpse[k].z - g.life.unit[ci].z) < .5f) found = 1;
+        assert(found && heard[BC_SFX_FALL] > 0);
+        printf("fp: sounds: %d shots, %d hits, the body fell and stays\n", heard[BC_SFX_GUN], heard[BC_SFX_HIT]);
+    }
 
     /* reloading */
     {
         int mag = g.mag, reserve = g.reserve;
+        hush();
         frame(BC_KEY_Y, 0);
-        assert(g.reloadLeft > 0);
+        assert(g.reloadLeft > 0 && heard[BC_SFX_MAG_OUT] == 1);
         run(2.3f, 0);
-        assert(g.mag == BC_FP_MAG && g.reserve == reserve - (BC_FP_MAG - mag));
+        assert(g.mag == BC_FP_MAG && g.reserve == reserve - (BC_FP_MAG - mag) && heard[BC_SFX_MAG_IN] == 1);
         printf("fp: reload %d -> %d, %d spare\n", mag, g.mag, g.reserve);
     }
 
     /* X: backup on the radio */
     frame(BC_KEY_X, 0);
     printf("fp: radio: %s\n", g.message);
+
+    /* a firefight in front of the player: a guard and a Chaos agent face off and fire bursts */
+    {
+        int guard, foe, fought = 0, flashed = 0;
+        g.hp = 100;
+        foe = recruit(BC_U_CI, g.walker.room, 1);
+        guard = recruit(BC_U_GUARD, g.walker.room, 0);
+        assert(foe >= 0 && guard >= 0);
+        g.sim.unit[guard].hp = 9;
+        hush();
+        for (i = 0; i < 60 && g.sim.unit[foe].alive && !g.dead; i++) {
+            frame(0, 0);
+            fought |= g.life.unit[guard].fighting;
+            flashed |= g.life.unit[guard].flash > 0;
+            g.hp = 100;
+        }
+        printf("fp: guard vs Chaos: fighting %d, muzzle flashes %d, %d distant shots heard\n", fought, flashed, heard[BC_SFX_GUN_FAR]);
+        assert(fought && flashed && heard[BC_SFX_GUN_FAR] > 0);
+        if (g.sim.unit[foe].alive) bc_shoot_unit(&g.sim, foe, 99);
+        run(.5f, 0);
+    }
+
+    /* SCP-173 loose next door: X calls the MTF, they hold it and it goes back in its cell */
+    {
+        bc_body *b = &g.life.scp[BC_S173];
+        int next = g.sim.links[g.walker.room][0], secs = 0;
+        char msg[64];
+        g.sim.scp[BC_S173].state = BC_BREACHED;
+        g.sim.scp[BC_S173].room = (uint8_t)next;
+        g.sim.scp[BC_S173].hold = 0;
+        g.scpWas[BC_S173] = BC_BREACHED;
+        run(.1f, 0);
+        hush();
+        frame(BC_KEY_X, 0);
+        snprintf(msg, sizeof msg, "%s", g.message);
+        printf("fp: X with SCP-173 next door: %s\n", msg);
+        assert(g.huntScp == BC_S173 && heard[BC_SFX_MTF_SEARCHING] == 1);
+        for (i = 0; i < 30 * 60 * 12 && g.sim.scp[BC_S173].state == BC_BREACHED && !g.dead; i++) {
+            if (b->on) face(b->x, b->z);
+            g.blink = 1;
+            g.hp = 100;
+            frame(0, 0);
+        }
+        secs = i / 30;
+        printf("fp: the MTF recontained SCP-173 after %d s (%s)\n", secs, g.message);
+        assert(g.sim.scp[BC_S173].state == BC_CONTAINED && heard[BC_SFX_MTF_CONTAINED] == 1 && g.huntScp < 0);
+        assert(strstr(g.message, "RECONTAINED") || strstr(bc_event_at(&g.sim, 0)->message, "recontained"));
+    }
 
     /* SCP-173: held while watched, deadly when not */
     {

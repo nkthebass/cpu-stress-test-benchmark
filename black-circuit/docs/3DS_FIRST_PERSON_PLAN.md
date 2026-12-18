@@ -199,9 +199,37 @@ Every 3DS model, including the original 3DS and 2DS:
    `tests/test_fp.c` plays it: people keep up with the simulation, a CI
    agent goes down to the P90, reloading, the radio, SCP-173 holds still for
    two seconds while watched and kills when you look away, and a new shift.
+   **Milestone 1 (feel and sound): built.**
+   - Sound: 36 of SCP:CB's sounds (16 kHz mono, 1.7 MB) in
+     `shared/fp/generated/bc_sfx_data.c`. The front end queues them each frame
+     (`bc_fp.sounds`), quieter with distance and through walls and panned to
+     where they happen. The 3DS plays them with ndsp on 16 channels, the PC
+     preview with Web Audio. You hear your P90, hits and ricochets, the
+     magazine, your steps, every door anyone opens or shuts, SCP-173's
+     scraping when it moves unseen and the snap, 049, 939 and 106 when they
+     hunt, hurt and falling bodies, alarms, the radio and the MTF's lines,
+     and the site's ambience now and then.
+   - Fights you can see: guards and MTF near you face Chaos agents, armed
+     rioters, and SCP-049 or 939, stand their ground and fire bursts with
+     muzzle flashes; Chaos and rioters do the same to them. Their bullets
+     count a little (the simulation still decides who dies each tick).
+   - The dead fall and stay, lying in blood (the last 24); downed 049 and
+     939 lie down too.
+   - The P90 is a small 3D model now, drawn over everything, with recoil,
+     a walk sway, a reload dip and a star-shaped muzzle flash.
+   - SCP-173 (and 049, 939): with one loose in sight or within two
+     doorways, X calls the MTF: the free squads hunt it, or a squad is
+     called in at Gate A (two a day), and they join the hunt when they
+     arrive. The top screen shows "MTF EN ROUTE", then "MTF HOLDING
+     SCP-173 n/3" as they pin it; the task line says "SCP-173 LOOSE: keep
+     eyes on it, X calls MTF"; and its recontainment is announced. SCP-106
+     gets advice instead: run.
+   `tests/test_fp.c` checks the sounds queued, the body that stays, a guard
+   and a Chaos agent firing at each other, and the MTF recontaining SCP-173
+   after an X call (18 s in the test).
 5. **Researcher**, then **D-Class**, then **MTF**, then **CI**, then
    **Director on foot**.
-6. **Polish**: sound, stereo 3D, saves per role, a performance pass on an
+6. **Polish**: stereo 3D, saves per role, a performance pass on an
    original 3DS.
 
 ## Open questions

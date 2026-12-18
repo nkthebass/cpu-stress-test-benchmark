@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "pass_shbin.h"
+#include "sound.h"
 #include "../../shared/fp/bc_fp.h"
 
 #define DISPLAY_TRANSFER_FLAGS                                                                          \
@@ -219,6 +220,9 @@ static void draw_view(bc_fp *g, int fog, int limit) {
         }
         model.r[3].w = 1;
         Mtx_Multiply(&mvp, &pv, &model);
+        /* the player's gun: over everything, its triangles already back to front */
+        if (d->front) C3D_DepthTest(true, GPU_ALWAYS, GPU_WRITE_COLOR);
+        else C3D_DepthTest(true, GPU_GREATER, GPU_WRITE_ALL);
         for (b = 0; b < d->batchCount; b++) {
             const bc_batch *batch = &d->batches[b];
             int count = batch->count * 3, first;
@@ -346,6 +350,8 @@ int main(void) {
     for (i = 0; i < 2; i++) frameVertices[i] = linearAlloc(FRAME_VERTICES * sizeof(gpu_vertex));
     if (!frameVertices[0] || !frameVertices[1]) { fail("out of linear memory"); C3D_Fini(); gfxExit(); return 0; }
 
+    step("sound...");
+    if (!sound_init()) printf("no sound: dump the DSP firmware to\nsdmc:/3ds/dspfirm.cdc (DSP1) to hear the game\n");
     step("building the site...");
     bc_fp_init(&game, pool, POOL_VERTICES, (uint32_t)osGetTime());
     {
@@ -374,6 +380,7 @@ int main(void) {
         read_input(&in, elapsed);
         if (game.mode == BC_FP_TITLE && (in.down & BC_KEY_SELECT)) break; /* SELECT on the title exits */
         bc_fp_update(&game, &in, elapsed);
+        sound_play(game.sounds, game.soundCount);
 
         bc_fp_draw_overlay(&game, &hud);
         bc_fp_draw_bottom(&game, &bottom);
@@ -395,6 +402,7 @@ int main(void) {
                 if (frames <= STAGES) printf("stage %s\n", STAGE[frames]);
                 printf("view: %d tris\n", game.drawn);
                 fail("the graphics chip stopped");
+                sound_exit();
                 gfxExit();
                 return 0;
             }
@@ -415,6 +423,7 @@ int main(void) {
         frameBuffer ^= 1;
     }
 
+    sound_exit();
     linearFree(frameVertices[0]);
     linearFree(frameVertices[1]);
     C3D_Fini();

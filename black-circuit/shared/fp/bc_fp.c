@@ -40,6 +40,30 @@ static float frand(bc_fp *g) {
     return (g->rng >> 8) / 16777216.f;
 }
 
+/* ------------------------------------------------------------------ sound */
+/* Queue a sound for the platform to start this frame. */
+static void sfx(bc_fp *g, int id, float volume, float pan) {
+    bc_sfx_play *p;
+    if (g->soundCount >= BC_SFX_QUEUE || volume < .03f) return;
+    p = &g->sounds[g->soundCount++];
+    p->id = (uint8_t)id;
+    p->volume = volume > 1 ? 1 : volume;
+    p->pan = pan < -1 ? -1 : pan > 1 ? 1 : pan;
+}
+
+/* A sound out in the world: quieter with distance and through walls, panned to where it is. */
+static void sfx_at(bc_fp *g, int id, float x, float z, float volume) {
+    const bc_walker *w = &g->walker;
+    float dx = x - w->x, dz = z - w->z, d = sqrtf(dx * dx + dz * dz), pan = 0;
+    int room;
+    if (d > 30) return;
+    volume /= 1 + d * d * .02f;
+    room = bc_site_room_at(&g->site, x, z);
+    if (room >= 0 && room != w->room && !g->seen[room]) volume *= .45f;
+    if (d > .5f) pan = (dx * cosf(w->yaw) + dz * sinf(w->yaw)) / d * .8f;
+    sfx(g, id, volume, pan);
+}
+
 void bc_fp_init(bc_fp *g, bc_vertex *pool, int poolSize, uint32_t seed) {
     int p, start = BC_ROLE[BC_ROLE_GUARD].start;
     memset(g, 0, sizeof *g);
@@ -65,6 +89,10 @@ void bc_fp_init(bc_fp *g, bc_vertex *pool, int poolSize, uint32_t seed) {
     g->tanHalfX = BC_FP_TAN_HALF_Y * 400.f / 240.f;
     g->incidentIn = BC_FP_OPENING + frand(g) * 20;
     g->lastEvent = g->sim.eventNumber;
+    g->huntScp = -1;
+    g->ambientIn = 8 + frand(g) * 10;
+    for (p = 0; p < g->site.doorCount; p++) g->doorWas[p] = (uint8_t)g->site.door[p].target;
+    for (p = 0; p < BC_SCPS; p++) g->scpWas[p] = g->sim.scp[p].state;
 }
 
 float bc_fp_tan_half_y(const bc_fp *g) { return BC_FP_TAN_HALF_Y * g->zoom; }
@@ -97,6 +125,8 @@ static void die(bc_fp *g, const char *cause) {
     g->hp = 0;
     snprintf(g->cause, sizeof g->cause, "%s", cause);
     bc_player_die(&g->sim, "was killed on duty");
+    g->huntScp = -1;
+    sfx(g, BC_SFX_FALL, .9f, 0);
 }
 
 static void damage(bc_fp *g, float amount, const char *cause) {
@@ -104,6 +134,10 @@ static void damage(bc_fp *g, float amount, const char *cause) {
     g->hp -= amount;
     g->hurt = .45f;
     g->safeFor = 0;
+    if (g->hurtCd <= 0) {
+        sfx(g, BC_SFX_HURT1 + (int)(frand(g) * 3) % 3, .85f, 0);
+        g->hurtCd = .45f;
+    }
     if (g->hp <= 0) die(g, cause);
 }
 
@@ -143,8 +177,15 @@ static void shoot(bc_fp *g) {
         best = along;
         target = i;
     }
-    if (target < 0) return;
+    if (target < 0) {
+        if (wall < 40 && frand(g) < .25f) sfx_at(g, BC_SFX_MISS, w->x + hx * wall, w->z + hz * wall, .35f); /* ricochet */
+        return;
+    }
     g->hitMark = .14f;
+    {
+        const bc_body *b = target < BC_MAX_UNITS ? &g->life.unit[target] : &g->life.scp[target - BC_MAX_UNITS];
+        sfx_at(g, BC_SFX_HIT, b->x, b->z, .6f);
+    }
     if (target < BC_MAX_UNITS) {
         bc_body *b = &g->life.unit[target];
         if (++b->hits >= HITS_PER_POINT) {
@@ -181,18 +222,20 @@ static void gun(bc_fp *g, const bc_fp_input *in, float dt) {
             g->mag += take;
             g->reserve -= take;
             g->reloadLeft = 0;
+            sfx(g, BC_SFX_MAG_IN, .7f, .3f);
         }
         return;
     }
     if ((in->down & BC_KEY_Y) && g->mag < BC_FP_MAG) {
-        if (g->reserve > 0) g->reloadLeft = RELOAD_TIME;
+        if (g->reserve > 0) { g->reloadLeft = RELOAD_TIME; sfx(g, BC_SFX_MAG_OUT, .7f, .3f); }
         else say(g, "NO SPARE MAGAZINES: RESTOCK AT THE SECURITY OFFICE");
         return;
     }
     if (in->held & BC_KEY_R) {
         if (g->mag <= 0) {
             if (in->down & BC_KEY_R) {
-                if (g->reserve > 0) g->reloadLeft = RELOAD_TIME;
+                sfx(g, BC_SFX_EMPTY, .7f, .3f);
+                if (g->reserve > 0) { g->reloadLeft = RELOAD_TIME; sfx(g, BC_SFX_MAG_OUT, .7f, .3f); }
                 else say(g, "EMPTY");
             }
             return;
@@ -204,6 +247,7 @@ static void gun(bc_fp *g, const bc_fp_input *in, float dt) {
             if (g->recoil > 1) g->recoil = 1;
             g->flash = .05f;
             g->walker.pitch += g->aiming ? .0025f : .005f; /* kick */
+            sfx(g, BC_SFX_GUN, .75f + frand(g) * .1f, .12f);
             shoot(g);
         }
     } else if (g->fireCd < 0) {
@@ -230,7 +274,10 @@ static void statue(bc_fp *g, float dt) {
     if (g->eyesShut <= 0 && g->seen[b->at] && d < BC_FOG_FAR + 4 && bc_in_view(&g->walker, b->x, b->z, .35f, g->tanHalfX * .92f))
         watched = clear_line(g, b->x, b->z);
     g->life.frozen173 = watched;
-    if (!watched && d < .95f) die(g, "SCP-173 snapped your neck while you weren't looking.");
+    /* stone scraping on concrete while it moves */
+    if (g->stoneCd > 0) g->stoneCd -= dt;
+    if (!watched && b->speed > .3f && g->stoneCd <= 0) { sfx_at(g, BC_SFX_STONE, b->x, b->z, 1); g->stoneCd = .55f; }
+    if (!watched && d < .95f) { sfx(g, BC_SFX_SNAP, 1, 0); die(g, "SCP-173 snapped your neck while you weren't looking."); }
 }
 
 /* Hostiles in reach hurt the player. */
@@ -248,10 +295,14 @@ static void threats(bc_fp *g, float dt) {
             float chance;
             if (d > 22 || !clear_line(g, b->x, b->z)) continue;
             b->cd = (u->type == BC_U_CI ? .55f : 1.0f) + frand(g) * .6f;
+            b->flash = .06f;
+            sfx_at(g, BC_SFX_GUN_FAR, b->x, b->z, .9f);
             chance = (u->type == BC_U_CI ? .38f : .24f) * (g->walker.speed > 3.5f ? .6f : 1) * (d > 12 ? .6f : 1);
             if (frand(g) < chance) damage(g, u->type == BC_U_CI ? 9 : 7, u->type == BC_U_CI ? "Shot by the Chaos Insurgency." : "Shot by a rioting D-Class.");
+            else if (frand(g) < .4f) sfx(g, BC_SFX_MISS, .45f, (frand(g) - .5f) * 1.2f);
         } else if (d < 1.35f) {
             b->cd = 1.0f;
+            sfx_at(g, BC_SFX_SLASH, b->x, b->z, .9f);
             damage(g, 13, u->goal == 35 ? "Killed by the host of SCP-035." : "Torn apart by an SCP-008 instance.");
         }
     }
@@ -260,11 +311,99 @@ static void threats(bc_fp *g, float dt) {
         if (b049->on && b049->chasing && dist_to(&g->walker, b049) < 1.1f) die(g, "SCP-049 'cured' you.");
         if (b939->on && b939->chasing && dist_to(&g->walker, b939) < 1.5f) {
             bc_body *b = &g->life.scp[BC_S939];
-            if ((b->cd -= dt) <= 0) { b->cd = 1.1f; damage(g, 28, "Mauled by SCP-939."); }
+            if ((b->cd -= dt) <= 0) { b->cd = 1.1f; sfx_at(g, BC_SFX_S939_ATTACK, b->x, b->z, 1); damage(g, 28, "Mauled by SCP-939."); }
         }
         if (b106->on && b106->chasing && dist_to(&g->walker, b106) < 1.05f) {
             bc_body *b = &g->life.scp[BC_S106];
             if ((b->cd -= dt) <= 0) { b->cd = 1.4f; damage(g, 34, "Dragged into the pocket dimension by SCP-106."); }
+        }
+    }
+    /* the SCPs that hunt make themselves heard */
+    {
+        static const int voiced[] = {BC_S049, BC_S939, BC_S106};
+        static const int voice[] = {BC_SFX_S049, BC_SFX_S939, BC_SFX_S106};
+        for (i = 0; i < 3; i++) {
+            const bc_body *b = &g->life.scp[voiced[i]];
+            if (g->voiceCd[voiced[i]] > 0) g->voiceCd[voiced[i]] -= dt;
+            if (!b->on || g->voiceCd[voiced[i]] > 0 || g->sim.scp[voiced[i]].down) continue;
+            if (dist_to(&g->walker, b) > (b->chasing ? 30 : 14)) continue;
+            sfx_at(g, voice[i], b->x, b->z, 1);
+            g->voiceCd[voiced[i]] = (b->chasing ? 7 : 16) + frand(g) * 8;
+        }
+    }
+}
+
+/* Firefights the player can see and hear: armed staff (guards, MTF) and armed hostiles (Chaos, armed
+   rioters) near the player face each other and fire in bursts. The simulation still decides who
+   dies tick by tick; the staff's bullets add a little, as the player's do. */
+static int armed_friend(const bc_unit *u) {
+    return u->alive && !u->you && (u->type == BC_U_GUARD || u->type == BC_U_MTF) && u->state != BC_ST_HOSTILE;
+}
+
+static int armed_foe(const bc_unit *u) {
+    return u->alive && (u->type == BC_U_CI || (u->type == BC_U_DCLASS && u->state == BC_ST_HOSTILE));
+}
+
+static void fights(bc_fp *g, float dt) {
+    int near[BC_MAX_UNITS + BC_SCPS], count = 0, i, j;
+    const bc_walker *w = &g->walker;
+    for (i = 0; i < BC_MAX_UNITS + BC_SCPS; i++) {
+        bc_body *b = i < BC_MAX_UNITS ? &g->life.unit[i] : &g->life.scp[i - BC_MAX_UNITS];
+        if (b->flash > 0) b->flash -= dt;
+        if (b->gunCd > 0) b->gunCd -= dt;
+        b->fighting = 0;
+        if (b->on && b->at >= 0 && dist_to(w, b) < 46) near[count++] = i;
+    }
+    if (g->dead) return;
+    for (i = 0; i < count; i++) {
+        int a = near[i], target = -1, friend;
+        bc_body *b, *t;
+        float best = 16, tx = 0, tz = 0;
+        if (a >= BC_MAX_UNITS) continue;
+        b = &g->life.unit[a];
+        friend = armed_friend(&g->sim.unit[a]);
+        if (!friend && !armed_foe(&g->sim.unit[a])) continue;
+        if (dist_to(w, b) > 30) continue;
+        if (b->chasing) { /* threats() fires; here they stand and face the player */
+            float d = dist_to(w, b);
+            if (d < 22 && clear_line(g, b->x, b->z)) { b->fighting = 1; b->aimX = w->x; b->aimZ = w->z; }
+            continue;
+        }
+        for (j = 0; j < count; j++) {
+            int o = near[j], enemy;
+            float dx, dz, d;
+            if (o == a) continue;
+            t = o < BC_MAX_UNITS ? &g->life.unit[o] : &g->life.scp[o - BC_MAX_UNITS];
+            if (o >= BC_MAX_UNITS) {
+                int scp = o - BC_MAX_UNITS;
+                enemy = friend && (scp == BC_S049 || scp == BC_S939) && bc_life_scp_loose(&g->sim, scp) && !g->sim.scp[scp].down;
+            } else {
+                enemy = friend ? bc_life_hostile_unit(&g->sim, o) : armed_friend(&g->sim.unit[o]);
+            }
+            if (!enemy) continue;
+            dx = t->x - b->x;
+            dz = t->z - b->z;
+            d = sqrtf(dx * dx + dz * dz);
+            if (d >= best || d < .3f) continue;
+            if (bc_site_ray(&g->site, b->x, b->z, dx, dz, d) < d - .2f) continue;
+            best = d;
+            target = o;
+            tx = t->x;
+            tz = t->z;
+        }
+        if (target < 0) { b->burst = 0; continue; }
+        b->fighting = 1;
+        b->aimX = tx;
+        b->aimZ = tz;
+        if (b->gunCd > 0) continue;
+        if (b->burst == 0) b->burst = (uint8_t)(3 + (int)(frand(g) * 3));
+        b->flash = .05f;
+        sfx_at(g, BC_SFX_GUN_FAR, b->x, b->z, .8f);
+        b->burst--;
+        b->gunCd = b->burst ? .12f : .6f + frand(g) * .6f;
+        if (friend && target < BC_MAX_UNITS && frand(g) < .12f) { /* the staff's bullets count too */
+            bc_body *t2 = &g->life.unit[target];
+            if (++t2->hits >= HITS_PER_POINT) { t2->hits = 0; bc_shoot_unit(&g->sim, target, 1); }
         }
     }
 }
@@ -308,11 +447,96 @@ static void alarms(bc_fp *g) {
     const bc_event *e = bc_event_at(&g->sim, 0);
     if (g->sim.eventNumber == g->lastEvent) return;
     g->lastEvent = g->sim.eventNumber;
-    if (e && (e->tone == BC_TONE_ALERT || e->tone == BC_TONE_CI) && e->cue == BC_CUE_ALARM) { say(g, e->message); g->messageMs = 4500; }
+    if (e && (e->tone == BC_TONE_ALERT || e->tone == BC_TONE_CI) && e->cue == BC_CUE_ALARM) {
+        say(g, e->message);
+        g->messageMs = 4500;
+        sfx(g, BC_SFX_ALARM, .55f, 0);
+    }
+}
+
+static const char *scp_name(int scp) { return BC_SCP[scp].name; }
+
+/* The loose SCP the player is up against: in sight, or within two doorways (nearest first), or -1. */
+static int loose_near(const bc_fp *g) {
+    static const int order[] = {BC_S173, BC_S939, BC_S049, BC_S106};
+    int i, best = -1, bestHops = 3;
+    for (i = 0; i < 4; i++) {
+        int scp = order[i], hops;
+        const bc_body *b = &g->life.scp[scp];
+        if (!bc_life_scp_loose(&g->sim, scp)) continue;
+        hops = b->on && b->at >= 0 && g->seen[b->at] && dist_to(&g->walker, b) < 30 ? 0
+                                                                                   : hops_between(&g->sim, g->walker.room, g->sim.scp[scp].room);
+        if (hops < bestHops) { bestHops = hops; best = scp; }
+    }
+    return best;
+}
+
+/* Ask for the MTF on an SCP: the free squads hunt it; with none free, call one in (two a day). */
+static int call_mtf(bc_fp *g, int scp) {
+    char buf[64];
+    if (bc_order(&g->sim, BC_O_RECONTAIN, scp, 0)) {
+        snprintf(buf, sizeof buf, "RADIO: MTF EPSILON-11 MOVING ON %s", scp_name(scp));
+    } else if (bc_order_ok(&g->sim, BC_O_HIRE, BC_U_MTF, 0)) {
+        bc_order(&g->sim, BC_O_HIRE, BC_U_MTF, 0);
+        snprintf(buf, sizeof buf, "RADIO: MTF SQUAD INBOUND (%d CALL%s LEFT TODAY)", g->sim.mtfCalls, g->sim.mtfCalls == 1 ? "" : "S");
+    } else {
+        say(g, g->sim.mtfCalls <= 0 ? "RADIO: NO MORE MTF TODAY - HOLD IT OFF" : "RADIO: NO FUNDS FOR AN MTF SQUAD");
+        return 0;
+    }
+    say(g, buf);
+    g->messageMs = 3500;
+    g->huntScp = scp;
+    g->mtfSpotted = 0;
+    g->radioCd = 20;
+    sfx(g, BC_SFX_MTF_SEARCHING, .8f, 0);
+    return 1;
+}
+
+/* MTF on a hunt: free squads that arrive join it; voice lines as they find it. */
+static void hunt(bc_fp *g) {
+    int scp = g->huntScp;
+    if (scp < 0) return;
+    if (g->sim.scp[scp].state != BC_BREACHED) { g->huntScp = -1; return; }
+    if (bc_order_ok(&g->sim, BC_O_RECONTAIN, scp, 0)) bc_order(&g->sim, BC_O_RECONTAIN, scp, 0);
+    if (!g->mtfSpotted && bc_count(&g->sim, BC_U_MTF, g->sim.scp[scp].room) > 0) {
+        char buf[64];
+        g->mtfSpotted = 1;
+        snprintf(buf, sizeof buf, "MTF: VISUAL ON %s", scp_name(scp));
+        say(g, buf);
+        sfx(g, BC_SFX_MTF_SPOTTED, .8f, 0);
+    }
+}
+
+/* SCPs back in their cells: say so (the MTF says so too). */
+static void recontained(bc_fp *g) {
+    int i;
+    for (i = 0; i < BC_SCPS; i++) {
+        int now = g->sim.scp[i].state;
+        if (g->scpWas[i] == BC_BREACHED && now == BC_CONTAINED) {
+            char buf[64];
+            snprintf(buf, sizeof buf, "%s RECONTAINED", scp_name(i));
+            say(g, buf);
+            g->messageMs = 4500;
+            sfx(g, BC_SFX_MTF_CONTAINED, .85f, 0);
+        }
+        g->scpWas[i] = (uint8_t)now;
+    }
 }
 
 static void radio(bc_fp *g) {
     char buf[64];
+    int scp = loose_near(g);
+    sfx(g, BC_SFX_RADIO, .6f, 0);
+    if (scp >= 0 && scp != BC_S106) {
+        if (g->huntScp == scp) {
+            snprintf(buf, sizeof buf, "RADIO: MTF ARE ON %s - HOLD ON", scp_name(scp));
+            say(g, buf);
+        } else {
+            call_mtf(g, scp);
+        }
+        return;
+    }
+    if (scp == BC_S106) { say(g, "RADIO: NOTHING STOPS SCP-106 - RUN, SHUT DOORS"); g->messageMs = 4000; return; }
     if (g->radioCd > 0) { say(g, "RADIO: BACKUP IS ALREADY ON THE WAY"); return; }
     if (bc_order(&g->sim, BC_O_RESPOND, g->walker.room, 0)) {
         snprintf(buf, sizeof buf, "RADIO: GUARDS RESPONDING TO %s", BC_ROOM[g->walker.room].name);
@@ -366,8 +590,17 @@ static void play(bc_fp *g, const bc_fp_input *in, float dt) {
     /* move */
     len = sqrtf(mx * mx + my * my);
     if (len > 1) { mx /= len; my /= len; }
-    if (len > .05f) bc_walker_move(w, &g->site, my * speed * dt, mx * speed * dt);
-    else w->speed = 0;
+    if (len > .05f) {
+        bc_walker_move(w, &g->site, my * speed * dt, mx * speed * dt);
+        g->stepDist += w->speed;
+        if (dt > 0) w->speed /= dt; /* metres a second */
+        if (g->stepDist > (speed > WALK_SPEED ? 2.0f : 1.6f)) {
+            g->stepDist = 0;
+            sfx(g, BC_SFX_STEP1 + (int)(frand(g) * 4) % 4, speed > WALK_SPEED ? .5f : .32f, 0);
+        }
+    } else {
+        w->speed = 0;
+    }
     /* SCP-173 is solid */
     {
         const bc_body *b = &g->life.scp[BC_S173];
@@ -390,10 +623,17 @@ static void play(bc_fp *g, const bc_fp_input *in, float dt) {
     g->door = bc_walker_door(w, &g->site);
     if ((in->down & BC_KEY_A) && g->door >= 0) {
         const bc_door *d = &g->site.door[g->door];
-        if (d->sealed) say(g, "SEALED");
-        else if (!bc_door_toggle(&g->site, &g->sim, g->door)) say(g, "LOCKED: CHECKPOINT LOCKDOWN");
+        if (d->sealed) { say(g, "SEALED"); sfx(g, BC_SFX_DOOR_LOCKED, .7f, 0); }
+        else if (!bc_door_toggle(&g->site, &g->sim, g->door)) { say(g, "LOCKED: CHECKPOINT LOCKDOWN"); sfx(g, BC_SFX_DOOR_LOCKED, .7f, 0); }
     }
     bc_site_update(&g->site, &g->sim, dt);
+    for (p = 0; p < g->site.doorCount; p++) { /* doors anyone opens or shuts, heard where they are */
+        const bc_door *d = &g->site.door[p];
+        if ((uint8_t)d->target != g->doorWas[p]) {
+            g->doorWas[p] = (uint8_t)d->target;
+            sfx_at(g, d->target ? BC_SFX_DOOR_OPEN : BC_SFX_DOOR_CLOSE, d->x, d->z, .75f);
+        }
+    }
     gun(g, in, dt);
     if (in->down & BC_KEY_X) radio(g);
     if (g->radioCd > 0) g->radioCd -= dt;
@@ -406,9 +646,19 @@ static void play(bc_fp *g, const bc_fp_input *in, float dt) {
     }
     pace(g, dt);
     alarms(g);
+    hunt(g);
+    recontained(g);
     statue(g, dt);
     bc_life_update(&g->life, &g->site, &g->sim, w, !g->dead, g->seen, dt);
+    for (p = 0; p < g->life.fell; p++) sfx_at(g, BC_SFX_FALL, g->life.fellX[p], g->life.fellZ[p], .8f);
+    fights(g, dt);
     threats(g, dt);
+    if (g->hurtCd > 0) g->hurtCd -= dt;
+    /* the site's own noises, now and then */
+    if ((g->ambientIn -= dt) <= 0) {
+        sfx(g, BC_SFX_AMB1 + (int)(frand(g) * 6) % 6, .22f + frand(g) * .15f, (frand(g) - .5f) * 1.4f);
+        g->ambientIn = 18 + frand(g) * 17;
+    }
     /* hurt: a red flash, then the guard gets their breath back */
     if (g->hurt > 0) g->hurt -= dt;
     g->safeFor += dt;
@@ -435,6 +685,7 @@ void bc_fp_update(bc_fp *g, const bc_fp_input *in, int elapsedMs) {
     if (g->bannerMs > 0) g->bannerMs -= elapsedMs;
     if (g->messageMs > 0) g->messageMs -= elapsedMs;
     g->clockMs += elapsedMs;
+    g->soundCount = 0;
     switch (g->mode) {
     case BC_FP_TITLE:
         if ((in->down & (BC_KEY_A | BC_KEY_START)) || in->touchDown) { g->mode = BC_FP_PLAY; g->bannerMs = 2500; g->dragging = 0; }
@@ -459,6 +710,16 @@ int bc_fp_view(bc_fp *g, bc_draw *out, int max, bc_camera *cam, float aspect) {
     g->tanHalfX = tanHalfX;
     bc_walker_camera(&g->walker, cam);
     if (g->dead) cam->eye[1] = .35f; /* on the floor */
+    if (g->mode == BC_FP_PLAY && !g->dead && g->eyesShut <= 0) { /* the P90, over everything */
+        bc_gun_pose pose;
+        pose.aim = (1 - g->zoom) / .38f;
+        pose.aim = pose.aim < 0 ? 0 : pose.aim > 1 ? 1 : pose.aim;
+        pose.recoil = g->recoil;
+        pose.bob = g->walker.bob;
+        pose.reload = g->reloadLeft > 0 ? 1 - g->reloadLeft / RELOAD_TIME : 0;
+        pose.flash = g->flash > 0;
+        n = bc_gun_view(&pose, cam, out, n, max);
+    }
     g->drawn = 0;
     for (i = 0; i < n; i++) g->drawn += out[i].triangles;
     return n;
@@ -474,60 +735,6 @@ static void centered(bc_canvas *c, int y, const char *text, uint16_t color, int 
 static void shadow_text(bc_canvas *c, int x, int y, const char *text, uint16_t color) {
     bc_text(c, x + 1, y + 1, text, C_SHADOW, 1);
     bc_text(c, x, y, text, color, 1);
-}
-
-/* The P90 seen from behind the shooter's right shoulder: a bullpup that narrows toward the
-   sights, its see-through magazine lying along the top. Aiming brings it to the middle. */
-static void draw_gun(bc_fp *g, bc_canvas *c) {
-    const uint16_t body = BC_RGB(44, 48, 50), side = BC_RGB(30, 33, 35), lit = BC_RGB(70, 76, 78), edge = BC_RGB(14, 16, 17);
-    const uint16_t mag = BC_RGB(150, 140, 98), magDark = BC_RGB(104, 94, 60), round = BC_RGB(196, 160, 72);
-    float aim = (1 - g->zoom) / .38f; /* 0 hip .. 1 aimed */
-    int bob, kick = (int)(g->recoil * 9), y, top, cx, topW, botW, lean, k;
-    if (aim < 0) aim = 0;
-    if (aim > 1) aim = 1;
-    bob = (int)(sinf(g->walker.bob) * 3 * (1 - aim));
-    cx = (int)(292 + (200 - 292) * aim) + bob;
-    top = (int)(166 + (178 - 166) * aim) + kick + (g->reloadLeft > 0 ? 44 : 0);
-    topW = (int)(44 - 6 * aim);
-    botW = (int)(150 - 44 * aim);
-    lean = (int)((1 - aim) * 30); /* from the hip it slants in toward the sights */
-    for (y = top; y < c->h; y++) {
-        float t = (float)(y - top) / (c->h - top);
-        int w = (int)(topW + (botW - topW) * t), x0 = cx - w / 2 + (int)(lean * t), face = (int)(w * .62f);
-        bc_fill(c, x0 - 1, y, w + 2, 1, edge);
-        bc_fill(c, x0, y, face, 1, body);           /* top face */
-        bc_fill(c, x0 + face, y, w - face, 1, side); /* right side, in shade */
-        bc_fill(c, x0, y, 2, 1, lit);               /* the near edge catches the light */
-        if (y - top < 3) bc_fill(c, x0, y, face, 1, lit);
-    }
-    /* the thumb-hole grip, low on the right */
-    {
-        int gy = top + (c->h - top) * 5 / 8, gx = cx + (int)(lean * .62f) + topW / 2 + 6;
-        if (gy < c->h - 6) {
-            bc_fill(c, gx, gy, 18 - (int)(8 * aim), 14, edge);
-            bc_fill(c, gx + 2, gy + 2, 14 - (int)(8 * aim), 10, C_SHADOW);
-        }
-    }
-    /* the magazine: see-through, rounds showing */
-    {
-        int mx = cx - topW / 2 + 5, mw = topW - 10, my = top - 7;
-        bc_fill(c, mx - 1, my - 1, mw + 2, 8, edge);
-        bc_fill(c, mx, my, mw, 6, mag);
-        bc_fill(c, mx, my + 4, mw, 2, magDark);
-        for (k = 2; k < mw - 2; k += 4) bc_fill(c, mx + k, my + 1, 2, 3, round);
-    }
-    /* muzzle and the sight */
-    bc_fill(c, cx - topW / 2 - 9 + (int)(aim * 6), top - 3, 10, 5, edge);
-    bc_fill(c, cx - 5, top - 16, 10, 9, edge);
-    bc_fill(c, cx - 4, top - 15, 8, 7, side);
-    bc_fill(c, cx - 2, top - 13, 4, 3, aim > .9f ? C_RED : BC_RGB(60, 90, 70));
-    /* muzzle flash */
-    if (g->flash > 0) {
-        int fx = cx - topW / 2 - 12 + (int)(aim * 6), fy = top - 1;
-        bc_fill(c, fx - 7, fy - 3, 14, 6, C_FOCUS);
-        bc_fill(c, fx - 3, fy - 7, 6, 14, C_FOCUS);
-        bc_fill(c, fx - 2, fy - 2, 4, 4, C_TEXT);
-    }
 }
 
 static void bar(bc_canvas *c, int x, int y, int w, int h, float frac, uint16_t col) {
@@ -547,7 +754,7 @@ void bc_fp_draw_overlay(bc_fp *g, bc_canvas *top) {
         centered(top, 74, "BLACK CIRCUIT 3D", C_TEXT, 3);
         centered(top, 108, "SITE-19  SECURITY SHIFT", C_GREEN, 1);
         centered(top, 122, "Walk the site. Hold the line. Keep your eyes on 173.", C_MUTED, 1);
-        centered(top, 136, "R fire  L aim  Y reload  X radio for backup", C_MUTED, 1);
+        centered(top, 136, "R fire  L aim  Y reload  X radio: backup, or the MTF", C_MUTED, 1);
         centered(top, 158, (g->clockMs / 500) % 2 ? "PRESS START OR TAP" : "", C_FOCUS, 1);
         return;
     }
@@ -570,7 +777,6 @@ void bc_fp_draw_overlay(bc_fp *g, bc_canvas *top) {
         bc_fill(top, 0, 0, top->w, top->h, BC_RGB(4, 4, 4));
         return;
     }
-    draw_gun(g, top);
     /* crosshair: four ticks that spread while firing from the hip; a dot when aiming */
     if (g->zoom > .8f) {
         int gap = 4 + (int)(g->recoil * 6) + (g->walker.speed > .5f ? 3 : 0);
@@ -599,6 +805,15 @@ void bc_fp_draw_overlay(bc_fp *g, bc_canvas *top) {
     if (g->threat173) {
         centered(top, 60, g->life.frozen173 ? "SCP-173: KEEP LOOKING" : "SCP-173 IS MOVING", g->life.frozen173 ? C_ORANGE : C_RED, 1);
         bar(top, cx - 50, 72, 100, 4, g->blink, C_CYAN);
+    }
+    /* the MTF on the hunt: how close they are to holding it */
+    if (g->huntScp >= 0) {
+        const bc_scp *c = &g->sim.scp[g->huntScp];
+        int there = bc_count(&g->sim, BC_U_MTF, c->room);
+        if (there >= 2) snprintf(buf, sizeof buf, "MTF HOLDING %s  %d/3", scp_name(g->huntScp), c->hold);
+        else if (there == 1) snprintf(buf, sizeof buf, "MTF ON %s: NEED ONE MORE", scp_name(g->huntScp));
+        else snprintf(buf, sizeof buf, "MTF EN ROUTE TO %s", scp_name(g->huntScp));
+        centered(top, g->threat173 ? 82 : 60, buf, C_CYAN, 1);
     }
     /* door prompt, then messages */
     if (g->messageMs > 0) {
@@ -651,6 +866,13 @@ static void task_line(const bc_fp *g, char *buf, int size) {
             if (from < 0) { h = 99; break; }
         }
         if (h < bestHops) { bestHops = h; best = r; }
+    }
+    {
+        int scp = loose_near(g);
+        if (scp == BC_S173 && g->huntScp != scp) { snprintf(buf, size, "SCP-173 LOOSE: keep eyes on it, X calls MTF"); return; }
+        if ((scp == BC_S049 || scp == BC_S939) && g->huntScp != scp) { snprintf(buf, size, "%s LOOSE: shoot it down, X calls MTF", scp_name(scp)); return; }
+        if (scp == BC_S106) { snprintf(buf, size, "SCP-106 LOOSE: bullets do nothing - run"); return; }
+        if (scp >= 0) { snprintf(buf, size, "MTF ON %s: keep it in sight", scp_name(scp)); return; }
     }
     if (best < 0) snprintf(buf, size, "ALL QUIET: patrol the site");
     else if (best == g->walker.room) snprintf(buf, size, "CONTACT HERE: %d hostile", room_threat(g, best));
@@ -715,7 +937,7 @@ void bc_fp_draw_bottom(bc_fp *g, bc_canvas *c) {
             "STYLUS      drag to look (D-Pad too)",
             "R           fire the P90",
             "L           aim down the sights",
-            "Y           reload     X  radio backup",
+            "Y  reload   X  radio (backup / MTF on SCPs)",
             "A           open / close a door",
             "START       site map (pauses)",
         };
@@ -774,7 +996,11 @@ void bc_fp_draw_bottom(bc_fp *g, bc_canvas *c) {
     bc_fill(c, 0, BC_FP_LOOK_BOTTOM, c->w, 1, C_EDGE);
     task_line(g, buf, sizeof buf);
     bc_text(c, 6, BC_FP_LOOK_BOTTOM + 7, buf, buf[0] != 'A' ? C_ORANGE : C_MUTED, 1);
-    snprintf(buf, sizeof buf, "%s%s", g->door >= 0 ? "A: door  " : "", g->radioCd > 0 ? "backup coming" : "X: radio backup");
+    {
+        int scp = loose_near(g);
+        snprintf(buf, sizeof buf, "%s%s", g->door >= 0 ? "A: door  " : "",
+                 scp >= 0 && scp != BC_S106 && g->huntScp != scp ? "X: call the MTF" : g->radioCd > 0 ? "backup coming" : "X: radio backup");
+    }
     bc_text(c, 6, BC_FP_LOOK_BOTTOM + 19, buf, C_GREEN, 1);
     bc_fill(c, 252, BC_FP_LOOK_BOTTOM + 4, 64, 28, C_PANEL);
     bc_frame(c, 252, BC_FP_LOOK_BOTTOM + 4, 64, 28, C_EDGE, 1);

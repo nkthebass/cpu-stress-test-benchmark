@@ -5,13 +5,17 @@
  *
  * Steps 3 and 4 of docs/3DS_FIRST_PERSON_PLAN.md: the whole site to walk, the
  * simulation's people and loose SCPs walking it (bc_life), and the guard's
- * P90: R fires, L aims, Y reloads, X radios for backup.
+ * P90: R fires, L aims, Y reloads, X radios for backup (or the MTF on a loose
+ * SCP). Milestone 1 adds the sound queue, fights in view, bodies that stay,
+ * the 3D gun (bc_gun) and the MTF hunt.
  */
 #ifndef BC_FP_H
 #define BC_FP_H
 
 #include "../bc_app.h"
 #include "bc_life.h"
+#include "bc_gun.h"
+#include "bc_sfx.h"
 
 enum { BC_FP_TITLE = 0, BC_FP_PLAY, BC_FP_MAP };
 
@@ -61,6 +65,14 @@ typedef struct {
     /* pacing: the site's own odds are tuned for a director's day, so the first-person game adds incidents */
     float incidentIn;      /* seconds to the next one */
     int incidents, lastEvent;
+    /* sound: what to start this frame (the platform plays it), and pacing for repeats */
+    bc_sfx_play sounds[BC_SFX_QUEUE];
+    int soundCount;
+    float stepDist, ambientIn, stoneCd, hurtCd, voiceCd[BC_SCPS];
+    uint8_t doorWas[BC_WALK_DOORS];
+    uint8_t scpWas[BC_SCPS];  /* state last frame: news of a recontainment */
+    int huntScp;           /* SCP the player called the MTF on, or -1 */
+    int mtfSpotted;        /* the MTF called out SCP-173 on this hunt */
 } bc_fp;
 
 void bc_fp_init(bc_fp *g, bc_vertex *pool, int poolSize, uint32_t seed);

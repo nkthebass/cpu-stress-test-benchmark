@@ -21,7 +21,7 @@ static uint16_t fog_mix(int r, int g, int b, float fog) {
     return (uint16_t)((R << 11) | (G << 5) | B);
 }
 
-static void raster(uint16_t *px, float *depth, int w, int h, const sv *a, const sv *b, const sv *c, int surface) {
+static void raster(uint16_t *px, float *depth, int w, int h, const sv *a, const sv *b, const sv *c, int surface, int front) {
     float area = (b->x - a->x) * (c->y - a->y) - (b->y - a->y) * (c->x - a->x), inv;
     int x0, x1, y0, y1, x, y;
     if (fabsf(area) < 1e-4f) return;
@@ -42,8 +42,10 @@ static void raster(uint16_t *px, float *depth, int w, int h, const sv *a, const 
             int r, g, bl;
             if (wa < -1e-5f || wb < -1e-5f || wc < -1e-5f) continue;
             q = wa * a->z + wb * b->z + wc * c->z;
-            if (q <= depth[i]) continue;
-            depth[i] = q;
+            if (!front) {
+                if (q <= depth[i]) continue;
+                depth[i] = q;
+            }
             u = (wa * a->u * a->z + wb * b->u * b->z + wc * c->u * c->z) / q;
             v = (wa * a->v * a->z + wb * b->v * b->z + wc * c->v * c->z) / q;
             l = (wa * a->l * a->z + wb * b->l * b->z + wc * c->l * c->z) / q / 77.f;
@@ -100,8 +102,8 @@ int bc_soft_render(uint16_t *px, float *depth, int w, int h, const bc_camera *ca
                     out[j].z = iz;
                     out[j].u = poly[j].u; out[j].v = poly[j].v; out[j].l = poly[j].l;
                 }
-                if (count >= 3) raster(px, depth, w, h, &out[0], &out[1], &out[2], batch->surface);
-                if (count == 4) raster(px, depth, w, h, &out[0], &out[2], &out[3], batch->surface);
+                if (count >= 3) raster(px, depth, w, h, &out[0], &out[1], &out[2], batch->surface, it->front);
+                if (count == 4) raster(px, depth, w, h, &out[0], &out[2], &out[3], batch->surface, it->front);
                 drawn++;
             }
         }

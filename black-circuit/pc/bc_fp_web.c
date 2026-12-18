@@ -34,6 +34,16 @@ EXPORT(web_top) uint32_t *web_top(void) { return topRGBA; }
 EXPORT(web_bottom) uint32_t *web_bottom(void) { return bottomRGBA; }
 EXPORT(web_init) void web_init(uint32_t seed) { bc_fp_init(&game, pool, POOL, seed); }
 
+/* Sounds: the page copies the PCM out once, then plays each frame's queue with Web Audio. */
+EXPORT(web_sound_count) int web_sound_count(void) { return BC_SFX_COUNT; }
+EXPORT(web_sound_rate) int web_sound_rate(void) { return BC_SFX_RATE; }
+EXPORT(web_sound_pcm) const int16_t *web_sound_pcm(int id) { return id >= 0 && id < BC_SFX_COUNT ? BC_SFX[id].pcm : 0; }
+EXPORT(web_sound_frames) int web_sound_frames(int id) { return id >= 0 && id < BC_SFX_COUNT ? BC_SFX[id].frames : 0; }
+EXPORT(web_queue_count) int web_queue_count(void) { return game.soundCount; }
+EXPORT(web_queue_id) int web_queue_id(int i) { return game.sounds[i].id; }
+EXPORT(web_queue_volume) int web_queue_volume(int i) { return (int)(game.sounds[i].volume * 1000); } /* thousandths */
+EXPORT(web_queue_pan) int web_queue_pan(int i) { return (int)(game.sounds[i].pan * 1000); }
+
 /* move/look are in thousandths (move -1000..1000, look in milliradians). */
 EXPORT(web_frame) void web_frame(int elapsedMs, unsigned down, unsigned held, int moveX, int moveY, int lookX, int lookY,
                                  int touchDown, int touching, int tx, int ty) {

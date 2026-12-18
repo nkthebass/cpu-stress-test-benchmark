@@ -146,6 +146,12 @@ static void move_body(bc_body *b, bc_site *site, const bc_state *s, const bc_wal
     if (b->at < 0) { slot(site, room, idx, &b->x, &b->z); b->at = (int8_t)room; }
     b->chasing = 0;
     if (still) { b->speed = 0; return; }
+    if (b->fighting) { /* stand and fight */
+        float fx = b->aimX - b->x, fz = b->aimZ - b->z;
+        b->speed = 0;
+        if (fx * fx + fz * fz > 1e-4f) b->yaw = atan2f(fx, fz);
+        return;
+    }
     behind = hops(s, b->at, room);
     /* out of sight and well behind: catch up at once */
     if (behind >= 2 && !seen[b->at] && !seen[room]) {
@@ -172,10 +178,21 @@ void bc_life_update(bc_life *l, bc_site *site, const bc_state *s, const bc_walke
                     const uint8_t *seen, float dt) {
     int i;
     l->time += dt;
+    l->fell = 0;
     for (i = 0; i < BC_MAX_UNITS; i++) {
         const bc_unit *u = &s->unit[i];
         bc_body *b = &l->unit[i];
-        if (!u->alive || u->you || u->state == BC_ST_ARRIVING || !site->tile[u->room].built) { b->on = 0; continue; }
+        if (b->on && !u->alive) { /* fell where it stood */
+            bc_corpse *c = &l->corpse[l->nextCorpse];
+            l->nextCorpse = (l->nextCorpse + 1) % BC_LIFE_CORPSES;
+            c->on = 1;
+            c->model = b->model;
+            c->x = b->x;
+            c->z = b->z;
+            c->yaw = b->yaw;
+            if (l->fell < 8) { l->fellX[l->fell] = b->x; l->fellZ[l->fell] = b->z; l->fell++; }
+        }
+        if (!u->alive || u->you || u->state == BC_ST_ARRIVING || !site->tile[u->room].built) { b->on = 0; b->fighting = 0; continue; }
         b->model = (uint8_t)bc_unit_model(u);
         move_body(b, site, s, player, playerAlive, seen, u->room, i, bc_life_hostile_unit(s, i), 0, dt);
         b->phase += dt * b->speed * 3.6f;
@@ -198,21 +215,108 @@ void bc_life_update(bc_life *l, bc_site *site, const bc_state *s, const bc_walke
 }
 
 /* ------------------------------------------------------------------ drawing */
-typedef struct { float dist; int model; float x, z, yaw, walk, idle; } cand_t;
+typedef struct {
+    float dist;
+    int model, lying;
+    float x, z, yaw, walk, idle, reach, flash;
+} cand_t;
+
+/* ------------------------------------------------------------------ small effect meshes */
+static bc_vertex fxVerts[2 * 6 + 8 * 3];
+static bc_batch fxFlash = {22, 0, 4}, fxPool = {21, 12, 8}; /* light (bright), red */
+static int fxReady;
+
+static void fx_vertex(bc_vertex *v, float x, float y, float z, int u, int vv, int light) {
+    v->x = (int16_t)(x * BC_POS_ONE); v->y = (int16_t)(y * BC_POS_ONE); v->z = (int16_t)(z * BC_POS_ONE);
+    v->u = (int16_t)u; v->v = (int16_t)vv;
+    v->nx = 0; v->ny = 127; v->nz = 0;
+    v->light = (uint8_t)light;
+}
+
+static void fx_build(void) {
+    int i, k = 0;
+    const float r = .16f;
+    /* muzzle flash: two crossed quads round the local z axis (the barrel) */
+    for (i = 0; i < 2; i++) {
+        float ax = i ? 0 : r, ay = i ? r : 0;
+        bc_vertex q[4];
+        fx_vertex(&q[0], -ax, -ay, -.05f, 0, 0, 127);
+        fx_vertex(&q[1], ax, ay, -.05f, 512, 0, 127);
+        fx_vertex(&q[2], ax, ay, .3f, 512, 512, 127);
+        fx_vertex(&q[3], -ax, -ay, .3f, 0, 512, 127);
+        fxVerts[k++] = q[0]; fxVerts[k++] = q[1]; fxVerts[k++] = q[2];
+        fxVerts[k++] = q[0]; fxVerts[k++] = q[2]; fxVerts[k++] = q[3];
+    }
+    /* blood: an uneven eight-sided pool on the floor */
+    for (i = 0; i < 8; i++) {
+        float a0 = i * 6.2831853f / 8, a1 = (i + 1) * 6.2831853f / 8;
+        float r0 = .55f + .18f * sinf(i * 2.3f), r1 = .55f + .18f * sinf((i + 1) * 2.3f);
+        fx_vertex(&fxVerts[k++], 0, 0, 0, 0, 0, 34);
+        fx_vertex(&fxVerts[k++], cosf(a0) * r0, 0, sinf(a0) * r0, 256, 0, 30);
+        fx_vertex(&fxVerts[k++], cosf(a1) * r1, 0, sinf(a1) * r1, 256, 256, 30);
+    }
+    fxReady = 1;
+}
+
+static void mat_mul(bc_mat34 *o, const bc_mat34 *a, const bc_mat34 *b) {
+    int r, c;
+    for (r = 0; r < 3; r++) {
+        for (c = 0; c < 4; c++)
+            o->m[r][c] = a->m[r][0] * b->m[0][c] + a->m[r][1] * b->m[1][c] + a->m[r][2] * b->m[2][c] + (c == 3 ? a->m[r][3] : 0);
+    }
+}
+
+/* An unlit effect: `batch` of the effect mesh, placed by `place` (metres). */
+static int add_fx(bc_draw *out, int n, int max, const bc_batch *batch, const bc_mat34 *place) {
+    bc_draw *d;
+    int r, c;
+    if (n >= max) return n;
+    if (!fxReady) fx_build();
+    d = &out[n];
+    memset(d, 0, sizeof *d);
+    d->vertices = fxVerts;
+    d->batches = batch;
+    d->batchCount = 1;
+    d->triangles = batch->count;
+    for (r = 0; r < 3; r++) {
+        for (c = 0; c < 3; c++) d->model.m[r][c] = place->m[r][c] / BC_POS_ONE;
+        d->model.m[r][3] = place->m[r][3];
+    }
+    return n + 1;
+}
+
+int bc_life_flash(bc_draw *out, int n, int max, const bc_mat34 *place, int front) {
+    int m = add_fx(out, n, max, &fxFlash, place);
+    if (m > n) out[n].front = front;
+    return m;
+}
 
 static int add_actor(const cand_t *c, const bc_walker *w, const bc_site *site, bc_draw *out, int n, int max) {
     bc_actor a;
-    bc_mat34 parts[16];
+    bc_mat34 parts[16], place;
     const bc_mesh *meshes[16];
-    float L[3], len, base, k = 1.f / BC_POS_ONE;
+    float L[3], len, base, k = 1.f / BC_POS_ONE, sy = sinf(c->yaw), cy = cosf(c->yaw);
     int count, i, r, col, room = bc_site_room_at(site, c->x, c->z);
     memset(&a, 0, sizeof a);
     a.model = c->model;
-    a.x = c->x; a.z = c->z; a.yaw = c->yaw;
+    if (!c->lying) { a.x = c->x; a.z = c->z; a.yaw = c->yaw; }
     a.walk = c->walk;
     a.idle = c->idle;
+    a.reach = c->reach;
     count = bc_actor_parts(&a, parts, meshes);
-    if (n + count > max) return n;
+    if (n + count + 2 > max) return n;
+    if (c->lying) { /* on its back: T(x, .14, z) RotY(yaw) RotX(-90 degrees) */
+        bc_mat34 lie, tmp;
+        lie.m[0][0] = cy; lie.m[0][1] = -sy; lie.m[0][2] = 0;  lie.m[0][3] = c->x;
+        lie.m[1][0] = 0;  lie.m[1][1] = 0;   lie.m[1][2] = 1;  lie.m[1][3] = .14f;
+        lie.m[2][0] = -sy; lie.m[2][1] = -cy; lie.m[2][2] = 0; lie.m[2][3] = c->z;
+        for (i = 0; i < count; i++) { tmp = parts[i]; mat_mul(&parts[i], &lie, &tmp); }
+        /* blood under it */
+        memset(&place, 0, sizeof place);
+        place.m[0][0] = place.m[1][1] = place.m[2][2] = 1;
+        place.m[0][3] = c->x - sy * .5f; place.m[1][3] = .012f; place.m[2][3] = c->z - cy * .5f;
+        n = add_fx(out, n, max, &fxPool, &place);
+    }
     /* light from the viewer's side and above, dimmer away from the room's lamp */
     L[0] = -sinf(w->yaw) * .55f + .25f;
     L[1] = .8f;
@@ -240,6 +344,14 @@ static int add_actor(const cand_t *c, const bc_walker *w, const bc_site *site, b
         d->base = base;
         d->gain = 60;
     }
+    /* muzzle flash, out in front at chest height */
+    if (c->flash > 0) {
+        memset(&place, 0, sizeof place);
+        place.m[0][0] = cy; place.m[0][2] = sy; place.m[0][3] = c->x + sy * .62f + cy * .12f;
+        place.m[1][1] = 1; place.m[1][3] = 1.28f;
+        place.m[2][0] = -sy; place.m[2][2] = cy; place.m[2][3] = c->z + cy * .62f - sy * .12f;
+        n = add_fx(out, n, max, &fxFlash, &place);
+    }
     return n;
 }
 
@@ -265,15 +377,28 @@ int bc_life_view(const bc_life *l, const bc_site *site, const bc_state *s, const
         const bc_body *b = i < BC_MAX_UNITS ? &l->unit[i] : &l->scp[i - BC_MAX_UNITS];
         float amp = b->speed > 1.6f ? 1 : b->speed / 1.6f;
         if (!b->on) continue;
+        memset(&c, 0, sizeof c);
         c.model = b->model; c.x = b->x; c.z = b->z; c.yaw = b->yaw;
         c.walk = sinf(b->phase) * amp * .75f;
         c.idle = sinf(l->time * 1.7f + i);
+        c.reach = b->fighting ? -1.35f : 0;
+        c.flash = b->flash;
+        c.lying = i >= BC_MAX_UNITS && s->scp[i - BC_MAX_UNITS].down > 0;
+        if (c.lying) c.walk = c.idle = 0;
+        consider(list, &count, cap, w, seen, site, tanHalfX, &c);
+    }
+    for (i = 0; i < BC_LIFE_CORPSES; i++) {
+        const bc_corpse *k = &l->corpse[i];
+        if (!k->on) continue;
+        memset(&c, 0, sizeof c);
+        c.model = k->model; c.x = k->x; c.z = k->z; c.yaw = k->yaw; c.lying = 1;
         consider(list, &count, cap, w, seen, site, tanHalfX, &c);
     }
     /* SCP-173 in its cell while contained (or under test) */
     if (s->scp[BC_S173].state != BC_BREACHED && s->scp[BC_S173].state != BC_MISSING && site->tile[BC_R_CELL173].spot) {
         const bc_tile *t = &site->tile[BC_R_CELL173];
-        c.model = BC_MODEL_SCP173; c.x = t->spotX; c.z = t->spotZ; c.yaw = t->spotYaw; c.walk = 0; c.idle = 0;
+        memset(&c, 0, sizeof c);
+        c.model = BC_MODEL_SCP173; c.x = t->spotX; c.z = t->spotZ; c.yaw = t->spotYaw;
         consider(list, &count, cap, w, seen, site, tanHalfX, &c);
     }
     for (i = 0; i < count; i++) n = add_actor(&list[i], w, site, out, n, max);
