@@ -1,0 +1,150 @@
+# Black Circuit 3D: first-person 3DS plan
+
+Status: planning. Nothing here is built yet. The DSi and PC versions stay as
+they are (the site-director game); this is a second, first-person game for
+the 3DS that runs the same site simulation underneath.
+
+## The idea in one paragraph
+
+You pick a role, then walk Site-19 in first person while the whole site keeps
+running around you: tests are booked and run, D-Class are escorted, patrols
+walk their routes, SCPs breach, the Chaos Insurgency raids. What you see
+depends on where you are; what happens does not. The events your role cares
+about happen more often, so every role has something to do.
+
+## Roles
+
+| Role | You do | Weapon | Happens more often |
+|------|--------|--------|--------------------|
+| D-Class | Get pulled from the cells and escorted to tests; survive them; start or join riots; escape | Pistol (taken from a guard in a riot) | Tests on you, riots, escape chances |
+| Researcher | Book tests at a terminal, call guards, call the D-Class you need, walk to the SCP and run the test | None | Tests, containment upkeep |
+| Security guard | Escort D-Class, guard tests, patrol, answer breaches, call backup | P90 | Escorts, small breaches, riots |
+| MTF (Epsilon-11) | Same job as the guard, at a bigger scale | M4A1-style assault rifle | Breaches, CI raids |
+| Chaos Insurgency | Raid the site: get in, reach a target (steal an SCP, copy the database), get out | AK-47 | Your own raid's objectives; site security responds to you |
+| Site Director | Today's game: the map, orders and tests, plus walking the site in person | None | As now |
+
+Choosing a role starts a fresh site for that role ("reset"); each role keeps
+its own save.
+
+### How the site has to work for this (changes to the shared core)
+
+These make the simulation correct enough to walk around in. They go into the
+shared core, so the DSi and PC director game gets them too.
+
+1. **D-Class are escorted, never walk alone.** A test needing D-Class sends
+   a guard to the D-Class cells first; the guard collects them and walks them
+   to the test room. Today D-Class walk to tests by themselves; that goes.
+   Escorts can fail (a D-Class breaks away during a riot).
+2. **Calling people takes time.** A researcher calls guards; they come from
+   where they are. Nobody teleports.
+3. **Patrols.** Two guards and two researchers walk set routes around the site
+   all day, and still react as guards and researchers (guards answer threats).
+4. **SCP health and knock-out.** SCP-049, SCP-939 and SCP-008 instances
+   have health.
+   - 049 and 939: at zero they are knocked out, not killed. They then have to
+     be carried back (MTF or guards escort them to their cell) before they
+     come round.
+   - SCP-008: every instance has to be killed and the rooms decontaminated.
+   - SCP-173 cannot be shot (canon): keep eyes on it and cage it back.
+   - SCP-106 cannot be shot: femur breaker, as now.
+   - SCP-035: kill the host, recover the mask.
+5. **A player slot.** One unit in the simulation is you. The simulation
+   never moves it; your actions turn into the same orders the director gives
+   (call guards, book a test, open a door).
+6. **Role weights.** Each role has its own odds for tests, riots, breaches and
+   raids (table above).
+7. **Real-time pacing.** A walk across the site has to match the clock. Plan:
+   one simulation tick (10 game minutes) every 6 real seconds while walking,
+   so a 16-hour day is about 10 minutes of play. People move one room per tick
+   in the simulation and walk that room in between.
+
+## The walkable site
+
+The site stays the same 40-room, 9x8 grid, laid out like SCP: Containment
+Breach, where every room is one 8 m square tile. Each tile gets a walkable
+module, and the map is fleshed out with more halls and side rooms between
+the ones we have.
+
+- **Modules by connections**, as SCP:CB does it: dead end, straight,
+  corner, T and four-way. Each module's doorways come from the room links
+  already in the core, so the walkable site always matches the map.
+- **Interiors** reuse today's 12 room types and their props (cells, tesla
+  gates, checkpoints, the 914 machine, server racks). Today's rooms are built
+  to be seen from one camera; they need back walls, ceilings and doorways on
+  every linked side.
+- **Doors** open and close for real: checkpoints lock, cells seal, CI blow
+  doors. Locked doors block your path the way they block the simulation's.
+- **Collision** is per tile: walls with gaps at the doorways, plus a few
+  boxes for props. That is cheap and enough for first person.
+- **Drawing**: only your room, the rooms through open doorways, and one ring
+  beyond. Old 3DS budget: about 4,000 to 6,000 triangles a frame at 30 fps,
+  with a short fog distance down the long halls.
+
+## Controls (stylus look)
+
+| Input | Action |
+|-------|--------|
+| Circle Pad | Move and strafe |
+| Stylus drag on the bottom screen | Look |
+| R | Fire / use |
+| L | Aim down sights |
+| A | Interact (doors, terminals, pick up, grab a D-Class) |
+| B | Crouch / sprint toggle (to decide) |
+| X | Radio: call guards, backup, MTF |
+| Y | Reload |
+| START | Map menu (pauses the game) |
+| SELECT | Role's task list |
+| D-Pad | Weapon or item |
+
+The bottom screen splits: most of it is the look pad, and a strip shows
+health, ammo, your current task and a minimap. Opening the map pauses the
+game; tap a room to see what is there or, as a researcher or director, give
+orders.
+
+## Combat
+
+- Hitscan weapons, small magazines and spare ammo, a short reload.
+  - Guards: P90.
+  - MTF: M4A1-style rifle.
+  - D-Class rioters: pistols.
+  - CI: AK-47.
+- People have health; the wounded can be helped to the Medical Bay.
+- Weapons are our own low-poly models, built from the same parts as the
+  characters, not copied from any game.
+
+## Hardware targets
+
+Every 3DS model, including the original 3DS and 2DS:
+
+- **Speed:** 30 fps on the original's 268 MHz processor.
+- **Memory:** load one zone (Light, Heavy or Entrance) at a time.
+- **New 3DS:** the C-Stick can look too.
+- **Stereo 3D:** the 3D slider works once the camera is in first person,
+  which is cheap to add.
+
+## Order of work (each step is playable)
+
+1. **Core changes** (escorts, patrols, SCP health and knock-out, player slot,
+   role weights, pacing). Also in the DSi game; tested with the existing core
+   tests.
+2. **Walk the site**: modules, collision, doors, stylus look, pause map.
+   Empty site, Light Containment only. Check 30 fps on an original 3DS.
+3. **A living site**: simulation people walk the halls, patrols, escorts,
+   tests acted out where they happen (the camera choreography we already
+   have, in 3D space).
+4. **Security guard** role with the P90, breaches, backup calls. This is the
+   first full mode.
+5. **Researcher**, then **D-Class**, then **MTF**, then **CI**, then
+   **Director on foot**.
+6. **Polish**: sound, stereo 3D, saves per role, a performance pass on an
+   original 3DS.
+
+## Open questions
+
+- In the role notes, "939, 09, 049": did "09" mean SCP-096? It is not on the
+  site yet; adding it means a new model and cell.
+- Should the director role also walk around in first person, or stay the
+  map-and-console game it is now?
+- Keycards: should doors need a clearance level by role (D-Class none,
+  researcher 2, guard 3, MTF 4, CI stolen cards)?
+- Dying: end the run, or respawn as a new member of the same role?
