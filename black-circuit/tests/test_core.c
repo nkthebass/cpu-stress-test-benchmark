@@ -374,6 +374,69 @@ static void upkeep_tests(void) {
     printf("upkeep: SCP-079 rebooted after %d ticks; the checkpoint it held is open\n", t);
 }
 
+/* Test sign-off (docs/SITE_OPERATIONS.md, section 4): who approves what, the O5 sittings, and the
+   staffing each object's article asks of its tests. */
+static int find_test(const char *name) {
+    int t;
+    for (t = 0; t < BC_TEST_COUNT; t++)
+        if (!strcmp(BC_TEST[t].name, name)) return t;
+    assert(0);
+    return -1;
+}
+
+static void approval_tests(void) {
+    static bc_state s;
+    int t, k, rep, granted[2][2] = {{0, 0}, {0, 0}}, runs = 200;
+    for (t = 0; t < BC_TEST_COUNT; t++) {
+        const bc_test_info *x = &BC_TEST[t];
+        int crew = 0;
+        for (k = 0; k < BC_CREW; k++) crew += x->need[k];
+        if (x->maintenance) continue;
+        if (x->scp == BC_S173) assert(crew >= 3 && x->need[BC_U_GUARD] >= 2);     /* no fewer than three, two watching */
+        if (x->scp == BC_S914) assert(x->need[BC_U_GUARD] >= 1);                   /* a guard at every 914 test */
+        if (x->scp == BC_S049 || x->scp == BC_S939) assert(x->need[BC_U_GUARD] >= 2); /* two armed guards */
+        if (x->scp == BC_S939) assert(x->need[BC_U_SPECIALIST] >= 1);              /* heavy sedation first */
+    }
+    assert(bc_test_approval(find_test("Fine: keycard refinement")) == BC_APPROVE_AUTO);
+    assert(bc_test_approval(find_test("Cell cleaning, 3-person rule")) == BC_APPROVE_AUTO);
+    assert(bc_test_approval(find_test("Glass case replacement")) == BC_APPROVE_AUTO);
+    assert(bc_test_approval(find_test("Blink interval study")) == BC_APPROVE_DIRECTOR);
+    assert(bc_test_approval(find_test("Vocal mimicry recording")) == BC_APPROVE_O5);
+    assert(bc_test_approval(find_test("Host compatibility test")) == BC_APPROVE_O5);
+    assert(bc_test_approval(find_test("Cure procedure")) == BC_APPROVE_O5_ONLY);
+    assert(bc_test_approval(find_test("Very Fine: organic test")) == BC_APPROVE_O5_ONLY);
+    assert(bc_test_approval(find_test("Pocket dimension probe")) == BC_APPROVE_O5_ONLY);
+    /* a Keter test waits for the Council: no booking before it votes; filed in the morning, answered at noon */
+    for (rep = 0; rep < 2; rep++)
+        for (k = 0; k < runs; k++) {
+            int only;
+            for (only = 0; only < 2; only++) {
+                bc_init(&s, 7000 + k * 2 + only);
+                s.reputation = rep ? 80 : 30;
+                s.board[0].test = (uint8_t)find_test(only ? "Cure procedure" : "Vocal mimicry recording");
+                s.board[0].used = 0;
+                s.board[0].o5 = BC_O5_NONE;
+                assert(!bc_order_ok(&s, BC_O_SCHEDULE, 0, s.tick + 1) && bc_order(&s, BC_O_REQUEST, 0, 0));
+                assert(s.board[0].o5 == BC_O5_PENDING && !bc_order_ok(&s, BC_O_REQUEST, 0, 0));
+                while (s.tick <= BC_O5_NOON && s.status == BC_RUNNING) {
+                    assert(s.board[0].o5 == BC_O5_PENDING || s.tick > BC_O5_NOON - 1);
+                    bc_tick(&s);
+                }
+                assert(s.board[0].o5 == BC_O5_GRANTED || s.board[0].o5 == BC_O5_DENIED);
+                if (s.board[0].o5 == BC_O5_GRANTED) {
+                    granted[only][rep]++;
+                    if (s.scp[BC_TEST[s.board[0].test].scp].state == BC_CONTAINED) assert(bc_order_ok(&s, BC_O_SCHEDULE, 0, s.tick + 1));
+                } else {
+                    assert(!bc_order_ok(&s, BC_O_SCHEDULE, 0, s.tick + 1));
+                }
+            }
+        }
+    printf("approval: O5 grants Keter tests %d%% at reputation 30, %d%% at 80; forbidden ones %d%% and %d%%\n",
+           granted[0][0] * 100 / runs, granted[0][1] * 100 / runs, granted[1][0] * 100 / runs, granted[1][1] * 100 / runs);
+    assert(granted[0][1] > granted[0][0] && granted[1][1] > granted[1][0] && granted[0][1] > granted[1][1]);
+    assert(granted[0][1] * 100 / runs >= 70 && granted[1][0] * 100 / runs <= 25);
+}
+
 int main(int argc, char **argv) {
     int seeds = argc > 1 ? atoi(argv[1]) : 100, i, wins = 0, idleWins = 0, days = 0, deaths = 0, breaches = 0, tests = 0;
     int lostDay[BC_CAMPAIGN_DAYS + 2] = {0};
@@ -385,6 +448,7 @@ int main(int argc, char **argv) {
     recall_tests();
     alert_tests();
     upkeep_tests();
+    approval_tests();
     for (i = 0; i < seeds; i++) {
         static bc_state s;
         wins += play(1000 + i, 0, &s);

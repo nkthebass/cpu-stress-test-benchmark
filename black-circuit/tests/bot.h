@@ -31,6 +31,10 @@ static void bot_step(bc_state *s) {
             if (s->board[i].used) continue;
             t = &BC_TEST[s->board[i].test];
             if (!t->maintenance && (s->tick >= 60 || bc_breaches(s) || t->risk > 15 || s->scp[t->scp].integrity < 50)) continue;
+            /* Keter tests go to the O5 in the morning; forbidden ones are not worth the reputation */
+            if (t->forbidden) continue;
+            if (bc_order_ok(s, BC_O_REQUEST, i, 0)) { bc_order(s, BC_O_REQUEST, i, 0); continue; }
+            if (!bc_order_ok(s, BC_O_SCHEDULE, i, s->tick + 1)) continue;
             {
                 int k, short_ = 0;
                 for (k = 0; k < BC_CREW; k++)

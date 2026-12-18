@@ -114,7 +114,18 @@ breach costs reputation; at zero the O5 Council relieves you.
     send D-Class, researchers, guards or MTF; recall; background check; lock a
     checkpoint; arm a tesla; decontaminate; LURE (SCP-106's Recall Protocol, in
     its chamber or wherever 106 is); site lockdown.
-  - TESTS: the task board. Pick a test, set its start time, book it.
+  - TESTS: the task board. Pick a test, set its start time, book it. Who
+    signs a test off follows the object's class: Safe tests and upkeep jobs
+    are signed by a senior researcher, Euclid tests by you (booking them).
+    Keter tests need the O5 Council too: ASK O5 files the request, the
+    Council sits at 12:00 and 18:00 and needs 7 of 13 votes (OK 9-4 or
+    NO 5-8 on the board). Tests the object's article forbids (049's cure
+    procedure, 914 on Very Fine with a live subject, a probe into 106's
+    pocket dimension) are O5 ONLY: 9 of 13 votes, and a grant costs 5
+    reputation. The votes lean on your reputation. A booked test that never
+    runs goes back on the board, approval kept. Each test's crew follows its
+    object's rules (three in 173's cell with two watching, a guard at every
+    914 test, two armed guards and a specialist's sedation for 939).
   - PLAN: today's schedule, with staff gathering and running tests; stop a test.
   - STAFF: hire staff (MTF Epsilon-11 come in squads of four; containment
     specialists one at a time), payroll, the integrity of every SCP (! when

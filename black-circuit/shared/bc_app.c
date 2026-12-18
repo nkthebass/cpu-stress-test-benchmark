@@ -110,7 +110,12 @@ static const char *const HELP[] = {
     "arm teslas, decontaminate, run",
     "background checks for CI moles.",
     "TESTS: book tests and upkeep",
-    "from the task board.",
+    "from the task board. Safe tests",
+    " and upkeep sign themselves off;",
+    " Euclid: yours. Keter (O5): ASK",
+    " O5, they vote at 12:00 and 18:00",
+    " (7 of 13). O5 ONLY: forbidden,",
+    " 9 of 13, costs reputation.",
     "PLAN: today's schedule.",
     "ALERT: every active threat, worst",
     " first. Tap one for its orders.",
@@ -642,6 +647,31 @@ static int clamp_start(const bc_app *app, int t) {
     return t;
 }
 
+/* What booking a board slot does now: files it with the O5 Council when that is still needed, else books it. */
+static int board_order(const bc_state *s, int slot) {
+    return bc_order_ok(s, BC_O_REQUEST, slot, 0) ? BC_O_REQUEST : BC_O_SCHEDULE;
+}
+
+static int board_ok(const bc_state *s, int slot, int start) {
+    return slot >= 0 && (bc_order_ok(s, BC_O_REQUEST, slot, 0) || bc_order_ok(s, BC_O_SCHEDULE, slot, start));
+}
+
+/* The sign-off a board test still waits for (empty once it can be booked). */
+static const char *approval_tag(const bc_state *s, int slot, char *out, int size, uint16_t *col) {
+    const bc_board_item *b = &s->board[slot];
+    int level = bc_test_approval(b->test);
+    out[0] = 0;
+    *col = C_MUTED;
+    if (level < BC_APPROVE_O5 || b->used) return out;
+    switch (b->o5) {
+    case BC_O5_NONE: snprintf(out, size, level == BC_APPROVE_O5_ONLY ? "O5 ONLY" : "O5"); *col = level == BC_APPROVE_O5_ONLY ? C_RED : C_ORANGE; break;
+    case BC_O5_PENDING: snprintf(out, size, "O5 %s", s->tick <= BC_O5_NOON ? "12:00" : "18:00"); *col = C_FOCUS; break;
+    case BC_O5_GRANTED: snprintf(out, size, "OK %d-%d", b->votes, BC_O5_SEATS - b->votes); *col = C_GREEN; break;
+    default: snprintf(out, size, "NO %d-%d", b->votes, BC_O5_SEATS - b->votes); *col = C_RED; break;
+    }
+    return out;
+}
+
 static void pick_board(bc_app *app, int slot) {
     if (app->boardPick != slot) app->startTick = app->game.tick + 1;
     app->boardPick = slot;
@@ -678,7 +708,9 @@ static void menu_pick(bc_app *app, int entry) {
     switch (op >> 8) {
     case MENU_ACT: run_act(app, arg); break;
     case MENU_BOOK:
-        if (bc_order_ok(&app->game, BC_O_SCHEDULE, arg, clamp_start(app, app->game.tick + 1))) {
+        if (board_order(&app->game, arg) == BC_O_REQUEST) {
+            order(app, BC_O_REQUEST, arg, 0);
+        } else if (bc_order_ok(&app->game, BC_O_SCHEDULE, arg, clamp_start(app, app->game.tick + 1))) {
             order(app, BC_O_SCHEDULE, arg, clamp_start(app, app->game.tick + 1));
             if (app->boardPick == arg) app->boardPick = -1;
         }
@@ -732,7 +764,9 @@ static void activate(bc_app *app, int id) {
         case BC_ITEM_EARLIER: app->startTick = clamp_start(app, app->startTick - 3); break;
         case BC_ITEM_LATER: app->startTick = clamp_start(app, app->startTick + 3); break;
         case BC_ITEM_BOOK:
-            if (app->boardPick >= 0) {
+            if (app->boardPick >= 0 && board_order(s, app->boardPick) == BC_O_REQUEST) {
+                order(app, BC_O_REQUEST, app->boardPick, 0);
+            } else if (app->boardPick >= 0) {
                 order(app, BC_O_SCHEDULE, app->boardPick, clamp_start(app, app->startTick));
                 if (s->board[app->boardPick].used) app->boardPick = -1;
             }
@@ -1624,7 +1658,13 @@ static void draw_tests(bc_app *app, bc_canvas *c) {
                 snprintf(buf, sizeof buf, "%s %s: %s", BC_SCP[t->scp].name + 4, days < 0 ? "LATE" : days == 0 ? "DUE" : "UPKEEP", t->name);
             else
                 snprintf(buf, sizeof buf, "%s %s", BC_SCP[t->scp].name + 4, t->name);
-            text_fit(c, it->x + 3, it->y + 2, it->w - 6, buf, col);
+            {
+                char tag[16];
+                uint16_t tagCol;
+                int tw = bc_text_width(approval_tag(s, slot, tag, sizeof tag, &tagCol), 1);
+                if (tw) bc_text(c, it->x + it->w - tw - 3, it->y + 2, tag, tagCol, 1);
+                text_fit(c, it->x + 3, it->y + 2, it->w - 6 - (tw ? tw + 4 : 0), buf, col);
+            }
             if (b->used) snprintf(buf, sizeof buf, "booked");
             else if (blocked) snprintf(buf, sizeof buf, "%s not contained", BC_SCP[t->scp].name);
             else {
@@ -1636,8 +1676,10 @@ static void draw_tests(bc_app *app, bc_canvas *c) {
             }
             text_fit(c, it->x + 3, it->y + (big(app) ? 12 : 10), it->w - 6, buf, b->used ? C_DIM : blocked ? C_RED : C_MUTED);
         } else if (it->id == BC_ITEM_EARLIER || it->id == BC_ITEM_LATER || it->id == BC_ITEM_BOOK) {
-            int ok = app->boardPick >= 0 && bc_order_ok(s, BC_O_SCHEDULE, app->boardPick, clamp_start(app, app->startTick));
-            const char *label = it->id == BC_ITEM_EARLIER ? "<" : it->id == BC_ITEM_LATER ? ">" : "BOOK";
+            int ok = board_ok(s, app->boardPick, clamp_start(app, app->startTick)), o5 = app->boardPick >= 0 ? s->board[app->boardPick].o5 : 0;
+            int ask = app->boardPick >= 0 && bc_test_approval(s->board[app->boardPick].test) >= BC_APPROVE_O5;
+            const char *label = it->id == BC_ITEM_EARLIER ? "<" : it->id == BC_ITEM_LATER ? ">"
+                              : !ask || o5 == BC_O5_GRANTED ? "BOOK" : o5 == BC_O5_NONE ? "ASK O5" : o5 == BC_O5_PENDING ? "AT O5" : "DENIED";
             button(c, it, it->id == BC_ITEM_BOOK && ok ? BC_RGB(46, 74, 52) : C_BUTTON, it->id == BC_ITEM_BOOK && !ok ? C_DIM : C_EDGE,
                    i == app->focus);
             text_center(c, it->x + it->w / 2, it->y + (it->h - 7) / 2, label, it->id == BC_ITEM_BOOK && !ok ? C_DIM : C_TEXT, 1);
@@ -1837,8 +1879,9 @@ static void draw_menu(bc_app *app, bc_canvas *c) {
             break;
         case MENU_BOOK: {
             const bc_test_info *t = &BC_TEST[s->board[arg].test];
-            ok = bc_order_ok(s, BC_O_SCHEDULE, arg, clamp_start(app, s->tick + 1));
-            snprintf(buf, sizeof buf, "%s %s", t->maintenance ? "MAINTAIN:" : "TEST:", t->name);
+            int ask = board_order(s, arg) == BC_O_REQUEST;
+            ok = board_ok(s, arg, clamp_start(app, s->tick + 1));
+            snprintf(buf, sizeof buf, "%s %s", t->maintenance ? "MAINTAIN:" : ask ? "ASK O5:" : "TEST:", t->name);
             need_text(t, need, sizeof need);
             edge = t->maintenance ? C_GREEN : C_CYAN;
             books++;

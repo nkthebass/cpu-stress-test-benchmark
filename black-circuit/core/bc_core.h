@@ -135,7 +135,19 @@ typedef struct {
     uint8_t funds;          /* funding on success (thousands) */
     int8_t integrity;       /* containment integrity change */
     uint8_t maintenance;    /* 1: the object's upkeep job (one per object, BC_SCP[].upkeep days apart) */
+    uint8_t forbidden;      /* 1: the object's article forbids it: O5 Council only, and costs reputation when granted */
 } bc_test_info;
+
+/* Who signs a test off (docs/SITE_OPERATIONS.md, section 4): Safe objects' tests and every upkeep job are
+   approved by a senior researcher; Euclid by the Site Director (booking it); Keter by the Director and a vote
+   of the O5 Council (a majority of 13); forbidden ones by the O5 alone (two-thirds: 9 of 13). */
+enum { BC_APPROVE_AUTO = 0, BC_APPROVE_DIRECTOR, BC_APPROVE_O5, BC_APPROVE_O5_ONLY };
+int bc_test_approval(int test);
+/* A board test's O5 request: none filed, waiting for the next sitting, granted or denied. */
+enum { BC_O5_NONE = 0, BC_O5_PENDING, BC_O5_GRANTED, BC_O5_DENIED };
+#define BC_O5_NOON 36      /* the Council sits at 12:00 and 18:00 (ticks) */
+#define BC_O5_EVENING 72
+#define BC_O5_SEATS 13
 extern const bc_test_info BC_TEST[];
 extern const int BC_TEST_COUNT;
 
@@ -145,6 +157,7 @@ enum { BC_SCH_EMPTY = 0, BC_SCH_PENDING, BC_SCH_GATHER, BC_SCH_RUNNING };
 
 typedef struct {
     uint8_t test, used;
+    uint8_t o5, votes;      /* BC_O5_*; votes for, once the Council has sat */
 } bc_board_item;
 
 typedef struct {
@@ -182,6 +195,7 @@ enum {
     BC_O_RESPOND,    /* a: room. Up to 6 of the nearest free guards go and fight there, then return. */
     BC_O_RECONTAIN,  /* a: SCP. Every free MTF hunts it down (they follow it) and holds it until recontained. */
     BC_O_ARMORY,     /* upgrade guard weapons (two tiers) */
+    BC_O_REQUEST,    /* a: board slot. File a Keter or forbidden test with the O5 Council; answered at its next sitting. */
     BC_ORDERS
 };
 

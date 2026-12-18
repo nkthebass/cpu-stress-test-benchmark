@@ -84,31 +84,32 @@ const bc_scp_info BC_SCP[BC_SCPS] = {
 
 #define CELL 0
 const bc_test_info BC_TEST[] = {
-    /* scp, name, {D, R, G, MTF, specialists}, ticks, place, risk, lethal, research, funds, integrity, maintenance.
+    /* scp, name, {D, R, G, MTF, specialists}, ticks, place, risk, lethal, research, funds, integrity, maintenance,
+       forbidden.
        One upkeep job per object (maintenance 1), with the crew its documents ask for. */
-    {BC_S173, "Cell cleaning, 3-person rule", {1, 0, 2, 0, 0}, 4, CELL, 2, 5, 2, 0, 50, 1},
-    {BC_S173, "Blink interval study", {2, 1, 2, 0, 0}, 5, CELL, 10, 25, 14, 10, -6, 0},
-    {BC_S173, "Movement speed trial", {2, 2, 2, 0, 0}, 6, BC_R_LCZTEST, 18, 35, 22, 15, -10, 0},
-    {BC_S049, "Carcass delivery", {0, 0, 2, 0, 1}, 2, CELL, 1, 0, 1, 0, 45, 1},
-    {BC_S049, "Interview SCP-049", {0, 1, 2, 0, 0}, 4, CELL, 5, 0, 12, 5, -4, 0},
-    {BC_S049, "Cure procedure", {1, 2, 2, 0, 0}, 6, CELL, 14, 80, 24, 20, -8, 0},
-    {BC_S106, "Chamber review", {0, 1, 0, 0, 1}, 3, CELL, 2, 0, 2, 0, 45, 1},
-    {BC_S106, "Pocket dimension probe", {2, 2, 0, 1, 0}, 6, CELL, 20, 70, 30, 25, -12, 0},
-    {BC_S939, "Cell rotation 1163-A/B", {0, 0, 2, 0, 2}, 4, CELL, 3, 0, 2, 0, 50, 1},
-    {BC_S939, "Vocal mimicry recording", {0, 2, 2, 0, 0}, 5, CELL, 10, 0, 16, 10, -6, 0},
-    {BC_S939, "Amnestic exhalation test", {2, 2, 2, 0, 0}, 6, CELL, 16, 40, 26, 20, -10, 0},
-    {BC_S008, "Seal inspection", {0, 1, 0, 0, 1}, 3, CELL, 1, 0, 2, 0, 40, 1},
-    {BC_S008, "Sample analysis", {0, 2, 1, 0, 0}, 5, CELL, 7, 0, 18, 12, -5, 0},
-    {BC_S008, "Exposure trial", {1, 2, 0, 2, 0}, 6, BC_R_HCZTEST, 18, 100, 32, 30, -12, 0},
-    {BC_S914, "Fine: keycard refinement", {0, 1, 0, 0, 0}, 3, CELL, 0, 0, 8, 25, 0, 0},
-    {BC_S914, "Very Fine: organic test", {1, 1, 1, 0, 0}, 4, CELL, 0, 50, 20, 15, 0, 0},
-    {BC_S914, "Machine upkeep", {0, 1, 0, 0, 0}, 2, CELL, 0, 0, 0, 0, 40, 1},
-    {BC_S079, "Isolation check", {0, 1, 0, 0, 0}, 2, CELL, 1, 0, 2, 0, 35, 1},
-    {BC_S079, "Interview SCP-079", {0, 1, 0, 0, 0}, 4, CELL, 12, 0, 15, 10, -8, 0},
-    {BC_S012, "Exposure observation", {1, 1, 1, 0, 0}, 3, CELL, 0, 60, 14, 8, -4, 0},
-    {BC_S012, "Composition analysis", {0, 2, 0, 0, 0}, 4, CELL, 0, 0, 10, 6, 20, 0},
-    {BC_S035, "Glass case replacement", {0, 0, 2, 0, 1}, 3, CELL, 2, 0, 2, 0, 50, 1},
-    {BC_S035, "Host compatibility test", {1, 2, 2, 0, 0}, 5, BC_R_HCZTEST, 22, 30, 28, 25, -12, 0},
+    {BC_S173, "Cell cleaning, 3-person rule", {1, 0, 2, 0, 0}, 4, CELL, 2, 5, 2, 0, 50, 1, 0},
+    {BC_S173, "Blink interval study", {2, 1, 2, 0, 0}, 5, CELL, 10, 25, 14, 10, -6, 0, 0},
+    {BC_S173, "Movement speed trial", {2, 2, 2, 0, 0}, 6, BC_R_LCZTEST, 18, 35, 22, 15, -10, 0, 0},
+    {BC_S049, "Carcass delivery", {0, 0, 2, 0, 1}, 2, CELL, 1, 0, 1, 0, 45, 1, 0},
+    {BC_S049, "Interview SCP-049", {0, 1, 2, 0, 0}, 4, CELL, 5, 0, 12, 5, -4, 0, 0},
+    {BC_S049, "Cure procedure", {1, 2, 2, 0, 0}, 6, CELL, 14, 80, 24, 20, -8, 0, 1},
+    {BC_S106, "Chamber review", {0, 1, 0, 0, 1}, 3, CELL, 2, 0, 2, 0, 45, 1, 0},
+    {BC_S106, "Pocket dimension probe", {2, 2, 0, 1, 0}, 6, CELL, 20, 70, 30, 25, -12, 0, 1},
+    {BC_S939, "Cell rotation 1163-A/B", {0, 0, 2, 0, 2}, 4, CELL, 3, 0, 2, 0, 50, 1, 0},
+    {BC_S939, "Vocal mimicry recording", {0, 2, 2, 0, 1}, 5, CELL, 10, 0, 16, 10, -6, 0, 0},
+    {BC_S939, "Amnestic exhalation test", {2, 2, 2, 0, 1}, 6, CELL, 16, 40, 26, 20, -10, 0, 0},
+    {BC_S008, "Seal inspection", {0, 1, 0, 0, 1}, 3, CELL, 1, 0, 2, 0, 40, 1, 0},
+    {BC_S008, "Sample analysis", {0, 2, 1, 0, 0}, 5, CELL, 7, 0, 18, 12, -5, 0, 0},
+    {BC_S008, "Exposure trial", {1, 2, 0, 2, 0}, 6, BC_R_HCZTEST, 18, 100, 32, 30, -12, 0, 0},
+    {BC_S914, "Fine: keycard refinement", {0, 1, 1, 0, 0}, 3, CELL, 0, 0, 8, 25, 0, 0, 0},
+    {BC_S914, "Very Fine: organic test", {1, 1, 1, 0, 0}, 4, CELL, 0, 50, 20, 15, 0, 0, 1},
+    {BC_S914, "Machine upkeep", {0, 1, 0, 0, 0}, 2, CELL, 0, 0, 0, 0, 40, 1, 0},
+    {BC_S079, "Isolation check", {0, 1, 0, 0, 0}, 2, CELL, 1, 0, 2, 0, 35, 1, 0},
+    {BC_S079, "Interview SCP-079", {0, 1, 0, 0, 0}, 4, CELL, 12, 0, 15, 10, -8, 0, 0},
+    {BC_S012, "Exposure observation", {1, 1, 1, 0, 0}, 3, CELL, 0, 60, 14, 8, -4, 0, 0},
+    {BC_S012, "Composition analysis", {0, 2, 0, 0, 0}, 4, CELL, 0, 0, 10, 6, 20, 0, 0},
+    {BC_S035, "Glass case replacement", {0, 0, 2, 0, 1}, 3, CELL, 2, 0, 2, 0, 50, 1, 0},
+    {BC_S035, "Host compatibility test", {1, 2, 2, 0, 0}, 5, BC_R_HCZTEST, 22, 30, 28, 25, -12, 0, 0},
 };
 const int BC_TEST_COUNT = (int)(sizeof BC_TEST / sizeof BC_TEST[0]);
 
@@ -1117,12 +1118,11 @@ static void release_test(bc_state *s, int slot) {
     s->sched[slot].state = BC_SCH_EMPTY;
 }
 
-/* A test that never ran: an upkeep job goes back on the board, still due. */
+/* A test that never ran goes back on the board: an upkeep job still due, an O5 approval still good. */
 static void drop_test(bc_state *s, int slot) {
     int i;
-    if (BC_TEST[s->sched[slot].test].maintenance)
-        for (i = 0; i < BC_BOARD; i++)
-            if (s->board[i].used && s->board[i].test == s->sched[slot].test) { s->board[i].used = 0; break; }
+    for (i = 0; i < BC_BOARD; i++)
+        if (s->board[i].used && s->board[i].test == s->sched[slot].test) { s->board[i].used = 0; break; }
     release_test(s, slot);
 }
 
@@ -1388,6 +1388,34 @@ int bc_upkeep_days(const bc_state *s, int scp) {
     return s->scp[scp].due - s->day;
 }
 
+int bc_test_approval(int test) {
+    const bc_test_info *t;
+    if (test < 0 || test >= BC_TEST_COUNT) return BC_APPROVE_AUTO;
+    t = &BC_TEST[test];
+    if (t->forbidden) return BC_APPROVE_O5_ONLY;
+    if (t->maintenance || BC_SCP[t->scp].objectClass == BC_SAFE) return BC_APPROVE_AUTO;
+    return BC_SCP[t->scp].objectClass == BC_KETER ? BC_APPROVE_O5 : BC_APPROVE_DIRECTOR;
+}
+
+/* The O5 Council sits: every pending request on the board is voted on. A Keter test needs a majority,
+   a forbidden one two-thirds; the members lean on the site's reputation. */
+static void o5_sitting(bc_state *s) {
+    int i, k;
+    for (i = 0; i < BC_BOARD; i++) {
+        bc_board_item *b = &s->board[i];
+        const bc_test_info *t = &BC_TEST[b->test];
+        int only = t->forbidden, need = only ? 9 : 7, lean = only ? 30 + s->reputation / 3 : 30 + s->reputation / 2, yes = 0;
+        if (b->o5 != BC_O5_PENDING) continue;
+        lean = clamp(lean, 15, 90);
+        for (k = 0; k < BC_O5_SEATS; k++) yes += rnd(s, 100) < lean;
+        b->votes = (uint8_t)yes;
+        b->o5 = yes >= need ? BC_O5_GRANTED : BC_O5_DENIED;
+        if (b->o5 == BC_O5_GRANTED && only) s->reputation -= 5; /* the Council remembers what it signed */
+        say(s, b->o5 == BC_O5_GRANTED ? BC_TONE_OK : BC_TONE_ALERT, BC_CUE_ANNOUNCE, "O5 COUNCIL: %s %s, %d-%d.", t->name,
+            b->o5 == BC_O5_GRANTED ? "approved" : "denied", yes, BC_O5_SEATS - yes);
+    }
+}
+
 /* With no Director at the controls (the first-person roles), Containment books the jobs due today itself. */
 static void site_books(bc_state *s) {
     int i, n = 0;
@@ -1418,6 +1446,7 @@ static void refresh_board(bc_state *s) {
         used[test] = 1;
         s->board[slot].test = (uint8_t)test;
         s->board[slot].used = 0;
+        s->board[slot].o5 = s->board[slot].votes = 0;
         slot++;
     }
     for (tries = 0; slot < BC_BOARD && tries < 200; tries++) {
@@ -1426,6 +1455,7 @@ static void refresh_board(bc_state *s) {
         used[t] = 1;
         s->board[slot].test = (uint8_t)t;
         s->board[slot].used = 0;
+        s->board[slot].o5 = s->board[slot].votes = 0;
         slot++;
     }
     for (; slot < BC_BOARD; slot++) s->board[slot].used = 1;
@@ -1514,6 +1544,7 @@ void bc_tick(bc_state *s) {
     int scp, i;
     if (s->status != BC_RUNNING) return;
     for (i = 0; i < BC_MAX_UNITS; i++) s->unit[i].from = s->unit[i].room;
+    if (s->tick == BC_O5_NOON || s->tick == BC_O5_EVENING) o5_sitting(s);
     run_schedule(s);
     escorts(s);
     move_units(s);
@@ -1793,6 +1824,7 @@ int bc_order_ok(const bc_state *s, int order, int a, int b) {
     case BC_O_SCHEDULE:
         if (a < 0 || a >= BC_BOARD || s->board[a].used) return 0;
         if (s->scp[BC_TEST[s->board[a].test].scp].state != BC_CONTAINED) return 0;
+        if (bc_test_approval(s->board[a].test) >= BC_APPROVE_O5 && s->board[a].o5 != BC_O5_GRANTED) return 0;
         for (i = 0; i < BC_SCHEDULE; i++)
             if (s->sched[i].state == BC_SCH_EMPTY) return b >= s->tick && b < s->dayLength;
         return 0;
@@ -1815,6 +1847,10 @@ int bc_order_ok(const bc_state *s, int order, int a, int b) {
                bc_count_free(s, BC_U_MTF) > 0;
     case BC_O_ARMORY:
         return s->armory < BC_ARMORY_MAX && s->funds >= bc_order_cost(s, order, 0);
+    case BC_O_REQUEST:
+        return a >= 0 && a < BC_BOARD && !s->board[a].used && s->board[a].o5 == BC_O5_NONE &&
+               bc_test_approval(s->board[a].test) >= BC_APPROVE_O5 && s->tick <= BC_O5_EVENING &&
+               s->scp[BC_TEST[s->board[a].test].scp].state == BC_CONTAINED;
     default: return 0;
     }
 }
@@ -1875,6 +1911,11 @@ int bc_order(bc_state *s, int order, int a, int b) {
             say(s, BC_TONE_INFO, BC_CUE_CLICK, "Scheduled %s at %s.", BC_TEST[t->test].name, clock);
             break;
         }
+        break;
+    case BC_O_REQUEST:
+        s->board[a].o5 = BC_O5_PENDING;
+        say(s, BC_TONE_INFO, BC_CUE_CLICK, "To the O5: %s (sitting %s).", BC_TEST[s->board[a].test].name,
+            s->tick <= BC_O5_NOON ? "12:00" : "18:00");
         break;
     case BC_O_CANCEL:
         say(s, BC_TONE_INFO, BC_CUE_CLICK, "%s cancelled.", BC_TEST[s->sched[a].test].name);

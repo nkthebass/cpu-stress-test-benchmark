@@ -251,6 +251,17 @@ int main(int argc, char **argv) {
     shot(&app, dir, "site", 256, 192);
     shot(&app, dir, "site", 320, 240);
     app.boardPick = 1; app.startTick = app.game.tick + 3;
+    /* the O5 queue on the board: one granted, one waiting, one not asked, one forbidden */
+    {
+        static const struct { int test, o5, votes; } rows[] = {{9, BC_O5_GRANTED, 9}, {10, BC_O5_PENDING, 0}, {22, BC_O5_NONE, 0}, {5, BC_O5_DENIED, 6}};
+        int k;
+        for (k = 0; k < 4; k++) {
+            bc_board_item *b = &app.game.board[2 + k];
+            b->test = (uint8_t)rows[k].test; b->used = 0; b->o5 = (uint8_t)rows[k].o5; b->votes = (uint8_t)rows[k].votes;
+        }
+        for (k = 0; k < BC_SCPS; k++) if (app.game.scp[k].state == BC_BREACHED) { app.game.scp[k].state = BC_CONTAINED; app.game.scp[k].room = BC_SCP[k].cell; }
+        app.boardPick = 4;
+    }
     tab(&app, BC_TAB_TESTS);
     shot(&app, dir, "tests", 256, 192);
     shot(&app, dir, "tests", 320, 240);

@@ -429,7 +429,29 @@ Each step is playable on its own:
      real), the idle Director still loses all 200.
    - Not yet: the 3D guard joining a crew as a watcher, 914's standing guard
      pair, 035's "guards may not enter" and the 3-hour exposure cap.
-4. **Test approvals** by class, and the O5 answers.
+4. **Test approvals** by class, and the O5 answers. **Done** (Site Director).
+   - `bc_test_approval()`: upkeep jobs and Safe objects' tests sign
+     themselves off; Euclid tests are the Director's (booking is the
+     approval); Keter tests need the O5 Council; forbidden tests
+     (`bc_test_info.forbidden`: 049's cure procedure, 914 Very Fine with a
+     live subject, the 106 pocket-dimension probe) are O5 only.
+   - ASK O5 (`BC_O_REQUEST`) files a request. The Council sits at 12:00 and
+     18:00 and each of its 13 members votes. A Keter test needs 7 votes, a
+     forbidden one 9 (the 106 article's two-thirds), and a forbidden grant
+     costs 5 reputation. Members lean on the site's reputation: a Keter test
+     passes 36% of the time at reputation 30 and 95% at 80; a forbidden one
+     4% and 28%.
+   - The board shows O5, O5 ONLY, the sitting a request waits for, or the
+     result (OK 9-4, NO 5-8). A test that is booked and never runs goes back
+     on the board, approval kept.
+   - Staffing rules are now in the test data and checked by the tests: three
+     people in 173's cell with two guards, a guard at every 914 test, two
+     armed guards at 049 and 939 tests, and a specialist to sedate 939.
+   - Tests: 135 of 200 bot campaigns won (the bot files Keter requests in
+     the morning and skips forbidden ones).
+   - The 3D game has no Director filing requests, so nothing changes there.
+   - Not yet: approval costs for D-Class in 914, a log of past requests, and
+     Class E for staff exposed in a test (step 6).
 5. **Keycards and clearance** (in 3D, door levels; in the director game,
    who can be sent where).
 6. **Class E, quarantine and psych checks** (012, 035, exposures).
