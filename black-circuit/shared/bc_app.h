@@ -40,6 +40,7 @@ enum {
 typedef struct {
     unsigned down, held; /* BC_KEY_* newly pressed this frame / held */
     int touchDown;       /* 1 on the first frame of a touch */
+    int touching;        /* 1 while the screen is touched (tx/ty follow the finger): a long press opens a room's menu */
     int tx, ty;          /* touch position in bottom-screen pixels */
     int suspend;         /* the system is suspending (lid closed, HOME menu) */
 } bc_input;
@@ -67,8 +68,10 @@ enum {
     BC_ITEM_EARLIER, BC_ITEM_LATER, BC_ITEM_BOOK,
     BC_ITEM_NEW, BC_ITEM_CONTINUE, BC_ITEM_CREDITS, BC_ITEM_HELP,
     BC_ITEM_RESUME, BC_ITEM_QUIT, BC_ITEM_NEXTDAY, BC_ITEM_BACK, BC_ITEM_LOCKDOWN,
-    BC_ITEM_LOG_UP, BC_ITEM_LOG_DOWN
+    BC_ITEM_LOG_UP, BC_ITEM_LOG_DOWN,
+    BC_ITEM_MENU = 160                /* + room menu entry (see menuOp) */
 };
+#define BC_MENU_MAX 24
 
 /* Room actions on the site tab. */
 enum {
@@ -91,6 +94,10 @@ typedef struct {
     int haveSave, saveDay;       /* a campaign can be continued */
     int creditsScroll, logScroll, backMode;
     int hoverRoom;               /* room under the pointer on the top map (PC), or -1 */
+    int menuRoom;                /* room whose orders menu is open, or -1 */
+    int menuOp[BC_MENU_MAX];     /* menu entries: kind << 8 | argument */
+    int menuCount;
+    int pressRoom, pressTop, pressMs; /* long press on a minimap room */
     int revision;                /* changes whenever either 2D screen may look different */
     uint32_t seed;
     uint8_t prevRoom[BC_MAX_UNITS]; /* unit rooms before the last tick, for movement on the map */
@@ -115,6 +122,10 @@ int bc_app_save_size(void);
 void bc_app_hover(bc_app *app, int x, int y);
 void bc_app_top_touch(bc_app *app, int x, int y, int topW, int topH);
 int bc_app_top_room(const bc_app *app, int x, int y, int topW, int topH);
+/* Open the orders menu for a room (right click on PC; long press or SELECT on handhelds). */
+void bc_app_open_menu(bc_app *app, int room);
+/* Bottom-screen point: the minimap room there, or -1. */
+int bc_app_bottom_room(const bc_app *app, int x, int y);
 
 /* Fraction of the current tick, for animation. */
 float bc_app_fraction(const bc_app *app);

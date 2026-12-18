@@ -253,10 +253,11 @@ static void read_input(bc_input *in) {
         if (down & map[i].nds) in->down |= map[i].bc;
         if (held & map[i].nds) in->held |= map[i].bc;
     }
-    if (down & KEY_TOUCH) {
+    if (held & KEY_TOUCH) {
         touchPosition t;
         touchRead(&t);
-        in->touchDown = 1;
+        in->touchDown = (down & KEY_TOUCH) != 0;
+        in->touching = 1;
         in->tx = t.px;
         in->ty = t.py;
     }

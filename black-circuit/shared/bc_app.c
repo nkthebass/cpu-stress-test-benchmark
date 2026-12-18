@@ -126,6 +126,10 @@ static const char *const HELP[] = {
     " Guard blue, MTF yellow,",
     " CI pink, infected green.",
     "",
+    "HOLD a room on the map (or press",
+    "SELECT) for its orders: send",
+    "staff, book tests and upkeep.",
+    "",
     "KEYS: L/R tabs, X map/CCTV,",
     "Y speed, START pause, A select.",
     0,
@@ -246,9 +250,59 @@ static int room_actions(const bc_state *s, int room, int *out) {
 
 static int board_row_h(const bc_app *app) { return big(app) ? 24 : 20; }
 
+/* ------------------------------------------------------------------ room orders menu */
+enum { MENU_CLOSE = 0, MENU_CCTV, MENU_ACT, MENU_BOOK, MENU_CANCEL };
+
+static void build_menu(bc_app *app) {
+    const bc_state *s = &app->game;
+    int acts[BC_ACTS], n = room_actions(s, app->menuRoom, acts), i;
+    app->menuCount = 0;
+    for (i = 0; i < n && app->menuCount < BC_MENU_MAX; i++) app->menuOp[app->menuCount++] = MENU_ACT << 8 | acts[i];
+    for (i = 0; i < BC_BOARD && app->menuCount < BC_MENU_MAX; i++)
+        if (!s->board[i].used && bc_test_room(s->board[i].test) == app->menuRoom) app->menuOp[app->menuCount++] = MENU_BOOK << 8 | i;
+    for (i = 0; i < BC_SCHEDULE && app->menuCount < BC_MENU_MAX; i++)
+        if ((s->sched[i].state == BC_SCH_PENDING || s->sched[i].state == BC_SCH_GATHER) && s->sched[i].room == app->menuRoom)
+            app->menuOp[app->menuCount++] = MENU_CANCEL << 8 | i;
+    if (app->menuCount < BC_MENU_MAX) app->menuOp[app->menuCount++] = MENU_CCTV << 8;
+    if (app->menuCount < BC_MENU_MAX) app->menuOp[app->menuCount++] = MENU_CLOSE << 8;
+}
+
+static int menu_row_h(const bc_app *app) { return big(app) ? 17 : 14; }
+
+/* Panel: title, a 3-column grid of room actions, one row per test, then CAMERA and CLOSE side by side. */
+static void layout_menu(bc_app *app) {
+    int W = app->screenW, x = 6, w = W - 12, rh = menu_row_h(app), y = 6 + rh + 2, col = 0, i, cw = w / 3;
+    build_menu(app);
+    for (i = 0; i < app->menuCount; i++) {
+        int kind = app->menuOp[i] >> 8;
+        if (kind == MENU_ACT) {
+            add_item(app, x + col * cw, y, cw - 2, rh - 2, BC_ITEM_MENU + i);
+            if (++col == 3) { col = 0; y += rh; }
+            continue;
+        }
+        if (col) { col = 0; y += rh; }
+        if (kind == MENU_BOOK || kind == MENU_CANCEL) {
+            add_item(app, x, y, w - 2, rh - 2, BC_ITEM_MENU + i);
+            y += rh;
+        } else {
+            add_item(app, x + (kind == MENU_CLOSE ? w / 2 : 0), y + 4, w / 2 - 2, rh, BC_ITEM_MENU + i);
+        }
+    }
+}
+
+static void close_menu(bc_app *app) {
+    app->menuRoom = -1;
+    app->menuCount = 0;
+}
+
 static void layout(bc_app *app) {
     int W = app->screenW, H = app->screenH, i;
     app->itemCount = 0;
+    if (app->mode == BC_MODE_PLAY && app->menuRoom >= 0) {
+        layout_menu(app);
+        if (app->focus >= app->itemCount) app->focus = app->itemCount ? app->itemCount - 1 : 0;
+        return;
+    }
     switch (app->mode) {
     case BC_MODE_PLAY: {
         int hh = header_h(app), tabW = (W - 36) / BC_TABS, top = hh + 3, bottom = footer_y(app) - 2;
@@ -354,6 +408,7 @@ static void set_mode(bc_app *app, int mode) {
     app->mode = mode;
     app->modeMs = 0;
     app->focus = 0;
+    if (mode != BC_MODE_PLAY) close_menu(app);
     layout(app);
 }
 
@@ -398,6 +453,8 @@ void bc_app_init(bc_app *app, int bottomW, int bottomH, const void *save, int sa
     app->speed = 1;
     app->boardPick = -1;
     app->hoverRoom = -1;
+    app->menuRoom = -1;
+    app->pressRoom = -1;
     set_mode(app, BC_MODE_SPLASH);
 }
 
@@ -489,8 +546,45 @@ static void go_title(bc_app *app) {
     set_mode(app, BC_MODE_TITLE);
 }
 
+static void activate(bc_app *app, int id);
+
+void bc_app_open_menu(bc_app *app, int room) {
+    if (app->mode != BC_MODE_PLAY || room < 0 || room >= BC_ROOMS) return;
+    select_room(app, room);
+    app->menuRoom = room;
+    app->focus = 0;
+    app->cue = BC_CUE_CLICK;
+    layout(app);
+    app->revision++;
+}
+
+static void menu_pick(bc_app *app, int entry) {
+    int op = app->menuOp[entry], arg = op & 255;
+    app->room = app->menuRoom;
+    switch (op >> 8) {
+    case MENU_ACT: run_act(app, arg); break;
+    case MENU_BOOK:
+        if (bc_order_ok(&app->game, BC_O_SCHEDULE, arg, clamp_start(app, app->game.tick + 1))) {
+            order(app, BC_O_SCHEDULE, arg, clamp_start(app, app->game.tick + 1));
+            if (app->boardPick == arg) app->boardPick = -1;
+        }
+        break;
+    case MENU_CANCEL: order(app, BC_O_CANCEL, arg, 0); break;
+    case MENU_CCTV: app->top = BC_TOP_CCTV; app->cue = BC_CUE_CLICK; close_menu(app); break;
+    default: app->cue = BC_CUE_CLICK; close_menu(app); break;
+    }
+    if (app->menuRoom < 0) {
+        layout(app);
+        focus_id(app, BC_ITEM_ROOM + app->room);
+    }
+}
+
 static void activate(bc_app *app, int id) {
     bc_state *s = &app->game;
+    if (id >= BC_ITEM_MENU && id < BC_ITEM_MENU + BC_MENU_MAX) {
+        if (app->menuRoom >= 0 && id - BC_ITEM_MENU < app->menuCount) menu_pick(app, id - BC_ITEM_MENU);
+        return;
+    }
     if (id >= BC_ITEM_ROOM && id < BC_ITEM_ROOM + BC_ROOMS) {
         if (app->room == id - BC_ITEM_ROOM) app->top = app->top == BC_TOP_MAP ? BC_TOP_CCTV : BC_TOP_MAP;
         select_room(app, id - BC_ITEM_ROOM);
@@ -589,7 +683,8 @@ static void advance_clock(bc_app *app, int elapsedMs) {
 static int screen_hash(const bc_app *app) {
     const int key[] = {app->mode, app->tab, app->top, app->speed, app->room, app->boardPick, app->startTick, app->focus,
                        app->frame, app->modeMs / 1000, app->game.tick, app->game.eventNumber, app->game.status,
-                       app->creditsScroll, app->logScroll, app->itemCount, app->haveSave, app->game.day};
+                       app->creditsScroll, app->logScroll, app->itemCount, app->haveSave, app->game.day,
+                       app->menuRoom, app->menuCount};
     uint32_t h = 2166136261u;
     unsigned i;
     for (i = 0; i < sizeof key / sizeof key[0]; i++) h = (h ^ (uint32_t)key[i]) * 16777619u;
@@ -618,9 +713,10 @@ void bc_app_update(bc_app *app, const bc_input *in, int elapsedMs) {
         return;
     }
 
-    /* Touch: activate once on the first frame of a press. */
+    /* Touch: activate once on the first frame of a press. A press held on a
+       minimap room opens its orders menu instead (and undoes the tap's camera toggle). */
     if (in->touchDown) {
-        int i;
+        int i, room = bc_app_bottom_room(app, in->tx, in->ty), top = app->top;
         for (i = 0; i < app->itemCount; i++) {
             const bc_item *it = &app->items[i];
             if (in->tx >= it->x && in->tx < it->x + it->w && in->ty >= it->y && in->ty < it->y + it->h) {
@@ -629,6 +725,20 @@ void bc_app_update(bc_app *app, const bc_input *in, int elapsedMs) {
                 layout(app);
                 break;
             }
+        }
+        app->pressRoom = room;
+        app->pressTop = top;
+        app->pressMs = 0;
+    } else if (app->pressRoom >= 0) {
+        if (in->touching && bc_app_bottom_room(app, in->tx, in->ty) == app->pressRoom) {
+            app->pressMs += elapsedMs;
+            if (app->pressMs >= 450) {
+                app->top = app->pressTop;
+                bc_app_open_menu(app, app->pressRoom);
+                app->pressRoom = -1;
+            }
+        } else {
+            app->pressRoom = -1;
         }
     }
     if (down & BC_KEY_UP) move_focus(app, 0, -1);
@@ -678,6 +788,20 @@ void bc_app_update(bc_app *app, const bc_input *in, int elapsedMs) {
             set_mode(app, BC_MODE_PAUSE);
             break;
         }
+        if (app->menuRoom >= 0) {
+            if (down & (BC_KEY_B | BC_KEY_SELECT)) {
+                close_menu(app);
+                app->cue = BC_CUE_CLICK;
+                layout(app);
+                focus_id(app, BC_ITEM_ROOM + app->room);
+            } else {
+                layout(app); /* entries follow the game (staff counts, tests booked) */
+            }
+            advance_clock(app, elapsedMs);
+            if (app->game.status != BC_RUNNING) conclude(app);
+            break;
+        }
+        if (down & BC_KEY_SELECT) bc_app_open_menu(app, app->room);
         if (down & (BC_KEY_L | BC_KEY_R)) {
             app->tab = (app->tab + ((down & BC_KEY_R) ? 1 : BC_TABS - 1)) % BC_TABS;
             layout(app);
@@ -741,6 +865,7 @@ void bc_app_top_touch(bc_app *app, int x, int y, int W, int H) {
     case BC_MODE_PAUSE: set_mode(app, BC_MODE_PLAY); break;
     case BC_MODE_REPORT: activate(app, BC_ITEM_NEXTDAY); break;
     case BC_MODE_PLAY:
+        if (app->menuRoom >= 0) close_menu(app);
         if (app->top == BC_TOP_CCTV) {
             app->top = BC_TOP_MAP;
             app->cue = BC_CUE_CLICK;
@@ -763,6 +888,18 @@ void bc_app_top_touch(bc_app *app, int x, int y, int W, int H) {
     default: break;
     }
     app->revision++;
+}
+
+int bc_app_bottom_room(const bc_app *app, int x, int y) {
+    int i;
+    if (app->mode != BC_MODE_PLAY || app->menuRoom >= 0) return -1;
+    for (i = 0; i < app->itemCount; i++) {
+        const bc_item *it = &app->items[i];
+        if (it->id >= BC_ITEM_ROOM && it->id < BC_ITEM_ROOM + BC_ROOMS && x >= it->x && x < it->x + it->w && y >= it->y &&
+            y < it->y + it->h)
+            return it->id - BC_ITEM_ROOM;
+    }
+    return -1;
 }
 
 int bc_app_top_room(const bc_app *app, int x, int y, int W, int H) {
@@ -1442,8 +1579,74 @@ static void draw_log(bc_app *app, bc_canvas *c) {
     }
 }
 
+static void draw_menu(bc_app *app, bc_canvas *c) {
+    const bc_state *s = &app->game;
+    int W = app->screenW, rh = menu_row_h(app), i, books = 0, bottom = 6;
+    char buf[64];
+    bc_fill(c, 2, 2, W - 4, footer_y(app) - 4, C_PANEL);
+    bc_frame(c, 2, 2, W - 4, footer_y(app) - 4, C_GREEN, 1);
+    snprintf(buf, sizeof buf, "ORDERS: %s", BC_ROOM[app->menuRoom].name);
+    text_fit(c, 7, 6 + (rh - 8) / 2, W - 14, buf, C_GREEN);
+    for (i = 0; i < app->itemCount; i++) {
+        const bc_item *it = &app->items[i];
+        int entry = it->id - BC_ITEM_MENU, op, arg, ok = 1;
+        const char *title = "";
+        char sub[24], need[24];
+        uint16_t edge = C_EDGE, color = C_TEXT;
+        if (entry < 0 || entry >= app->menuCount) continue;
+        op = app->menuOp[entry] >> 8;
+        arg = app->menuOp[entry] & 255;
+        if (it->y + it->h > bottom) bottom = it->y + it->h;
+        switch (op) {
+        case MENU_ACT:
+            act_label(app, arg, &title, sub, sizeof sub);
+            ok = act_ok(app, arg);
+            snprintf(buf, sizeof buf, "%s %s", title, sub);
+            break;
+        case MENU_BOOK: {
+            const bc_test_info *t = &BC_TEST[s->board[arg].test];
+            ok = bc_order_ok(s, BC_O_SCHEDULE, arg, clamp_start(app, s->tick + 1));
+            snprintf(buf, sizeof buf, "%s %s", t->maintenance ? "MAINTAIN:" : "TEST:", t->name);
+            need_text(t, need, sizeof need);
+            edge = t->maintenance ? C_GREEN : C_CYAN;
+            books++;
+            break;
+        }
+        case MENU_CANCEL:
+            snprintf(buf, sizeof buf, "CANCEL: %s", BC_TEST[s->sched[arg].test].name);
+            edge = C_RED;
+            books++;
+            break;
+        case MENU_CCTV: snprintf(buf, sizeof buf, "VIEW CAMERA"); break;
+        default: snprintf(buf, sizeof buf, "CLOSE (B)"); break;
+        }
+        if (!ok) edge = C_DIM, color = C_DIM;
+        button(c, it, C_BUTTON, edge, i == app->focus);
+        if (op == MENU_BOOK) {
+            int nw = bc_text_width(need, 1);
+            text_fit(c, it->x + 3, it->y + (it->h - 7) / 2, it->w - nw - 10, buf, color);
+            bc_text(c, it->x + it->w - nw - 3, it->y + (it->h - 7) / 2, need, ok ? C_MUTED : C_DIM, 1);
+        } else if (op == MENU_CCTV || op == MENU_CLOSE) {
+            text_center(c, it->x + it->w / 2, it->y + (it->h - 7) / 2, buf, color, 1);
+        } else {
+            text_fit(c, it->x + 3, it->y + (it->h - 7) / 2, it->w - 6, buf, color);
+        }
+    }
+    if (!books && BC_ROOM[app->menuRoom].scp >= 0 && bottom + 10 < footer_y(app) - 4)
+        text_fit(c, 7, bottom + 6, W - 14, "No tests for this room on today's board.", C_MUTED);
+}
+
 static void draw_play(bc_app *app, bc_canvas *c) {
     int W = app->screenW, hh = header_h(app), i;
+    if (app->menuRoom >= 0) {
+        char buf[48];
+        draw_menu(app, c);
+        bc_fill(c, 0, footer_y(app) - 1, W, app->screenH - footer_y(app) + 1, C_BLACK);
+        day_line(&app->game, buf, sizeof buf);
+        bc_text(c, W - bc_text_width(buf + 9, 1) - 3, footer_y(app) + 1, buf + 9, C_MUTED, 1);
+        draw_ticker(app, c, 3, footer_y(app) + 1, W - bc_text_width(buf + 9, 1) - 10);
+        return;
+    }
     bc_fill(c, 0, 0, W, hh, C_PANEL);
     for (i = 0; i < app->itemCount; i++) {
         const bc_item *it = &app->items[i];

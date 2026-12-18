@@ -192,13 +192,22 @@ EXPORT(web_top_hover) int web_top_hover(int x, int y) {
 EXPORT(web_top_click) void web_top_click(int x, int y) { bc_app_top_touch(&app, x, y, TW, TH); }
 
 /* Runs one frame. Returns the sound cue in bits 0-7 and 256 when the save should be written. */
-EXPORT(web_frame) int web_frame(int elapsedMs, unsigned down, unsigned held, int touchDown, int tx, int ty, int suspend) {
+/* Right click: a map room's orders menu (top: map coordinates, else bottom-screen coordinates). Returns 1 if it opened. */
+EXPORT(web_menu) int web_menu(int onTop, int x, int y) {
+    int room = onTop ? bc_app_top_room(&app, x, y, TW, TH) : bc_app_bottom_room(&app, x, y);
+    if (room < 0) return 0;
+    bc_app_open_menu(&app, room);
+    return 1;
+}
+
+EXPORT(web_frame) int web_frame(int elapsedMs, unsigned down, unsigned held, int touchDown, int touching, int tx, int ty, int suspend) {
     bc_input in;
     bc_canvas top = {topHud, TW, TH, TW}, bot = {bottom565, BW, BH, BW};
     int result, i;
     in.down = down;
     in.held = held;
     in.touchDown = touchDown;
+    in.touching = touching;
     in.tx = tx;
     in.ty = ty;
     in.suspend = suspend;
