@@ -65,6 +65,13 @@ breach costs reputation; at zero the O5 Council relieves you.
 - ALERT tab: every active threat (loose SCPs, CI teams, infected, riots,
   power failure, failing containment), major ones first. Tap one to open that
   room's orders.
+- Alert levels: the site goes YELLOW for CI, riots, infected or a loose
+  Safe or Euclid object, ORANGE for a loose Keter, SCP-008, contamination or
+  a power failure, and RED for two Keters or three objects loose. At orange
+  the nearest checkpoints seal (staff cards still open them, D-Class and
+  anomalies stay out), researchers go to their quarters, the MTF go after
+  every loose object, and tests in that zone are held. The level drops after
+  half an hour of calm. The header shows it; the ALERT tab gives the reason.
 - MTF call-ins: the O5 Council sends two squads a day; a squad lands at
   Gate A 30 minutes after the call.
 - Tests on camera: the people booked for a test act it out in four phases
@@ -159,7 +166,9 @@ for the 3DS and as a PC preview. You play a security guard: Circle Pad walks
 (B runs), the stylus, D-Pad or C-Stick looks, R fires the P90, L aims, Y
 reloads, X radios (guards as backup, the MTF on a loose SCP near you, or the
 Recall Protocol while SCP-106 is loose), A
-opens doors, START pauses on the map. Sound on the 3DS needs the DSP firmware
+opens doors (your card opens a checkpoint sealed by an alert), START pauses on
+the map. The site's alert level sits by the clock, and the PA, alarm and siren
+announce every change. Sound on the 3DS needs the DSP firmware
 dumped once (sdmc:/3ds/dspfirm.cdc, with the DSP1 tool); without it the game
 runs silent:
 

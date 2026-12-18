@@ -58,6 +58,8 @@ SOUNDS = [
     ("AMB6", "Ambient/General/Ambient7.ogg", 4.0, 0.45),
     ("RECALL", "Character/LureSubject/106Bait.ogg", 8.0, 0.85),
     ("MAGNET", "Room/106Chamber/MagnetUp.ogg", 4.0, 0.85),
+    ("PA", "Room/Intro/PA/on.ogg", 3.0, 0.75),
+    ("SIREN", "Ending/GateB/Siren.ogg", 5.0, 0.7),
 ]
 
 

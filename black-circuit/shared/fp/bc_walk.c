@@ -474,12 +474,23 @@ int bc_site_room_at(const bc_site *site, float x, float z) {
     return site->grid[gy][gx];
 }
 
+/* The lock on a door's checkpoint (BC_LOCK_*; open while the power is out). */
+static int door_lock(const bc_site *site, const bc_state *s, int door) {
+    const bc_door *d = &site->door[door];
+    int a = BC_ROOM[d->a].kind == BC_K_CHECK ? s->locked[d->a] : 0, b = BC_ROOM[d->b].kind == BC_K_CHECK ? s->locked[d->b] : 0;
+    if (!s->power) return BC_LOCK_OPEN;
+    if (a == BC_LOCK_SEALED || b == BC_LOCK_SEALED) return BC_LOCK_SEALED;
+    return a > b ? a : b;
+}
+
+int bc_door_card(const bc_site *site, const bc_state *s, int door) {
+    return s && !site->door[door].sealed && door_lock(site, s, door) == BC_LOCK_ALERT && s->scp[BC_S079].state != BC_BREACHED;
+}
+
 int bc_door_locked(const bc_site *site, const bc_state *s, int door) {
     const bc_door *d = &site->door[door];
     if (d->sealed) return 1;
-    if (s && s->power && ((BC_ROOM[d->a].kind == BC_K_CHECK && s->locked[d->a]) || (BC_ROOM[d->b].kind == BC_K_CHECK && s->locked[d->b])))
-        return 1;
-    return 0;
+    return s && door_lock(site, s, door) != BC_LOCK_OPEN && !bc_door_card(site, s, door);
 }
 
 int bc_door_toggle(bc_site *site, const bc_state *s, int door) {
@@ -496,6 +507,11 @@ void bc_site_update(bc_site *site, const bc_state *s, float seconds) {
         bc_door *d = &site->door[i];
         float step = seconds * 1.6f;
         if (d->target && bc_door_locked(site, s, i)) d->target = 0; /* a lockdown slams it */
+        if (s) {
+            int lock = door_lock(site, s, i);
+            if (lock == BC_LOCK_ALERT && d->lockWas != BC_LOCK_ALERT) d->target = 0; /* an alert seals it, once */
+            d->lockWas = (uint8_t)lock;
+        }
         if (d->target) d->open = d->open + step > 1 ? 1 : d->open + step;
         else d->open = d->open - step < 0 ? 0 : d->open - step;
     }

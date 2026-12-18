@@ -184,6 +184,15 @@ enum {
    comes, as the SCP-106 article's protocol has it), 106 in the chamber and the chamber sealing. */
 enum { BC_RECALL_OFF = 0, BC_RECALL_GATHER, BC_RECALL_LURE, BC_RECALL_SEAL };
 
+/* Site alert levels (docs/SITE_OPERATIONS.md, section 6). The site raises the level at once and
+   lowers it after half an hour of calm. Orange seals the checkpoints around the incident's zone, red
+   seals them all; staff cards still open those (not while SCP-079 is loose), SCPs and rioters are held.
+   Orange also holds new tests in that zone and sends free MTF after the loose SCPs. */
+enum { BC_ALERT_GREEN = 0, BC_ALERT_YELLOW, BC_ALERT_ORANGE, BC_ALERT_RED };
+extern const char *const BC_ALERT_NAME[4];
+/* bc_state.locked[] values for a checkpoint */
+enum { BC_LOCK_OPEN = 0, BC_LOCK_SEALED, BC_LOCK_ALERT };
+
 enum { BC_COST_D = 40, BC_COST_RESEARCHER = 60, BC_COST_GUARD = 50, BC_COST_MTF = 260,
        BC_COST_DECON = 35, BC_COST_CHECK = 15, BC_COST_FEMUR = 0, BC_COST_ARMORY = 200 };
 #define BC_ARMORY_MAX 2
@@ -223,6 +232,8 @@ typedef struct {
     int16_t deconReady, femurReady, nextSpread, raidAt, nextNumber;
     uint8_t recall, recallTries;  /* SCP-106 Recall Protocol: BC_RECALL_* stage; PA broadcasts so far */
     int16_t recallNext;           /* tick of the next step */
+    uint8_t alert, alertZone, alertCalm; /* BC_ALERT_*; zone of the incident behind it; calm ticks so far */
+    char alertWhy[48];            /* what raised it */
     bc_scp scp[BC_SCPS];
     bc_unit unit[BC_MAX_UNITS];
     bc_board_item board[BC_BOARD];

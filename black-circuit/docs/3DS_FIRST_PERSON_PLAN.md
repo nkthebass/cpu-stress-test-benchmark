@@ -200,7 +200,7 @@ Every 3DS model, including the original 3DS and 2DS:
    agent goes down to the P90, reloading, the radio, SCP-173 holds still for
    two seconds while watched and kills when you look away, and a new shift.
    **Milestone 1 (feel and sound): built.**
-   - Sound: 36 of SCP:CB's sounds (16 kHz mono, 1.7 MB) in
+   - Sound: 40 of SCP:CB's sounds (16 kHz mono, 2.2 MB, with the PA and siren added for alert levels) in
      `shared/fp/generated/bc_sfx_data.c`. The front end queues them each frame
      (`bc_fp.sounds`), quieter with distance and through walls and panned to
      where they happen. The 3DS plays them with ndsp on 16 channels, the PC

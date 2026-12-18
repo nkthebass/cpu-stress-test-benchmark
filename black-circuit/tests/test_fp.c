@@ -271,6 +271,35 @@ int main(int argc, char **argv) {
         assert((stages & (1 << BC_RECALL_LURE)) && heard[BC_SFX_RECALL] >= 1 && heard[BC_SFX_MAGNET] == 1);
     }
 
+    /* alert levels: quiet first, then SCP-939 out: orange, the PA, the checkpoints sealed but open to a card */
+    {
+        int k, d, door = -1;
+        for (k = 0; k < 30 * 60 && g.sim.alert; k++) { g.hp = 100; frame(0, 0); }
+        printf("fp: site back to %s after %d s\n", BC_ALERT_NAME[g.sim.alert], k / 30);
+        assert(g.sim.alert == BC_ALERT_GREEN);
+        hush();
+        g.sim.scp[BC_S939].state = BC_BREACHED;
+        g.sim.scp[BC_S939].room = BC_R_STORAGE939;
+        for (k = 0; k < 30 * 8 && g.sim.alert < BC_ALERT_ORANGE; k++) { g.hp = 100; frame(0, 0); }
+        frame(0, 0);
+        printf("fp: %s; top screen says \"%s\"\n", BC_ALERT_NAME[g.sim.alert], g.message);
+        assert(g.sim.alert >= BC_ALERT_ORANGE && heard[BC_SFX_PA] == 1 && heard[BC_SFX_ALARM] >= 1 && strstr(g.message, "ALERT"));
+        for (d = 0; d < g.site.doorCount && door < 0; d++)
+            if (!g.site.door[d].sealed && (g.site.door[d].a == BC_R_CHECKEZ || g.site.door[d].b == BC_R_CHECKEZ ||
+                                           g.site.door[d].a == BC_R_CHECKLCZ || g.site.door[d].b == BC_R_CHECKLCZ) && bc_door_card(&g.site, &g.sim, d))
+                door = d;
+        assert(door >= 0 && !bc_door_locked(&g.site, &g.sim, door) && !g.site.door[door].target);
+        assert(bc_door_toggle(&g.site, &g.sim, door) && g.site.door[door].target); /* the guard's card opens it */
+        frame(0, 0);
+        assert(g.site.door[door].target); /* and it stays open: the lockdown slammed it only once */
+        g.sim.scp[BC_S939].state = BC_CONTAINED;
+        g.sim.scp[BC_S939].room = BC_R_STORAGE939;
+        g.sim.scp[BC_S939].down = 0;
+        for (k = 0; k < 30 * 60 && g.sim.alert; k++) { g.hp = 100; frame(0, 0); }
+        printf("fp: all clear %d s after 939 went back (%s)\n", k / 30, g.message);
+        assert(g.sim.alert == BC_ALERT_GREEN && !g.sim.locked[BC_R_CHECKLCZ] && !g.sim.locked[BC_R_CHECKEZ]);
+    }
+
     /* SCP-173: held while watched, deadly when not */
     {
         bc_body *b = &g.life.scp[BC_S173];

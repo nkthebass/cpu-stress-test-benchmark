@@ -382,7 +382,28 @@ Each step is playable on its own:
    - Tests: 30 of 30 core runs recontain it (about 25 ticks, mostly the
      escort's walk). In the 3D game it took 163 s.
    - Not yet: escorting the lure yourself as the guard.
-2. **Alert levels and the PA**: core state, site reactions, HUD and sounds.
+2. **Alert levels and the PA** in both games. **Done.**
+   - The core keeps a site alert (`bc_state.alert`, with its zone and
+     reason). It rises at once and falls after half an hour (three ticks)
+     of calm:
+     - **Yellow**: CI, infected or rioting D-Class anywhere, or a Safe or
+       Euclid object loose. The PA announces it.
+     - **Orange**: a Keter object or SCP-008 loose, contamination, or a power
+       failure. The checkpoints on that zone's side seal, idle researchers go
+       to their quarters, and the MTF are ordered after every loose object
+       they can reach. Tests in that zone are held until it lifts.
+     - **Red**: two Keters, or three objects, loose at once. Both checkpoints
+       seal and every test is held.
+   - A lockdown seal is not a Director's lock: researchers, guards, MTF and
+     CI pass it with their cards (unless SCP-079 is loose); D-Class and the
+     anomalies do not. It lifts by itself once the alert falls below orange.
+   - Director: the header shows the level (red blinks), the ALERT tab gives
+     it with its reason, and a checkpoint's details say "LOCKDOWN (cards)".
+   - 3D game: a coloured chip by the clock, the PA chime on every change
+     (SCP:CB's PA sound), an alarm at orange and the siren at red. Sealed
+     checkpoint doors slam shut; A opens one with your card.
+   - Not yet: warheads at red, Beta-7 and Nu-7 (step 8), and 939's monitors
+     and the 8-hour 008 rule (steps 3 and 7).
 3. **Per-object upkeep jobs** with their crews: 173 trio, 939 rotation, 049
    feeding, 035 case, 079 check. Containment specialists come with them.
 4. **Test approvals** by class, and the O5 answers.

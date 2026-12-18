@@ -81,6 +81,7 @@ typedef struct {
     float x, z;            /* centre of the doorway, world metres */
     float open;            /* 0 shut .. 1 open */
     int8_t target;         /* 1 opening, 0 closing */
+    uint8_t lockWas;       /* checkpoint lock last frame (BC_LOCK_*): an alert lockdown slams it once */
 } bc_door;
 
 typedef struct {
@@ -100,6 +101,8 @@ void bc_site_build(bc_site *site, const bc_state *s, int zones, bc_vertex *pool,
 int bc_site_room_at(const bc_site *site, float x, float z); /* walkable room under a point, or -1 */
 /* Door locked by the simulation (checkpoint lockdown) or sealed. */
 int bc_door_locked(const bc_site *site, const bc_state *s, int door);
+/* A checkpoint door shut by an alert lockdown: a staff card opens it (0 while SCP-079 is loose). */
+int bc_door_card(const bc_site *site, const bc_state *s, int door);
 /* Open or shut a door; returns 0 if it is locked. */
 int bc_door_toggle(bc_site *site, const bc_state *s, int door);
 void bc_site_update(bc_site *site, const bc_state *s, float seconds); /* door animation */

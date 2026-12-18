@@ -442,12 +442,34 @@ static void pace(bc_fp *g, float dt) {
     g->incidentIn = BC_FP_INCIDENT_GAP + frand(g) * 90;
 }
 
+static int starts_with(const char *text, const char *prefix) { /* no strncmp in the web build's libc */
+    while (*prefix)
+        if (*text++ != *prefix++) return 0;
+    return 1;
+}
+
+/* The site's alert level changed: the PA chimes and says so; orange adds the alarm, red the siren. */
+static void alert_news(bc_fp *g) {
+    char buf[64];
+    int a = g->sim.alert;
+    if (a == g->alertWas) return;
+    if (a > g->alertWas) snprintf(buf, sizeof buf, "ALERT %s: %s", BC_ALERT_NAME[a], g->sim.alertWhy);
+    else if (a == BC_ALERT_GREEN) snprintf(buf, sizeof buf, "ALL CLEAR: ALERT LEVEL GREEN");
+    else snprintf(buf, sizeof buf, "ALERT LOWERED TO %s", BC_ALERT_NAME[a]);
+    say(g, buf);
+    g->messageMs = 5000;
+    sfx(g, BC_SFX_PA, .8f, 0);
+    if (a > g->alertWas && a == BC_ALERT_ORANGE) sfx(g, BC_SFX_ALARM, .6f, 0);
+    if (a > g->alertWas && a == BC_ALERT_RED) sfx(g, BC_SFX_SIREN, .7f, 0);
+    g->alertWas = a;
+}
+
 /* Alarms on the site's radio show on the top screen too. */
 static void alarms(bc_fp *g) {
     const bc_event *e = bc_event_at(&g->sim, 0);
     if (g->sim.eventNumber == g->lastEvent) return;
     g->lastEvent = g->sim.eventNumber;
-    if (e && (e->tone == BC_TONE_ALERT || e->tone == BC_TONE_CI) && e->cue == BC_CUE_ALARM) {
+    if (e && (e->tone == BC_TONE_ALERT || e->tone == BC_TONE_CI) && e->cue == BC_CUE_ALARM && !starts_with(e->message, "ALERT ")) {
         say(g, e->message);
         g->messageMs = 4500;
         sfx(g, BC_SFX_ALARM, .55f, 0);
@@ -670,6 +692,7 @@ static void play(bc_fp *g, const bc_fp_input *in, float dt) {
     }
     pace(g, dt);
     alarms(g);
+    alert_news(g);
     hunt(g);
     recontained(g);
     /* the Recall Protocol's lure on the PA, heard all over the site */
@@ -853,11 +876,17 @@ void bc_fp_draw_overlay(bc_fp *g, bc_canvas *top) {
         const bc_door *d = &g->site.door[g->door];
         if (d->sealed) centered(top, 160, "SEALED", C_RED, 1);
         else if (bc_door_locked(&g->site, &g->sim, g->door)) centered(top, 160, "LOCKED", C_RED, 1);
+        else if (bc_door_card(&g->site, &g->sim, g->door) && !d->target) centered(top, 160, "LOCKDOWN  A  OPEN WITH YOUR CARD", C_FOCUS, 1);
         else centered(top, 160, d->target ? "A  CLOSE DOOR" : "A  OPEN DOOR", C_TEXT, 1);
     }
     bc_clock(g->sim.tick, clock);
     snprintf(buf, sizeof buf, "DAY %d  %s", g->sim.day, clock);
     shadow_text(top, 6, 6, buf, C_MUTED);
+    if (g->sim.alert) { /* the alert level beside the clock */
+        int x = 6 + bc_text_width(buf, 1) + 10, a = g->sim.alert;
+        snprintf(buf, sizeof buf, "ALERT %s", BC_ALERT_NAME[a]);
+        if (a < BC_ALERT_RED || (g->clockMs / 400) % 2) shadow_text(top, x, 6, buf, a == BC_ALERT_YELLOW ? C_FOCUS : a == BC_ALERT_ORANGE ? C_ORANGE : C_RED);
+    }
     /* health and ammunition */
     bar(top, 8, top->h - 14, 90, 6, g->hp / 100.f, g->hp > 35 ? C_GREEN : C_RED);
     snprintf(buf, sizeof buf, "%d", (int)(g->hp + .5f));
@@ -946,7 +975,8 @@ static void draw_map(bc_fp *g, bc_canvas *c, int ox, int oy, int cell, int cellH
     for (i = 0; i < g->site.doorCount; i++) {
         const bc_door *d = &g->site.door[i];
         int x = ox + (int)(d->x / BC_TILE_SIZE * cell) - 1, y = oy + (int)(d->z / BC_TILE_SIZE * cellH) - 1;
-        uint16_t col = d->sealed ? C_RED : bc_door_locked(&g->site, s, i) ? C_ORANGE : d->open > .5f ? C_GREEN : C_MUTED;
+        uint16_t col = d->sealed ? C_RED : bc_door_locked(&g->site, s, i) ? C_ORANGE : bc_door_card(&g->site, s, i) ? C_FOCUS
+                       : d->open > .5f ? C_GREEN : C_MUTED;
         bc_fill(c, x, y, 3, 3, col);
     }
     /* the player: a dot and a short line where they look */

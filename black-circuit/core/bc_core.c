@@ -294,8 +294,21 @@ static int blocked(const bc_state *s, int room) {
     return s->power && s->locked[room];
 }
 
+/* Staff carry cards that open an alert lockdown (not while SCP-079 holds the doors). */
+static int card_opens(const bc_state *s, int room) {
+    return s->locked[room] == BC_LOCK_ALERT && s->scp[BC_S079].state != BC_BREACHED;
+}
+
+/* How a unit gets past locked checkpoints: 0 not at all, 1 alert lockdowns with a card, 2 any (CI blow the doors). */
+static int passage(const bc_unit *u) {
+    if (u->type == BC_U_CI) return 2;
+    if (u->type == BC_U_RESEARCHER || u->type == BC_U_GUARD || u->type == BC_U_MTF) return u->state == BC_ST_HOSTILE ? 0 : 1;
+    return 0;
+}
+
 /* Breadth-first search from `to`; returns the neighbour of `from` on a shortest path.
-   ignoreLocks: SCP-106 and CI agents (who blow the doors) path through locked checkpoints. */
+   ignoreLocks: 0 locked checkpoints block, 1 staff cards open alert lockdowns, 2 none block
+   (SCP-106, and CI agents who blow the doors). */
 static int hop(const bc_state *s, int from, int to, int ignoreLocks) {
     int dist[BC_ROOMS], queue[BC_ROOMS], head = 0, tail = 0, i, best = -1, bestDist = 1000;
     if (from == to) return to;
@@ -307,7 +320,7 @@ static int hop(const bc_state *s, int from, int to, int ignoreLocks) {
         for (i = 0; i < s->linkCount[r]; i++) {
             int n = s->links[r][i];
             if (dist[n] >= 0) continue;
-            if (!ignoreLocks && n != from && blocked(s, n)) continue;
+            if (ignoreLocks < 2 && n != from && blocked(s, n) && !(ignoreLocks == 1 && card_opens(s, n))) continue;
             dist[n] = dist[r] + 1;
             queue[tail++] = n;
         }
@@ -315,7 +328,7 @@ static int hop(const bc_state *s, int from, int to, int ignoreLocks) {
     if (dist[from] < 0) return -1;
     for (i = 0; i < s->linkCount[from]; i++) {
         int n = s->links[from][i];
-        if (dist[n] >= 0 && dist[n] < bestDist && (ignoreLocks || !blocked(s, n) || n == to)) {
+        if (dist[n] >= 0 && dist[n] < bestDist && (ignoreLocks == 2 || !blocked(s, n) || n == to || (ignoreLocks == 1 && card_opens(s, n)))) {
             bestDist = dist[n];
             best = n;
         }
@@ -500,7 +513,7 @@ static void carry(bc_state *s, int scp) {
         const bc_unit *u = &s->unit[i];
         if (is_armed(u) && !u->you && u->room == c->room && (u->state == BC_ST_RESPOND || u->state == BC_ST_IDLE)) carriers++;
     }
-    if (carriers >= 2 && (next = hop(s, c->room, cell, 0)) >= 0) {
+    if (carriers >= 2 && (next = hop(s, c->room, cell, 1)) >= 0) {
         int moved = 0;
         for (i = 0; i < BC_MAX_UNITS && moved < 4; i++) {
             bc_unit *u = &s->unit[i];
@@ -603,7 +616,7 @@ static void scp_act(bc_state *s, int scp) {
         }
         if (rnd(s, 6) == 0) {
             int r = rnd(s, 2) == 0 ? BC_R_CHECKEZ : BC_R_CHECKLCZ;
-            s->locked[r] ^= 1;
+            s->locked[r] = s->locked[r] ? BC_LOCK_OPEN : BC_LOCK_SEALED;
             say(s, BC_TONE_ALERT, BC_CUE_NONE, "SCP-079 %s %s.", s->locked[r] ? "locked" : "opened", BC_ROOM[r].name);
         }
         break;
@@ -637,7 +650,7 @@ static void move_unit(bc_state *s, bc_unit *u) {
     int ci = u->type == BC_U_CI, next;
     if (u->room == u->dest) return;
     if (ci && bc_armed_at(s, u->room)) return; /* pinned down in a firefight */
-    next = hop(s, u->room, u->dest, ci);
+    next = hop(s, u->room, u->dest, passage(u));
     if (next < 0) return;
     if (ci && (blocked(s, next) || blocked(s, u->room))) {
         int door = blocked(s, next) ? next : u->room;
@@ -796,7 +809,7 @@ static void patrols(bc_state *s) {
             if (++u->wait >= 2) { u->wait = 0; u->way = (uint8_t)((u->way + 1) % WAYPOINTS); }
             continue;
         }
-        next = hop(s, u->room, target, 0);
+        next = hop(s, u->room, target, passage(u));
         if (next < 0) u->way = (uint8_t)((u->way + 1) % WAYPOINTS); /* door locked: skip it */
         else u->room = (uint8_t)next;
     }
@@ -1159,6 +1172,12 @@ static void run_schedule(bc_state *s) {
             continue;
         }
         if (t->state == BC_SCH_PENDING && s->tick >= t->start) {
+            /* held while an orange or red alert covers its zone */
+            if (s->alert == BC_ALERT_RED || (s->alert == BC_ALERT_ORANGE && BC_ROOM[t->room].zone == s->alertZone)) {
+                if (s->tick == t->start) say(s, BC_TONE_INFO, BC_CUE_NONE, "%s held: alert %s.", info->name, BC_ALERT_NAME[s->alert]);
+                continue;
+            }
+            t->start = (int16_t)s->tick; /* a held test starts late */
             t->state = BC_SCH_GATHER;
             say(s, BC_TONE_INFO, BC_CUE_ANNOUNCE, "Personnel to %s for %s.", BC_ROOM[t->room].name, info->name);
         }
@@ -1408,6 +1427,7 @@ static int busy(const bc_state *s) {
 }
 
 static void recall_protocol(bc_state *s);
+static void alert_levels(bc_state *s);
 
 void bc_tick(bc_state *s) {
     int scp, i;
@@ -1422,6 +1442,7 @@ void bc_tick(bc_state *s) {
     recall_protocol(s);
     for (scp = 0; scp < BC_SCPS; scp++) scp_act(s, scp);
     combat(s);
+    alert_levels(s);
     outbreak(s);
     power_repair(s);
     moles(s);
@@ -1457,7 +1478,7 @@ static bc_unit *nearest_available(bc_state *s, int type, int room) {
         int d = 0, r = u->room;
         if (u->type != type || !available(u) || u->room == room) continue;
         while (r != room && d < BC_ROOMS) {
-            int n = hop(s, r, room, 0);
+            int n = hop(s, r, room, 1);
             if (n < 0) { d = 1000; break; }
             r = n;
             d++;
@@ -1465,6 +1486,93 @@ static bc_unit *nearest_available(bc_state *s, int type, int room) {
         if (d < bestDist) { bestDist = d; best = i; }
     }
     return best >= 0 && bestDist < 1000 ? &s->unit[best] : 0;
+}
+
+/* ------------------------------------------------------------------ alert levels */
+const char *const BC_ALERT_NAME[4] = {"GREEN", "YELLOW", "ORANGE", "RED"};
+
+/* What the site faces right now: the level it calls for, the zone and the reason. */
+static int alert_assess(const bc_state *s, int *zone, char *why, int size) {
+    int level = BC_ALERT_GREEN, keter = 0, loose = 0, i, r;
+    why[0] = 0;
+    *zone = 0;
+#define RAISE(lv, room, ...) do { if ((lv) > level) { level = (lv); *zone = BC_ROOM[room].zone; snprintf(why, size, __VA_ARGS__); } } while (0)
+    for (i = 0; i < BC_MAX_UNITS; i++) {
+        const bc_unit *u = &s->unit[i];
+        if (!is_hostile(u)) continue;
+        RAISE(BC_ALERT_YELLOW, u->room, "%s in %s", u->type == BC_U_CI ? "Chaos Insurgency" : u->type == BC_U_INSTANCE ? "infected" : "D-Class riot",
+              BC_ROOM[u->room].name);
+    }
+    for (i = 0; i < BC_SCPS; i++) {
+        const bc_scp *c = &s->scp[i];
+        if (c->state != BC_BREACHED) continue;
+        loose++;
+        keter += BC_SCP[i].objectClass == BC_KETER;
+        RAISE(BC_SCP[i].objectClass == BC_KETER || i == BC_S008 ? BC_ALERT_ORANGE : BC_ALERT_YELLOW, c->room, "%s loose in %s", BC_SCP[i].name,
+              BC_ROOM[c->room].name);
+    }
+    for (r = 0; r < BC_ROOMS; r++)
+        if (s->contaminated[r]) { RAISE(BC_ALERT_ORANGE, r, "SCP-008 contamination in %s", BC_ROOM[r].name); break; }
+    if (!s->power) RAISE(BC_ALERT_ORANGE, BC_R_ELEC, "power failure");
+    if (keter >= 2 || loose >= 3) RAISE(BC_ALERT_RED, s->scp[BC_S106].room, "%d SCPs loose", loose);
+#undef RAISE
+    return level;
+}
+
+/* Seal checkpoints for an alert (only open ones: a sealed one stays as the Director left it). */
+static void alert_seal(bc_state *s, int room) {
+    if (!s->locked[room]) s->locked[room] = BC_LOCK_ALERT;
+}
+
+static void alert_levels(bc_state *s) {
+    char why[48];
+    int zone, level = alert_assess(s, &zone, why, sizeof why), i;
+    if (level > s->alert) {
+        s->alert = (uint8_t)level;
+        s->alertZone = (uint8_t)zone;
+        s->alertCalm = 0;
+        snprintf(s->alertWhy, sizeof s->alertWhy, "%s", why);
+        say(s, level >= BC_ALERT_ORANGE ? BC_TONE_ALERT : BC_TONE_INFO, level >= BC_ALERT_ORANGE ? BC_CUE_ALARM : BC_CUE_ANNOUNCE,
+            "ALERT %s: %s.", BC_ALERT_NAME[level], why);
+        if (level == BC_ALERT_RED) {
+            alert_seal(s, BC_R_CHECKLCZ);
+            alert_seal(s, BC_R_CHECKEZ);
+        } else if (level == BC_ALERT_ORANGE) {
+            if (zone != BC_EZ) alert_seal(s, BC_R_CHECKLCZ);
+            if (zone != BC_LCZ) alert_seal(s, BC_R_CHECKEZ);
+        }
+        if (level >= BC_ALERT_ORANGE) {
+            int sheltered = 0;
+            for (i = 0; i < BC_MAX_UNITS; i++) { /* non-essential staff to their quarters */
+                bc_unit *u = &s->unit[i];
+                if (u->alive && u->type == BC_U_RESEARCHER && available(u) && !u->patrol && u->room != u->home) {
+                    u->dest = u->home;
+                    u->state = BC_ST_MOVING;
+                    sheltered++;
+                }
+            }
+            say(s, BC_TONE_INFO, BC_CUE_NONE, "Lockdown: checkpoints sealed (staff cards open them)%s.", sheltered ? ", researchers to quarters" : "");
+        }
+    } else if (level < s->alert) {
+        if (++s->alertCalm >= 3) { /* half an hour of calm */
+            s->alert = (uint8_t)level;
+            s->alertCalm = 0;
+            snprintf(s->alertWhy, sizeof s->alertWhy, "%s", why);
+            if (level < BC_ALERT_ORANGE) {
+                if (s->locked[BC_R_CHECKLCZ] == BC_LOCK_ALERT) s->locked[BC_R_CHECKLCZ] = BC_LOCK_OPEN;
+                if (s->locked[BC_R_CHECKEZ] == BC_LOCK_ALERT) s->locked[BC_R_CHECKEZ] = BC_LOCK_OPEN;
+            }
+            if (level == BC_ALERT_GREEN) say(s, BC_TONE_OK, BC_CUE_ANNOUNCE, "ALL CLEAR: alert level green.");
+            else say(s, BC_TONE_INFO, BC_CUE_ANNOUNCE, "Alert lowered to %s: %s.", BC_ALERT_NAME[level], why);
+        }
+    } else {
+        s->alertCalm = 0;
+        if (level) snprintf(s->alertWhy, sizeof s->alertWhy, "%s", why);
+    }
+    /* orange and red: free MTF go after the loose SCPs by themselves */
+    if (s->alert >= BC_ALERT_ORANGE)
+        for (i = 0; i < BC_SCPS; i++)
+            if (bc_order_ok(s, BC_O_RECONTAIN, i, 0)) bc_order(s, BC_O_RECONTAIN, i, 0);
 }
 
 /* ------------------------------------------------------------------ SCP-106 Recall Protocol */
@@ -1691,7 +1799,7 @@ int bc_order(bc_state *s, int order, int a, int b) {
         release_test(s, a);
         break;
     case BC_O_DOOR:
-        s->locked[a] ^= 1;
+        s->locked[a] = s->locked[a] ? BC_LOCK_OPEN : BC_LOCK_SEALED;
         say(s, BC_TONE_INFO, BC_CUE_CLICK, "%s %s.", BC_ROOM[a].name, s->locked[a] ? "locked" : "opened");
         break;
     case BC_O_TESLA:
@@ -1852,7 +1960,8 @@ int bc_player_move(bc_state *s, int room) {
     bc_unit *u;
     if (p < 0 || room < 0 || room >= BC_ROOMS || s->status != BC_RUNNING) return 0;
     u = &s->unit[p];
-    if (!bc_is_linked(s, u->room, room) || blocked(s, room)) return 0;
+    if (!bc_is_linked(s, u->room, room) || (blocked(s, room) && passage(u) == 0) || (blocked(s, room) && passage(u) == 1 && !card_opens(s, room)))
+        return 0;
     u->from = u->room;
     u->room = u->dest = (uint8_t)room;
     if (u->type != BC_U_CI && tesla_live(s, room) && u->state == BC_ST_HOSTILE) kill_unit(s, u, "was killed by the tesla gate");

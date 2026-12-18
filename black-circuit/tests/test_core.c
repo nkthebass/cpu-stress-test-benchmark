@@ -258,6 +258,47 @@ static void recall_tests(void) {
     assert(!bc_order_ok(&s, BC_O_FEMUR, 0, 0));
 }
 
+/* Alert levels: yellow for a Euclid loose, orange for a Keter (the checkpoints round its zone seal, and
+   staff cards still open them), green again after half an hour of calm. */
+static void alert_tests(void) {
+    static bc_state s;
+    int i, lcz = -1, hcz = -1, g = -1, t;
+    bc_init(&s, 4242);
+    bc_tick(&s);
+    assert(s.alert == BC_ALERT_GREEN);
+    s.scp[BC_S173].state = BC_BREACHED;
+    bc_tick(&s);
+    assert(s.alert == BC_ALERT_YELLOW && !s.locked[BC_R_CHECKLCZ] && !s.locked[BC_R_CHECKEZ]);
+    s.scp[BC_S939].state = BC_BREACHED;
+    s.scp[BC_S939].room = BC_R_STORAGE939;
+    bc_tick(&s);
+    printf("alert: %s (%s)\n", BC_ALERT_NAME[s.alert], s.alertWhy);
+    assert(s.alert >= BC_ALERT_ORANGE && s.locked[BC_R_CHECKLCZ] == BC_LOCK_ALERT);
+    /* a guard walks through the sealed checkpoint on their card */
+    for (i = 0; i < s.linkCount[BC_R_CHECKLCZ]; i++) {
+        int r = s.links[BC_R_CHECKLCZ][i];
+        if (BC_ROOM[r].zone == BC_LCZ) lcz = r; else hcz = r;
+    }
+    assert(lcz >= 0 && hcz >= 0);
+    for (i = 0; i < BC_MAX_UNITS && g < 0; i++)
+        if (s.unit[i].alive && s.unit[i].type == BC_U_GUARD && s.unit[i].state == BC_ST_IDLE) g = i;
+    assert(g >= 0);
+    s.unit[g].room = (uint8_t)lcz;
+    s.unit[g].patrol = 0;
+    s.unit[g].dest = (uint8_t)hcz;
+    s.unit[g].state = BC_ST_MOVING;
+    for (t = 0; t < 3 && s.unit[g].room != hcz; t++) bc_tick(&s);
+    assert(s.unit[g].room == hcz || !s.unit[g].alive);
+    /* calm: both back in their cells; the level drops after three quiet ticks and the seals lift */
+    s.scp[BC_S173].state = s.scp[BC_S939].state = BC_CONTAINED;
+    s.scp[BC_S173].room = BC_R_CELL173;
+    s.scp[BC_S939].room = BC_R_STORAGE939;
+    for (i = 0; i < BC_MAX_UNITS; i++) if (s.unit[i].alive && (s.unit[i].type == BC_U_CI || s.unit[i].state == BC_ST_HOSTILE)) s.unit[i].alive = 0;
+    for (t = 0; t < 6 && s.alert; t++) bc_tick(&s);
+    printf("alert: all clear after %d calm ticks; checkpoints %s\n", t, s.locked[BC_R_CHECKLCZ] || s.locked[BC_R_CHECKEZ] ? "sealed" : "open");
+    assert(s.alert == BC_ALERT_GREEN && t == 3 && !s.locked[BC_R_CHECKLCZ] && !s.locked[BC_R_CHECKEZ]);
+}
+
 int main(int argc, char **argv) {
     int seeds = argc > 1 ? atoi(argv[1]) : 100, i, wins = 0, idleWins = 0, days = 0, deaths = 0, breaches = 0, tests = 0;
     int lostDay[BC_CAMPAIGN_DAYS + 2] = {0};
@@ -267,6 +308,7 @@ int main(int argc, char **argv) {
     site_tests();
     player_tests();
     recall_tests();
+    alert_tests();
     for (i = 0; i < seeds; i++) {
         static bc_state s;
         wins += play(1000 + i, 0, &s);

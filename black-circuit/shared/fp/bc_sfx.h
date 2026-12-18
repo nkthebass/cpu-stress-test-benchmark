@@ -23,6 +23,7 @@ enum {
     BC_SFX_S049, BC_SFX_S939, BC_SFX_S939_ATTACK, BC_SFX_S106, BC_SFX_SLASH,
     BC_SFX_AMB1, BC_SFX_AMB2, BC_SFX_AMB3, BC_SFX_AMB4, BC_SFX_AMB5, BC_SFX_AMB6,
     BC_SFX_RECALL, BC_SFX_MAGNET, /* SCP-106 Recall Protocol: the lure on the PA, the chamber sealing */
+    BC_SFX_PA, BC_SFX_SIREN,      /* alert levels: the PA chime; the siren for red */
     BC_SFX_COUNT
 };
 

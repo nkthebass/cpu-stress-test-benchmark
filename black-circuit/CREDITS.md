@@ -20,7 +20,7 @@ By Joonas Rikkonen ("Regalis") and contributors. https://www.scpcbgame.com
   packed into one 64x64 atlas and reduced to 360 triangles by
   `tools/import_models.py` (`tools/rmesh.py` reads the room format).
 - Black Circuit 3D's sound effects (gunshots, footsteps, doors, SCP-173's
-  scraping, the SCPs' voices, the MTF radio lines, alarms and ambience) are
+  scraping, the SCPs' voices, the MTF radio lines, the PA, alarms, the Gate B siren and ambience) are
   SCP:CB's `SFX/` sounds, by the sound credits in SCP:CB's list (Regalis,
   Omniary, Class401, FireFox, gmodfan11, Kevin MacLeod, phlip45, revo794,
   ENDSHN, Slagar and others), cut to 16 kHz mono by `tools/import_sounds.py`.

@@ -1198,9 +1198,10 @@ static void draw_map(bc_app *app, bc_canvas *c) {
     bc_text(c, W - bc_text_width(buf, 1) - 4, 2, buf, app->speed ? C_GREEN : C_ORANGE, 1);
     snprintf(buf, sizeof buf, "$%dK  RP %d/%d  REP %d", s->funds, s->weekResearch, s->quota, s->reputation);
     bc_text(c, 4, hh - 9, buf, C_MUTED, 1);
-    if (bc_breaches(s)) {
-        snprintf(buf, sizeof buf, "BREACH %d", bc_breaches(s));
-        bc_text(c, W - bc_text_width(buf, 1) - 4, hh - 9, buf, blink ? C_RED : C_ORANGE, 1);
+    if (s->alert) { /* the site's alert level (it reacts by itself: lockdowns, held tests, MTF) */
+        uint16_t col = s->alert == BC_ALERT_YELLOW ? BC_RGB(240, 220, 90) : s->alert == BC_ALERT_ORANGE ? C_ORANGE : blink ? C_RED : C_ORANGE;
+        snprintf(buf, sizeof buf, "ALERT %s", BC_ALERT_NAME[s->alert]);
+        bc_text(c, W - bc_text_width(buf, 1) - 4, hh - 9, buf, col, 1);
     } else if (!s->power) {
         bc_text(c, W - bc_text_width("POWER OUT", 1) - 4, hh - 9, "POWER OUT", C_RED, 1);
     }
@@ -1525,7 +1526,11 @@ static void draw_site(bc_app *app, bc_canvas *c) {
         y += 5;
     }
     if (s->contaminated[app->room]) { text_fit(c, x, y, cols * 6, "CONTAMINATED: SCP-008", C_RED); y += 9; }
-    if (r->kind == BC_K_CHECK) { text_fit(c, x, y, cols * 6, s->locked[app->room] ? "Checkpoint SEALED" : "Checkpoint open", s->locked[app->room] ? C_ORANGE : C_MUTED); y += 9; }
+    if (r->kind == BC_K_CHECK) {
+        text_fit(c, x, y, cols * 6, s->locked[app->room] == BC_LOCK_ALERT ? "Checkpoint LOCKDOWN (cards)" : s->locked[app->room] ? "Checkpoint SEALED" : "Checkpoint open",
+                 s->locked[app->room] ? C_ORANGE : C_MUTED);
+        y += 9;
+    }
     if (r->kind == BC_K_TESLA) { text_fit(c, x, y, cols * 6, s->tesla[app->room] ? "Tesla gate ARMED" : "Tesla gate off", s->tesla[app->room] ? C_FOCUS : C_MUTED); y += 9; }
     k = sched_at(s, app->room);
     if (k >= 0 && y < g.mapY + g.mapH - 8) {
@@ -1716,9 +1721,14 @@ static void draw_staff(bc_app *app, bc_canvas *c) {
 static void draw_alert(bc_app *app, bc_canvas *c) {
     threat t[BC_MAX_THREATS];
     int n = threats(&app->game, t), i, top = header_h(app) + 3, shown = 0;
+    const bc_state *s = &app->game;
     char buf[48];
-    snprintf(buf, sizeof buf, n ? "%d ACTIVE - tap one for its orders" : "ALL CLEAR", n);
-    bc_text(c, 4, top, buf, n ? C_ORANGE : C_GREEN, 1);
+    if (s->alert)
+        snprintf(buf, sizeof buf, n ? "ALERT %s: %d active - tap for orders" : "ALERT %s: standing down",
+                 BC_ALERT_NAME[s->alert], n);
+    else
+        snprintf(buf, sizeof buf, n ? "%d ACTIVE - tap one for its orders" : "ALL CLEAR", n);
+    bc_text(c, 4, top, buf, s->alert >= BC_ALERT_RED ? C_RED : n || s->alert ? C_ORANGE : C_GREEN, 1);
     for (i = 0; i < app->itemCount; i++) {
         const bc_item *it = &app->items[i];
         int k = it->id - BC_ITEM_THREAT;
@@ -1735,6 +1745,7 @@ static void draw_alert(bc_app *app, bc_canvas *c) {
         bc_text(c, 4, footer_y(app) - 10, buf, C_MUTED, 1);
     }
     if (!n) {
+        if (s->alert) text_fit(c, 4, top + 34, app->screenW - 8, s->alertWhy, C_MUTED);
         bc_text(c, 4, top + 14, "No breaches, raids, riots or", C_MUTED, 1);
         bc_text(c, 4, top + 24, "failing containment.", C_MUTED, 1);
     }
