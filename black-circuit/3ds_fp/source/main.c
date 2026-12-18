@@ -10,6 +10,7 @@
 #include <3ds.h>
 #include <citro3d.h>
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "feed_shbin.h"
@@ -39,6 +40,26 @@ static C3D_FogLut fogLut;
 static bc_vertex *quadVertices;
 static uint16_t hudPixels[400 * 240], bottomPixels[320 * 240];
 static bc_draw draws[MAX_DRAWS];
+static bc_vertex *pool; /* the site mesh, in GPU-readable memory */
+
+/* Startup log on the bottom screen, so a stall on hardware shows where it stopped. */
+static void step(const char *text) {
+    printf("%s\n", text);
+    gfxFlushBuffers();
+    gfxSwapBuffers();
+    gspWaitForVBlank();
+}
+
+static void fail(const char *text) {
+    printf("\nERROR: %s\nPress START to quit.\n", text);
+    while (aptMainLoop()) {
+        hidScanInput();
+        if (hidKeysDown() & KEY_START) break;
+        gfxFlushBuffers();
+        gfxSwapBuffers();
+        gspWaitForVBlank();
+    }
+}
 
 static void bind_vertices(const bc_vertex *v) {
     C3D_BufInfo *buf = C3D_GetBufInfo();
@@ -139,8 +160,11 @@ static void draw_view(bc_fp *g) {
     C3D_FogGasMode(GPU_FOG, GPU_PLAIN_DENSITY, false);
     C3D_FogColor(FOG_COLOR);
     C3D_FogLutBind(&fogLut);
+    bind_vertices(pool);
     for (i = 0; i < n; i++) {
         const bc_draw *d = &draws[i];
+        int base = (int)(d->vertices - pool);
+        if (base < 0 || base >= POOL_VERTICES) continue; /* only the site pool is drawn */
         Mtx_Zeros(&model);
         for (row = 0; row < 3; row++) {
             model.r[row].x = d->model.m[row][0];
@@ -151,11 +175,12 @@ static void draw_view(bc_fp *g) {
         model.r[3].w = 1;
         Mtx_Multiply(&mvp, &pv, &model);
         C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uProjection, &mvp);
-        bind_vertices(d->vertices);
+        /* The buffer is bound at the pool's start (aligned): a tile's vertices
+           begin mid-pool at a 14-byte step, so they are reached by index instead. */
         for (b = 0; b < d->batchCount; b++) {
             if (!d->batches[b].count) continue;
             C3D_TexBind(0, &surfaceTex[d->batches[b].surface]);
-            C3D_DrawArrays(GPU_TRIANGLES, d->batches[b].first, d->batches[b].count * 3);
+            C3D_DrawArrays(GPU_TRIANGLES, base + d->batches[b].first, d->batches[b].count * 3);
         }
     }
 }
@@ -200,7 +225,6 @@ static void read_input(bc_fp_input *in) {
 int main(void) {
     static bc_fp game;
     bc_canvas hud = {hudPixels, 400, 240, 400}, bottom = {bottomPixels, 320, 240, 320};
-    bc_vertex *pool;
     C3D_TexEnv *env;
     C3D_AttrInfo *attr;
     u64 last;
@@ -208,7 +232,10 @@ int main(void) {
 
     gfxInitDefault();
     gfxSet3D(false);
-    C3D_Init(C3D_DEFAULT_CMDBUF_SIZE * 2);
+    consoleInit(GFX_BOTTOM, NULL);
+    step("Black Circuit 3D (walk test)");
+    step("graphics...");
+    if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE * 2)) { fail("C3D_Init failed"); gfxExit(); return 0; }
     build_morton();
     build_fog();
 
@@ -217,6 +244,7 @@ int main(void) {
     bottomTarget = C3D_RenderTargetCreate(240, 320, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
     C3D_RenderTargetSetOutput(bottomTarget, GFX_BOTTOM, GFX_LEFT, DISPLAY_TRANSFER_FLAGS);
 
+    step("shader...");
     shaderDvlb = DVLB_ParseFile((u32 *)feed_shbin, feed_shbin_size);
     shaderProgramInit(&program);
     shaderProgramSetVsh(&program, &shaderDvlb->DVLE[0]);
@@ -239,27 +267,43 @@ int main(void) {
     C3D_TexEnvScale(env, C3D_RGB, GPU_TEVSCALE_2);
     C3D_CullFace(GPU_CULL_NONE);
 
+    step("textures...");
     for (i = 0; i < BC_SURFACE_COUNT && i < 64; i++) {
-        C3D_TexInit(&surfaceTex[i], 64, 64, GPU_RGB565);
+        if (!C3D_TexInit(&surfaceTex[i], 64, 64, GPU_RGB565)) { fail("out of texture memory"); C3D_Fini(); gfxExit(); return 0; }
         memcpy(surfaceTex[i].data, BC_TEX_3DS[i], 64 * 64 * 2);
         C3D_TexFlush(&surfaceTex[i]);
         C3D_TexSetFilter(&surfaceTex[i], GPU_LINEAR, GPU_NEAREST);
         C3D_TexSetWrap(&surfaceTex[i], GPU_REPEAT, GPU_REPEAT);
     }
-    C3D_TexInit(&hudTex, 512, 256, GPU_RGBA5551);
+    if (!C3D_TexInit(&hudTex, 512, 256, GPU_RGBA5551) || !C3D_TexInit(&bottomTex, 512, 256, GPU_RGB565)) {
+        fail("out of texture memory");
+        C3D_Fini();
+        gfxExit();
+        return 0;
+    }
     C3D_TexSetFilter(&hudTex, GPU_NEAREST, GPU_NEAREST);
-    C3D_TexInit(&bottomTex, 512, 256, GPU_RGB565);
     C3D_TexSetFilter(&bottomTex, GPU_NEAREST, GPU_NEAREST);
 
     quadVertices = linearAlloc(12 * sizeof(bc_vertex));
+    pool = linearAlloc(POOL_VERTICES * sizeof(bc_vertex));
+    if (!quadVertices || !pool) { fail("out of linear memory"); C3D_Fini(); gfxExit(); return 0; }
     set_quad(quadVertices, 400, 240);
     set_quad(quadVertices + 6, 320, 240);
     GSPGPU_FlushDataCache(quadVertices, 12 * sizeof(bc_vertex));
 
     /* The site mesh is built once, straight into GPU-readable memory. */
-    pool = linearAlloc(POOL_VERTICES * sizeof(bc_vertex));
+    step("building the site...");
     bc_fp_init(&game, pool, POOL_VERTICES, (uint32_t)osGetTime());
     GSPGPU_FlushDataCache(pool, POOL_VERTICES * sizeof(bc_vertex));
+    {
+        int built = 0;
+        for (i = 0; i < BC_ROOMS; i++) built += game.site.tile[i].built;
+        printf("site: %d rooms walkable, %d vertices%s\n", built, game.site.poolUsed, game.site.full ? " (POOL FULL)" : "");
+    }
+    step("first frame... (if this stays, the GPU stalled)");
+    /* hand the bottom screen back to the GPU; the log stays up until a frame is shown */
+    gfxSetScreenFormat(GFX_BOTTOM, GSP_BGR8_OES);
+    gfxSetDoubleBuffering(GFX_BOTTOM, true);
     last = osGetTime();
 
     while (aptMainLoop()) {
