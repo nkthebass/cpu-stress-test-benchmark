@@ -107,6 +107,11 @@ static void transform(const C3D_Mtx *m, float x, float y, float z, float out[4])
     out[3] = m->r[3].x * x + m->r[3].y * y + m->r[3].z * z + m->r[3].w;
 }
 
+/* GPU_T: on the 3DS, texture row 0 (the first stored) sits at t = 1 and t runs
+   down from there, so every texture coordinate t is 1 - row / height. Found on
+   hardware: read straight, the 2D screens, the signs and SCP-173 came out
+   upside down (plain walls hid it). */
+
 /* 8x8 Morton order inside each tile, as the PICA200 expects. */
 static uint8_t mortonTable[64];
 static void build_morton(void) {
@@ -145,10 +150,8 @@ static void draw_layer(C3D_Tex *tex, int w, int h) {
     for (i = 0; i < 6; i++) {
         float x = (float)(corner[i][0] * w), y = (float)(corner[i][1] * h);
         transform(&ortho, x, y, 0, v[i].pos);
-        /* t runs bottom to top on the GPU: canvas row 0 (stored first) is at the
-           bottom of the texture, so the screen's top reads t = h. Found on hardware. */
         v[i].tc[0] = x / tex->width;
-        v[i].tc[1] = (h - y) / tex->height;
+        v[i].tc[1] = 1 - y / tex->height; /* see GPU_T */
         /* colour 0.5 x texture x 2 = the texture as it is */
         v[i].clr[0] = v[i].clr[1] = v[i].clr[2] = .5f;
         v[i].clr[3] = 1;
@@ -229,7 +232,7 @@ static void draw_view(bc_fp *g, int fog, int limit) {
                 float l = in->light * lightScale;
                 transform(&mvp, in->x, in->y, in->z, out[k].pos);
                 out[k].tc[0] = in->u * uvScale;
-                out[k].tc[1] = in->v * uvScale;
+                out[k].tc[1] = 1 - in->v * uvScale; /* see GPU_T */
                 out[k].clr[0] = out[k].clr[1] = out[k].clr[2] = l;
                 out[k].clr[3] = 1;
             }

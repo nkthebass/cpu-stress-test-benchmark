@@ -224,7 +224,7 @@ python3 tools/import_models.py /path/to/SCP-Containment-Breach
   opened and walked through, the pause map) with no console errors. On a
   real 3DS it runs at 29-30 fps. Getting there needed a pass-through vertex
   shader with the transforms on the CPU and float-only vertices (the GPU
-  hung otherwise), and the 2D layers' texture t turned.
+  hung otherwise), and every texture's t turned (t = 1 - row / height).
 - The 3DS build has not been run: no 3DS emulator was available here. Please
   test it on hardware or in Azahar, especially texture orientation and touch.
 

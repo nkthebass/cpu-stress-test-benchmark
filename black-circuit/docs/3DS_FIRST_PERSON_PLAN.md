@@ -152,8 +152,9 @@ Every 3DS model, including the original 3DS and 2DS:
    frame that drew anything until the vertex shader became a pass-through.
    The CPU now transforms every vertex into clip space each frame and sends
    floats only (integer attributes also hung), as another 3DS port found.
-   The 2D layers also needed their texture t turned (t = 0 is the bottom of
-   a texture). The 3DS build keeps a stall detector: if a frame does not
+   Every texture also needs t = 1 - row / height: the first stored row sits
+   at t = 1 (read straight, the 2D screens, signs and SCP-173 were upside
+   down; plain walls hid it). The 3DS build keeps a stall detector: if a frame does not
    finish in 3 s, the bottom screen says which startup stage it was in.
 3. **A living site**: simulation people walk the halls, patrols, escorts,
    tests acted out where they happen (the camera choreography we already
