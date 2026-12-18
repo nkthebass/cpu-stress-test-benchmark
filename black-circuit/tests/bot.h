@@ -18,7 +18,8 @@ static void bot_step(bc_state *s) {
     /* staffing */
     if (bc_count(s, BC_U_DCLASS, -1) < 8 && s->funds > 120) bc_order(s, BC_O_HIRE, BC_U_DCLASS, 0);
     if (bc_count(s, BC_U_RESEARCHER, -1) < 4 && s->funds > 160) bc_order(s, BC_O_HIRE, BC_U_RESEARCHER, 0);
-    if (bc_count(s, BC_U_GUARD, -1) < 6 && s->funds > 150) bc_order(s, BC_O_HIRE, BC_U_GUARD, 0);
+    /* escorts and patrols keep guards busy: staff eight */
+    if (bc_count(s, BC_U_GUARD, -1) < 8 && s->funds > 150) bc_order(s, BC_O_HIRE, BC_U_GUARD, 0);
     if (bc_count(s, BC_U_MTF, -1) < 4 && s->funds > 600) bc_order(s, BC_O_HIRE, BC_U_MTF, 0);
     if (s->tick == 2 && bc_count(s, BC_U_GUARD, BC_R_DCELLS) < 2) bc_order(s, BC_O_SEND, BC_U_GUARD, BC_R_DCELLS);
     /* task board: maintenance first thing, research spread through the day */

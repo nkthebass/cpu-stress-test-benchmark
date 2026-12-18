@@ -290,6 +290,7 @@ static int threats(const bc_state *s, threat *out) {
             for (r = 0; r < BC_ROOMS; r++) if (s->contaminated[r]) { if (!rooms) room = r; rooms++; }
             snprintf(buf, sizeof buf, "%s outbreak: %d room%s", BC_SCP[k].name, rooms, rooms == 1 ? "" : "s");
         } else if (k == BC_S035) { snprintf(buf, sizeof buf, "%s has a host", BC_SCP[k].name); }
+        else if (bc_scp_down(s, k)) snprintf(buf, sizeof buf, "%s DOWN in %s: carry to cell", BC_SCP[k].name, BC_ROOM[room].name);
         else snprintf(buf, sizeof buf, "%s LOOSE: %s", BC_SCP[k].name, BC_ROOM[room].name);
         if (k == BC_S035)
             for (i = 0; i < BC_MAX_UNITS; i++)
@@ -1499,7 +1500,7 @@ static void draw_site(bc_app *app, bc_canvas *c) {
     }
     for (k = 0; k < BC_SCPS; k++)
         if (s->scp[k].state == BC_BREACHED && s->scp[k].room == app->room) {
-            snprintf(buf, sizeof buf, "%s LOOSE HERE", BC_SCP[k].name);
+            snprintf(buf, sizeof buf, bc_scp_down(s, k) ? "%s DOWN: CARRY IT" : "%s LOOSE HERE", BC_SCP[k].name);
             text_fit(c, x, y, cols * 6, buf, blink ? C_RED : C_ORANGE);
             y += 9;
         }

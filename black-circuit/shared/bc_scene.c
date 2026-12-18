@@ -165,6 +165,7 @@ int bc_scene_actors(const bc_state *s, int room, const uint8_t *prevRoom, int fr
         if (c->state == BC_CONTAINED && scp == BC_S106) continue; /* sealed inside the chamber cylinder: only seen once loose */
         a = add(&l, model, spot[0] + (l.n ? .9f : 0), spot[1] - (l.n ? .6f : 0), -.2f);
         if (!a) break;
+        if (c->state == BC_BREACHED && c->down) { a->y = -.25f; a->reach = 0; continue; } /* knocked out, slumped */
         if (c->state == BC_BREACHED) {
             hasThreat = 1;
             threat[0] = a->x;

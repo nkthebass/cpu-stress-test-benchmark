@@ -27,10 +27,10 @@ containment cells of SCP-173, 049, 106, 939, 008, 914, 079, 012 and 035
 | SCP | When it breaches | How to handle it |
 |-----|------------------|------------------|
 | SCP-173 | Moves between rooms; kills a lone person, freezes while two or more are watching | Keep people in pairs; RECONTAIN sends MTF to hunt it, 2+ watching for three ticks recontain it |
-| SCP-049 | Walks the halls and "cures" people | RECONTAIN: MTF follow it and corner it |
+| SCP-049 | Walks the halls and "cures" people | Guards and MTF shoot it down (it is knocked out, not killed), then two of them carry it back to its cell before it comes round |
 | SCP-106 | Teleports, takes a victim, rests | Put a D-Class in its chamber, then FEMUR (the femur breaker) |
-| SCP-939 | Hunts, and mimics staff on the radio | Guards and MTF can kill it |
-| SCP-008 | Contaminates rooms; the infected rise as hostile instances | DECON infected rooms; guards and teslas stop instances |
+| SCP-939 | Hunts, and mimics staff on the radio | Shoot it down, then carry it back to storage, as with SCP-049 |
+| SCP-008 | Contaminates rooms; the infected rise as hostile instances | Kill every instance (guards, teslas) and DECON the rooms |
 | SCP-079 | Locks and unlocks checkpoints, disables teslas | A researcher in the Server Farm reboots it |
 | SCP-035 | Possesses a host who wanders the site | Guards and MTF |
 
@@ -39,6 +39,16 @@ upkeep jobs restore it. Low integrity makes breaches likely. Every death and
 breach costs reputation; at zero the O5 Council relieves you.
 
 ## Security and recontainment
+
+- D-Class never walk anywhere alone. When a test needs them, or you send one
+  somewhere, the nearest free guard (or the test's own guard, or a free MTF
+  if no guard is near) collects them from the cells and walks them there,
+  and walks them back after. During a riot, escorted D-Class may break away.
+- Two guards and two researchers walk patrol routes all day. Patrols still
+  take orders and answer threats, and go back to their route after.
+- SCP-049 and SCP-939 have health. Guards and MTF respond to them on their
+  own; once knocked out, guards come to carry them home (four hours before
+  they come round). SCP-173 and SCP-106 cannot be shot.
 
 - Guards answer hostiles (CI, SCP-008 instances, rioting D-Class) within two
   rooms of where they stand, without orders, and go back to their post when

@@ -21,6 +21,10 @@
 #define BC_DAY_START_MINUTES (6 * 60)
 #define BC_DAY_TICKS 96            /* 06:00 - 22:00 */
 #define BC_CAMPAIGN_DAYS 30
+/* First-person pacing: one tick every 6 real seconds while walking, so a 16-hour
+   day is about 10 minutes of play. People move one room per tick; front ends walk
+   them from `from` to `room` in between. */
+#define BC_FP_TICK_MS 6000
 
 /* ------------------------------------------------------------------ site */
 enum { BC_LCZ = 0, BC_HCZ, BC_EZ, BC_ZONES };
@@ -76,7 +80,11 @@ typedef struct {
     uint8_t state, room, integrity, hp;
     uint8_t hold;      /* ticks of MTF pressure toward recontainment */
     int16_t next;      /* tick of its next action */
+    uint8_t down;      /* knocked out (049, 939): ticks until it comes round; 0 = up */
 } bc_scp;
+#define BC_HP_049 6
+#define BC_HP_939 6
+#define BC_DOWN_TICKS 24   /* four hours to carry it home */
 
 /* ------------------------------------------------------------------ people */
 enum { BC_U_DCLASS = 0, BC_U_RESEARCHER, BC_U_GUARD, BC_U_MTF, BC_U_CI, BC_U_INSTANCE, BC_UNIT_TYPES };
@@ -86,7 +94,8 @@ enum {
     BC_ST_TASK,       /* assigned to a scheduled test */
     BC_ST_HOSTILE,    /* CI agent, SCP-008 instance or rioting D-Class */
     BC_ST_ARRIVING,   /* in transit to a gate */
-    BC_ST_RESPOND     /* guard or MTF answering a threat (or hunting an SCP); returns to `post` after */
+    BC_ST_RESPOND,    /* guard or MTF answering a threat (or hunting an SCP); returns to `post` after */
+    BC_ST_ESCORT      /* guard walking D-Class to `goal`; returns to `post` after */
 };
 #define BC_MAX_UNITS 112
 
@@ -99,7 +108,14 @@ typedef struct {
     uint16_t number;  /* D-9341, staff number */
     uint8_t post;     /* BC_ST_RESPOND: room to return to */
     int8_t hunt;      /* BC_ST_RESPOND: SCP being hunted, or -1 */
+    int8_t escort;    /* D-Class: unit escorting them, or -1. D-Class never walk anywhere alone. */
+    uint8_t led;      /* D-Class: walking with their escort */
+    uint8_t patrol;   /* 1-4: walks a patrol route while idle; 0: none */
+    uint8_t way;      /* patrol: next waypoint */
+    uint8_t from;     /* room at the start of this tick (first person: walk from here to `room`) */
+    uint8_t you;      /* the player: the simulation never moves or orders this unit */
 } bc_unit;
+#define BC_PATROLS 2  /* guards and researchers on patrol at once (each) */
 
 /* ------------------------------------------------------------------ tests and tasks */
 typedef struct {
@@ -168,6 +184,19 @@ enum { BC_COST_D = 40, BC_COST_RESEARCHER = 60, BC_COST_GUARD = 50, BC_COST_MTF 
 #define BC_ARMORY_MAX 2
 #define BC_MTF_CALLS 2  /* MTF squads the O5 Council will send per day */
 
+/* ------------------------------------------------------------------ roles */
+/* Who the player is. The Director game (DSi, PC) is BC_ROLE_DIRECTOR with no player unit. */
+enum { BC_ROLE_DIRECTOR = 0, BC_ROLE_DCLASS, BC_ROLE_RESEARCHER, BC_ROLE_GUARD, BC_ROLE_MTF, BC_ROLE_CI, BC_ROLES };
+
+typedef struct {
+    const char *name;
+    uint8_t unit, start;   /* unit type and room the player starts as / in */
+    /* odds, percent of the Director game's: the events this role cares about come more often */
+    uint8_t tests;         /* tests the site books by itself (autopilot) */
+    uint8_t riots, breaches, raids;
+} bc_role_info;
+extern const bc_role_info BC_ROLE[BC_ROLES];
+
 /* ------------------------------------------------------------------ state */
 enum { BC_RUNNING = 0, BC_DAY_OVER, BC_WON, BC_LOST };
 
@@ -199,6 +228,8 @@ typedef struct {
     char reason[96];
     uint8_t links[BC_ROOMS][BC_MAX_LINKS];
     uint8_t linkCount[BC_ROOMS];
+    int role;                    /* BC_ROLE_* */
+    int player;                  /* unit index of the player, or -1 */
 } bc_state;
 
 void bc_init(bc_state *s, uint32_t seed);
@@ -226,5 +257,15 @@ const char *bc_unit_name(int type);
 const char *bc_recontain_hint(int scp);
 /* Armed staff (guards, MTF) in a room. */
 int bc_armed_at(const bc_state *s, int room);
+
+/* first person */
+/* Choose who the player is: sets the role's odds and puts the player's unit on the site
+   (none for BC_ROLE_DIRECTOR). Call right after bc_init; returns the unit index or -1. */
+int bc_join(bc_state *s, int role);
+int bc_player(const bc_state *s);                     /* player's unit index, or -1 if dead or none */
+int bc_player_move(bc_state *s, int room);            /* walk into a linked room through an open door; 1 if done */
+int bc_scp_down(const bc_state *s, int scp);          /* knocked out and waiting to be carried back */
+/* Damage a shootable SCP (049, 939) for the player's shots; returns 1 if that knocked it out. */
+int bc_shoot_scp(bc_state *s, int scp, int damage);
 
 #endif

@@ -99,12 +99,124 @@ static void security_tests(void) {
     printf("mtf: %d call-ins a day, refilled at dawn\n", BC_MTF_CALLS);
 }
 
+/* D-Class never walk alone; patrols walk; knocked-out SCPs are carried home. */
+static void site_tests(void) {
+    static bc_state s;
+    static uint8_t before[BC_MAX_UNITS], hostile[BC_MAX_UNITS];
+    int seed, t, i, j, alone = 0, escorted = 0, patrolMoves = 0, carried = 0, woke = 0;
+    for (seed = 0; seed < 10; seed++) {
+        bc_init(&s, 3000 + seed);
+        while (s.day <= 4 && (s.status == BC_RUNNING || s.status == BC_DAY_OVER)) {
+            int patrols[2] = {0, 0};
+            bot_step(&s);
+            for (i = 0; i < BC_MAX_UNITS; i++) {
+                before[i] = s.unit[i].alive ? s.unit[i].room : 255;
+                hostile[i] = s.unit[i].state == BC_ST_HOSTILE || s.unit[i].state == BC_ST_ARRIVING;
+            }
+            bc_tick(&s);
+            for (i = 0; i < BC_MAX_UNITS; i++) {
+                const bc_unit *d = &s.unit[i];
+                if (!d->alive || before[i] == 255) continue;
+                if (d->patrol) {
+                    patrols[d->type == BC_U_RESEARCHER]++;
+                    patrolMoves += d->room != before[i];
+                }
+                if (d->type != BC_U_DCLASS || hostile[i] || d->state == BC_ST_HOSTILE || d->room == before[i]) continue;
+                /* moved: an armed escort made the same step */
+                for (j = 0; j < BC_MAX_UNITS; j++) {
+                    const bc_unit *e = &s.unit[j];
+                    if (e->alive && (e->type == BC_U_GUARD || e->type == BC_U_MTF) && e->room == d->room && before[j] == before[i]) break;
+                }
+                if (j == BC_MAX_UNITS) alone++;
+                else escorted++;
+            }
+            if (s.status == BC_RUNNING && s.tick > 2 && s.tick < BC_DAY_TICKS) {
+                assert(patrols[0] <= BC_PATROLS && patrols[1] <= BC_PATROLS);
+            }
+        }
+        /* knock SCP-939 out in the LCZ: guards come and carry it back to storage */
+        bc_init(&s, 3100 + seed);
+        s.scp[BC_S939].state = BC_BREACHED;
+        s.scp[BC_S939].room = BC_R_LCZJUNC;
+        s.scp[BC_S939].hp = BC_HP_939;
+        assert(!bc_shoot_scp(&s, BC_S173, 50));            /* SCP-173 cannot be shot */
+        assert(bc_shoot_scp(&s, BC_S939, BC_HP_939) && bc_scp_down(&s, BC_S939));
+        for (t = 0; t < BC_DOWN_TICKS && s.scp[BC_S939].state == BC_BREACHED; t++) bc_tick(&s);
+        carried += s.scp[BC_S939].state == BC_CONTAINED;
+        /* nobody armed left to carry SCP-049: it comes round */
+        bc_init(&s, 3200 + seed);
+        for (i = 0; i < BC_MAX_UNITS; i++)
+            if (s.unit[i].type == BC_U_GUARD || s.unit[i].type == BC_U_MTF) s.unit[i].alive = 0;
+        s.scp[BC_S049].state = BC_BREACHED;
+        s.scp[BC_S049].room = BC_R_HCZHALL;
+        bc_shoot_scp(&s, BC_S049, 100);
+        for (t = 0; t < BC_DOWN_TICKS + 1; t++) bc_tick(&s);
+        woke += s.scp[BC_S049].state == BC_BREACHED && !s.scp[BC_S049].down && s.scp[BC_S049].hp > 0;
+    }
+    printf("site: %d escorted D-Class steps, %d alone; %d patrol steps; SCP-939 carried home %d/10; SCP-049 came round %d/10\n",
+           escorted, alone, patrolMoves, carried, woke);
+    assert(alone == 0 && escorted > 100);
+    assert(patrolMoves > 100);
+    assert(carried >= 8);
+    assert(woke == 10);
+}
+
+static int count_events(bc_state *s, int *last, const char *text) {
+    int k, n = 0;
+    for (k = s->eventCount - 1; k >= 0; k--)
+        if (s->events[k].number > *last) {
+            n += strstr(s->events[k].message, text) != 0;
+            *last = s->events[k].number;
+        }
+    return n;
+}
+
+/* The player's unit is left alone by the simulation; roles change the odds. */
+static void player_tests(void) {
+    static bc_state s;
+    int role, seed, t, p, riots[BC_ROLES] = {0}, raids[BC_ROLES] = {0};
+    bc_init(&s, 1);
+    assert(bc_join(&s, BC_ROLE_DIRECTOR) == -1 && bc_player(&s) == -1);
+    bc_init(&s, 1);
+    p = bc_join(&s, BC_ROLE_GUARD);
+    assert(p >= 0 && bc_player(&s) == p && s.unit[p].room == BC_R_SECURITY);
+    for (t = 0; t < 60; t++) {
+        bc_tick(&s);
+        assert(s.unit[p].room == BC_R_SECURITY && s.unit[p].task < 0 && s.unit[p].state == BC_ST_IDLE);
+    }
+    assert(!bc_player_move(&s, BC_R_GATEA));           /* not next door */
+    assert(bc_player_move(&s, BC_R_MEDBAY) && s.unit[p].room == BC_R_MEDBAY && s.unit[p].from == BC_R_SECURITY);
+    assert(bc_player_move(&s, BC_R_EZJUNC));
+    s.locked[BC_R_CHECKEZ] = 1;
+    assert(!bc_player_move(&s, BC_R_CHECKEZ));         /* sealed checkpoint */
+    /* odds by role: idle sites, ten days */
+    for (role = 0; role < BC_ROLES; role++)
+        for (seed = 0; seed < 40; seed++) {
+            int last = 0, rioted = 0;
+            bc_init(&s, 7000 + seed);
+            bc_join(&s, role);
+            while (s.day <= 10 && (s.status == BC_RUNNING || s.status == BC_DAY_OVER)) {
+                if (s.status == BC_DAY_OVER) bc_order(&s, BC_O_NEXTDAY, 0, 0);
+                bc_tick(&s);
+                if (s.day == 1 && s.tick < 36) rioted |= count_events(&s, &last, "RIOT") > 0; /* rioted by noon on day 1 */
+                raids[role] += s.raidAt >= 0 && s.tick == s.raidAt;
+            }
+            riots[role] += rioted;
+        }
+    printf("roles: sites rioting by noon, day 1: director %d/40, D-Class %d/40; raids director %d, MTF %d, CI %d\n", riots[BC_ROLE_DIRECTOR],
+           riots[BC_ROLE_DCLASS], raids[BC_ROLE_DIRECTOR], raids[BC_ROLE_MTF], raids[BC_ROLE_CI]);
+    assert(riots[BC_ROLE_DCLASS] > riots[BC_ROLE_DIRECTOR]);
+    assert(raids[BC_ROLE_MTF] > raids[BC_ROLE_DIRECTOR] && raids[BC_ROLE_CI] == 0);
+}
+
 int main(int argc, char **argv) {
     int seeds = argc > 1 ? atoi(argv[1]) : 100, i, wins = 0, idleWins = 0, days = 0, deaths = 0, breaches = 0, tests = 0;
     int lostDay[BC_CAMPAIGN_DAYS + 2] = {0};
     map_tests();
     determinism();
     security_tests();
+    site_tests();
+    player_tests();
     for (i = 0; i < seeds; i++) {
         static bc_state s;
         wins += play(1000 + i, 0, &s);

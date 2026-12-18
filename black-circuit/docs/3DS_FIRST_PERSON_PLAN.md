@@ -1,8 +1,8 @@
 # Black Circuit 3D: first-person 3DS plan
 
-Status: planning. Nothing here is built yet. The DSi and PC versions stay as
-they are (the site-director game); this is a second, first-person game for
-the 3DS that runs the same site simulation underneath.
+Status: step 1 (the shared core changes) is done; the 3D game itself is not
+started. The DSi and PC versions stay the site-director game; this is a second,
+first-person game for the 3DS that runs the same site simulation underneath.
 
 ## The idea in one paragraph
 
@@ -126,7 +126,12 @@ Every 3DS model, including the original 3DS and 2DS:
 
 1. **Core changes** (escorts, patrols, SCP health and knock-out, player slot,
    role weights, pacing). Also in the DSi game; tested with the existing core
-   tests.
+   tests. **Done.** In `core/bc_core.h`: `bc_join` (pick a role, get the
+   player's unit), `bc_player`, `bc_player_move`, `bc_shoot_scp`,
+   `bc_scp_down`, `BC_ROLE[]` odds, `BC_FP_TICK_MS`, and each unit's `from`
+   room for walking between ticks. Not yet: SCP-035's mask to recover, and the
+   site booking its own tests for non-director roles (the `tests` odds are
+   there for it; that comes with step 3).
 2. **Walk the site**: modules, collision, doors, stylus look, pause map.
    Empty site, Light Containment only. Check 30 fps on an original 3DS.
 3. **A living site**: simulation people walk the halls, patrols, escorts,
