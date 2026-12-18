@@ -70,7 +70,6 @@ static void draw_mesh(const bc_mesh *m, const bc_camera *cam, float focal, const
             const bc_vertex *v = &m->vertices[batch->first + t * 3];
             float w[3][3], view[3][3], n[3], mid[3] = {0, 0, 0}, light = 0;
             sv s[3];
-            int behind = 0;
             for (k = 0; k < 3; k++) {
                 float p[3] = {v[k].x / 1024.f, v[k].y / 1024.f, v[k].z / 1024.f};
                 if (xf) bc_apply(xf, p, w[k]); else memcpy(w[k], p, sizeof p);
@@ -106,9 +105,6 @@ static void draw_mesh(const bc_mesh *m, const bc_camera *cam, float focal, const
                     }
                     if (b[2] >= .25f) { memcpy(out[count], b, sizeof out[0]); count++; }
                 }
-                for (k = 0; k < count; k++) {
-                    s[k % 3].z = 0; /* placeholder */
-                }
                 for (k = 1; k + 1 < count; k++) {
                     int idx[3] = {0, k, k + 1};
                     for (j = 0; j < 3; j++) {
@@ -120,7 +116,6 @@ static void draw_mesh(const bc_mesh *m, const bc_camera *cam, float focal, const
                     }
                     raster(s[0], s[1], s[2], batch->surface);
                 }
-                (void)behind;
             }
         }
     }
