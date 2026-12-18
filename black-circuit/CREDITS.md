@@ -14,6 +14,11 @@ By Joonas Rikkonen ("Regalis") and contributors. https://www.scpcbgame.com
 - The SCP-173 mesh and texture come from SCP:CB's `GFX/npcs/173_2.b3d` and
   `173texture.jpg`, reduced to 520 triangles and a 64x64 texture by
   `tools/import_models.py`.
+- The SCP-914 machine is cut out of SCP:CB's machine room
+  (`GFX/map/machineroom_opt.rmesh`) with its textures (`dirtymetal.jpg`,
+  `door.jpg`, `gears.jpg`, `914panel.jpg`, `914labels.jpg`, `crtbev.jpg`)
+  packed into one 64x64 atlas and reduced to 360 triangles by
+  `tools/import_models.py` (`tools/rmesh.py` reads the room format).
 - SCP:CB's own credits list is kept in `tools/imported/SCPCB_Credits.txt`.
 
 The SCP-173 design derives from the sculpture *Untitled 2004* by Izumi Kato,

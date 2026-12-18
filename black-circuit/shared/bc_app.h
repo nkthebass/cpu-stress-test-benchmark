@@ -47,7 +47,7 @@ typedef struct {
 
 /* -------------------------------------------------------------------- app */
 enum { BC_MODE_SPLASH = 0, BC_MODE_TITLE, BC_MODE_PLAY, BC_MODE_PAUSE, BC_MODE_REPORT, BC_MODE_END, BC_MODE_CREDITS, BC_MODE_HELP };
-enum { BC_TAB_SITE = 0, BC_TAB_TESTS, BC_TAB_PLAN, BC_TAB_STAFF, BC_TAB_LOG, BC_TABS };
+enum { BC_TAB_SITE = 0, BC_TAB_ALERT, BC_TAB_TESTS, BC_TAB_PLAN, BC_TAB_STAFF, BC_TAB_LOG, BC_TABS };
 enum { BC_TOP_MAP = 0, BC_TOP_CCTV };
 
 #define BC_MAX_ITEMS 80
@@ -69,8 +69,10 @@ enum {
     BC_ITEM_NEW, BC_ITEM_CONTINUE, BC_ITEM_CREDITS, BC_ITEM_HELP,
     BC_ITEM_RESUME, BC_ITEM_QUIT, BC_ITEM_NEXTDAY, BC_ITEM_BACK, BC_ITEM_LOCKDOWN,
     BC_ITEM_LOG_UP, BC_ITEM_LOG_DOWN,
-    BC_ITEM_MENU = 160                /* + room menu entry (see menuOp) */
+    BC_ITEM_MENU = 160,               /* + room menu entry (see menuOp) */
+    BC_ITEM_THREAT = 192              /* + row on the alert tab */
 };
+#define BC_MAX_THREATS 12
 #define BC_MENU_MAX 24
 
 /* Room actions on the site tab. */

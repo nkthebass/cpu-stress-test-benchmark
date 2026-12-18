@@ -36,6 +36,104 @@ static int model_for(const bc_unit *u) {
     }
 }
 
+int bc_test_in_room(const bc_state *s, int room, float fraction, float *progress, int *phase) {
+    int i;
+    for (i = 0; i < BC_SCHEDULE; i++) {
+        const bc_sched *t = &s->sched[i];
+        if (t->state == BC_SCH_RUNNING && t->room == room) {
+            int ticks = BC_TEST[t->test].ticks;
+            float p = ((float)(ticks - t->timer) + fraction) / (float)ticks;
+            if (p < 0) p = 0;
+            if (p > 1) p = 1;
+            if (progress) *progress = p;
+            if (phase) *phase = p < .2f ? 0 : p < .45f ? 1 : p < .8f ? 2 : 3;
+            return i;
+        }
+    }
+    return -1;
+}
+
+const char *bc_test_phase_name(const bc_state *s, int slot, int phase) {
+    static const char *const names[4][4] = {
+        {"BRIEFING WORK CREW", "CREW ENTERING", "WORK UNDER WATCH", "CREW WITHDRAWING"},
+        {"OPENING CHAMBER", "INSPECTION", "INSPECTION", "LOGGING FINDINGS"},
+        {"BRIEFING SUBJECTS", "SUBJECT APPROACHES", "EXPOSURE / OBSERVATION", "RECOVERING SUBJECT"},
+        {"SETTING UP EQUIPMENT", "OPENING SESSION", "SESSION IN PROGRESS", "RECORDING RESULTS"},
+    };
+    const bc_test_info *t = &BC_TEST[s->sched[slot].test];
+    int kind = t->maintenance ? (t->need[0] ? 0 : 1) : (t->need[0] ? 2 : 3);
+    return names[kind][phase & 3];
+}
+
+static float clampx(float x) { return x > 2.2f ? 2.2f : x < -2.2f ? -2.2f : x; }
+static float smooth(float t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
+
+/* Participants act out a running test: researchers observe with clipboards, guards cover the
+   anomaly, D-Class (or the lead researcher) approach it, do the test and withdraw. */
+static void stage_test(const bc_state *s, int room, int slot, float p, int phase, int frame, const float *S,
+                       actor_list *l, uint8_t *placed) {
+    const bc_test_info *info = &BC_TEST[s->sched[slot].test];
+    int i, nR = 0, nG = 0, nD = 0, crew = 0, kD = 0, kR = 0, lead = -1, eyesOn = info->scp == BC_S173;
+    float in = phase == 0 ? 0 : phase == 1 ? smooth((p - .2f) / .25f) : phase == 2 ? 1 : 1 - smooth((p - .8f) / .2f);
+    for (i = 0; i < BC_MAX_UNITS; i++) {
+        const bc_unit *u = &s->unit[i];
+        if (u->alive && u->task == slot && u->room == room && u->state == BC_ST_TASK) {
+            if (u->type == BC_U_DCLASS) { if (lead < 0) lead = i; nD++; }
+            if (u->type == BC_U_RESEARCHER && !info->need[0] && lead < 0) lead = i;
+        }
+    }
+    crew = info->maintenance && nD > 1;
+    for (i = 0; i < BC_MAX_UNITS; i++) {
+        const bc_unit *u = &s->unit[i];
+        bc_actor *a;
+        float x, z, wx, wz, tx, tz, t;
+        if (!u->alive || u->task != slot || u->room != room || u->state != BC_ST_TASK) continue;
+        if (u->type == BC_U_GUARD || u->type == BC_U_MTF) { /* covering the anomaly from both flanks */
+            int side = nG % 2 ? 1 : -1, row = nG / 2;
+            x = clampx(S[0] + side * (1.45f + .5f * row));
+            z = S[1] + .45f + .45f * row;
+            a = add(l, u->type == BC_U_GUARD ? BC_MODEL_MTF : BC_MODEL_GUARD, x, z, face(x, z, S));
+            if (!a) return;
+            a->reach = -1.2f;
+            a->idle = sinf(frame * .15f + i) * .3f;
+            nG++;
+        } else if (i == lead || (u->type == BC_U_DCLASS && crew)) { /* the subject (or a work crew member) */
+            int k = u->type == BC_U_DCLASS ? kD++ : 0;
+            float ang = crew ? 3.14159f * (.2f + .6f * (float)k / (float)(nD > 1 ? nD - 1 : 1)) : .6f;
+            wx = S[0] + 1.5f + .5f * k;
+            wz = S[1] + 1.35f;
+            tx = S[0] + .85f * cosf(ang);
+            tz = S[1] - .85f * sinf(ang) + (crew ? 0 : 1.1f);
+            if (!crew) tz = S[1] + .6f;
+            t = in;
+            x = clampx(wx + (tx - wx) * t);
+            z = wz + (tz - wz) * t;
+            a = add(l, u->type == BC_U_DCLASS ? BC_MODEL_PERSON : BC_MODEL_RESEARCHER, x, z, face(x, z, S));
+            if (!a) return;
+            if (phase == 1 || phase == 3) a->walk = sinf(frame * .9f + i) * .5f;
+            else if (phase == 2 && !eyesOn) a->reach = -.95f + .35f * sinf(frame * .7f + i); /* handling, cleaning, feeding */
+            else a->idle = sinf(frame * .2f + i) * .2f;
+        } else if (u->type == BC_U_RESEARCHER) { /* observers with clipboards */
+            x = clampx(S[0] + .95f + .6f * kR);
+            z = S[1] - 1.05f - .25f * (kR % 2);
+            a = add(l, BC_MODEL_RESEARCHER, x, z, face(x, z, S));
+            if (!a) return;
+            a->reach = -.55f + (phase >= 2 ? .15f * sinf(frame * .8f + i) : 0); /* taking notes */
+            kR++;
+            nR++;
+        } else { /* D-Class waiting their turn */
+            x = clampx(S[0] + 1.6f + .55f * kD);
+            z = S[1] + 1.5f + .25f * (kD % 2);
+            kD++;
+            a = add(l, BC_MODEL_PERSON, x, z, face(x, z, S));
+            if (!a) return;
+            a->idle = sinf(frame * .25f + i) * .4f;
+        }
+        placed[i] = 1;
+    }
+    (void)nR;
+}
+
 /* Groups, most important first: 0 hostiles, 1 MTF, 2 guards, 3 researchers, 4 D-Class. */
 static int group_of(const bc_unit *u) {
     if (u->state == BC_ST_HOSTILE || u->type == BC_U_CI || u->type == BC_U_INSTANCE) return 0;
@@ -49,16 +147,21 @@ int bc_scene_actors(const bc_state *s, int room, const uint8_t *prevRoom, int fr
     const bc_scene *scene = &BC_SCENE[BC_ROOM[room].visual];
     const float *spot = scene->marks[0], *track = scene->marks[1], *station = scene->marks[2], *far = scene->marks[3];
     actor_list l = {out, 0};
-    float threat[2] = {0, 0};
-    int hasThreat = 0, scp, group, i;
+    float threat[2] = {0, 0}, progress;
+    int hasThreat = 0, scp, group, i, phase, slot;
+    uint8_t placed[BC_MAX_UNITS] = {0};
 
     /* SCPs: breached ones where they are, contained ones in their own cell */
     for (scp = 0; scp < BC_SCPS; scp++) {
         const bc_scp *c = &s->scp[scp];
         int model = scp == BC_S173 ? BC_MODEL_SCP173 : scp == BC_S049 ? BC_MODEL_DOCTOR : scp == BC_S106 ? BC_MODEL_OLD :
-                    scp == BC_S939 ? BC_MODEL_HOUND : -1;
+                    scp == BC_S939 ? BC_MODEL_HOUND : scp == BC_S914 ? BC_MODEL_SCP914 : -1;
         bc_actor *a;
         if (model < 0 || c->room != room || c->state == BC_MISSING) continue;
+        if (scp == BC_S914) { /* the machine fills the back of its chamber, panel toward the camera */
+            add(&l, model, 0, -.8f, 0);
+            continue;
+        }
         if (c->state == BC_CONTAINED && scp == BC_S106) continue; /* sealed inside the chamber cylinder: only seen once loose */
         a = add(&l, model, spot[0] + (l.n ? .9f : 0), spot[1] - (l.n ? .6f : 0), -.2f);
         if (!a) break;
@@ -80,6 +183,9 @@ int bc_scene_actors(const bc_state *s, int room, const uint8_t *prevRoom, int fr
         }
     }
 
+    slot = hasThreat ? -1 : bc_test_in_room(s, room, fraction, &progress, &phase);
+    if (slot >= 0) stage_test(s, room, slot, progress, phase, frame, spot, &l, placed);
+
     for (group = 0; group < 5; group++) {
         const float *base = group == 0 ? far : group <= 2 ? station : track;
         float dz = group == 3 ? 1.0f : group == 2 ? .8f : 0;
@@ -89,7 +195,7 @@ int bc_scene_actors(const bc_state *s, int room, const uint8_t *prevRoom, int fr
             bc_actor *a;
             float x, z, yaw;
             int walking;
-            if (!u->alive || u->room != room || u->state == BC_ST_ARRIVING || group_of(u) != group) continue;
+            if (!u->alive || u->room != room || u->state == BC_ST_ARRIVING || group_of(u) != group || placed[i]) continue;
             if (k >= 6) break;
             /* rows of three, staggered, spreading toward the middle of the room */
             x = base[0] * .6f + (float)(k % 3 - 1) * 1.0f + (k / 3 % 2) * .5f;

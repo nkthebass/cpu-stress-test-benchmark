@@ -1,5 +1,6 @@
 /* Shared handheld front end: the Site Director console. See bc_app.h. */
 #include "bc_app.h"
+#include "bc_scene.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -39,7 +40,7 @@ static const uint16_t UNIT_COLOR[BC_UNIT_TYPES] = {
     BC_RGB(120, 230, 70),  /* SCP-008 instance */
 };
 static const char *const ZONE_NAME[BC_ZONES] = {"Light Containment", "Heavy Containment", "Entrance Zone"};
-static const char *const TAB_NAME[BC_TABS] = {"SITE", "TESTS", "PLAN", "STAFF", "LOG"};
+static const char *const TAB_NAME[BC_TABS] = {"SITE", "ALERT", "TESTS", "PLAN", "STAFF", "LOG"};
 static const char *const WEEKDAY[7] = {"MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"};
 static const char *const ROOM_CODE[BC_ROOMS] = {
     "GtA", "EZH", "OFF", "DIR", "CAF", "EZJ", "MED", "GtB", "MTF", "TSL", "SRV", "079", "ELC", "CHK", "SEC",
@@ -110,7 +111,10 @@ static const char *const HELP[] = {
     "TESTS: book tests and upkeep",
     "from the task board.",
     "PLAN: today's schedule.",
+    "ALERT: every active threat, worst",
+    " first. Tap one for its orders.",
     "STAFF: hire, payroll, SCP status.",
+    " MTF: 2 call-ins a day, 30 min out.",
     "",
     "Upkeep jobs restore containment",
     "integrity. Low integrity breaks.",
@@ -256,6 +260,74 @@ static int room_actions(const bc_state *s, int room, int *out) {
 
 static int board_row_h(const bc_app *app) { return big(app) ? 24 : 20; }
 
+/* ------------------------------------------------------------------ threat list */
+typedef struct {
+    int severity; /* 2 major (red), 1 minor (yellow) */
+    int room;     /* where its orders are */
+    char text[64];
+} threat;
+
+static void add_threat(threat *t, int *n, int severity, int room, const char *text) {
+    if (*n >= BC_MAX_THREATS) return;
+    t[*n].severity = severity;
+    t[*n].room = room;
+    snprintf(t[*n].text, sizeof t[*n].text, "%s", text);
+    (*n)++;
+}
+
+/* Everything that needs the Director, most urgent first. */
+static int threats(const bc_state *s, threat *out) {
+    threat t[BC_MAX_THREATS * 2];
+    int n = 0, k, r, i, m = 0, sev;
+    char buf[64];
+    for (k = 0; k < BC_SCPS; k++) {
+        const bc_scp *c = &s->scp[k];
+        int room = c->room;
+        if (c->state != BC_BREACHED) continue;
+        if (k == BC_S079) { room = BC_R_SERVERS; snprintf(buf, sizeof buf, "%s controls the doors", BC_SCP[k].name); }
+        else if (k == BC_S008) {
+            int rooms = 0;
+            for (r = 0; r < BC_ROOMS; r++) if (s->contaminated[r]) { if (!rooms) room = r; rooms++; }
+            snprintf(buf, sizeof buf, "%s outbreak: %d room%s", BC_SCP[k].name, rooms, rooms == 1 ? "" : "s");
+        } else if (k == BC_S035) { snprintf(buf, sizeof buf, "%s has a host", BC_SCP[k].name); }
+        else snprintf(buf, sizeof buf, "%s LOOSE: %s", BC_SCP[k].name, BC_ROOM[room].name);
+        if (k == BC_S035)
+            for (i = 0; i < BC_MAX_UNITS; i++)
+                if (s->unit[i].alive && s->unit[i].type == BC_U_INSTANCE && s->unit[i].goal == 35) room = s->unit[i].room;
+        add_threat(t, &n, 2, room, buf);
+    }
+    for (r = 0; r < BC_ROOMS; r++) {
+        int ci = 0, inf = 0, riot = 0, goal = -1;
+        for (i = 0; i < BC_MAX_UNITS; i++) {
+            const bc_unit *u = &s->unit[i];
+            if (!u->alive || u->room != r || u->state == BC_ST_ARRIVING) continue;
+            if (u->type == BC_U_CI) { ci++; goal = u->goal; }
+            else if (u->type == BC_U_INSTANCE && u->goal != 35) inf++;
+            else if (u->type == BC_U_DCLASS && u->state == BC_ST_HOSTILE) riot++;
+        }
+        if (ci) {
+            snprintf(buf, sizeof buf, "CI x%d %s %s", ci, s->fight[r] ? "fighting in" : "in", BC_ROOM[r].name);
+            if (!s->fight[r] && goal >= 0 && goal != r && BC_ROOM[goal].kind != BC_K_GATE)
+                snprintf(buf, sizeof buf, "CI x%d %s > %s", ci, BC_ROOM[r].name, BC_ROOM[goal].name);
+            add_threat(t, &n, 2, r, buf);
+        }
+        if (inf) { snprintf(buf, sizeof buf, "Infected x%d in %s", inf, BC_ROOM[r].name); add_threat(t, &n, 2, r, buf); }
+        if (riot) { snprintf(buf, sizeof buf, "Riot: D-Class x%d in %s", riot, BC_ROOM[r].name); add_threat(t, &n, 1, r, buf); }
+    }
+    if (!s->power) add_threat(t, &n, 1, BC_R_ELEC, "Power failure: researcher to Electrical");
+    for (k = 0; k < BC_SCPS; k++)
+        if (s->scp[k].state == BC_CONTAINED && s->scp[k].integrity < 40 && k != BC_S914 && k != BC_S012) {
+            snprintf(buf, sizeof buf, "%s integrity %d%%: book upkeep", BC_SCP[k].name, s->scp[k].integrity);
+            add_threat(t, &n, 1, BC_SCP[k].cell, buf);
+        }
+    for (sev = 2; sev >= 1; sev--)
+        for (i = 0; i < n && m < BC_MAX_THREATS; i++)
+            if (t[i].severity == sev) out[m++] = t[i];
+    return m;
+}
+
+static int alert_row_h(const bc_app *app) { return big(app) ? 18 : 15; }
+
 /* ------------------------------------------------------------------ room orders menu */
 enum { MENU_CLOSE = 0, MENU_CCTV, MENU_ACT, MENU_BOOK, MENU_CANCEL, MENU_RESPOND, MENU_RECONTAIN, MENU_ARMORY };
 
@@ -342,6 +414,10 @@ static void layout(bc_app *app) {
             add_item(app, 2 + (n % cols) * bw, g.actY + (n / cols) * bh, bw - 2, bh - 2, BC_ITEM_TOP);
             n++;
             add_item(app, 2 + (n % cols) * bw, g.actY + (n / cols) * bh, bw - 2, bh - 2, BC_ITEM_LOCKDOWN);
+        } else if (app->tab == BC_TAB_ALERT) {
+            threat t[BC_MAX_THREATS];
+            int n = threats(&app->game, t), rh = alert_row_h(app), rows = (bottom - top - 12) / rh;
+            for (i = 0; i < n && i < rows; i++) add_item(app, 2, top + 12 + i * rh, W - 4, rh - 2, BC_ITEM_THREAT + i);
         } else if (app->tab == BC_TAB_TESTS) {
             int rh = board_row_h(app), y = top + BC_BOARD * rh + 4, bh = big(app) ? 22 : 18;
             for (i = 0; i < BC_BOARD; i++) add_item(app, 2, top + i * rh, W - 4, rh - 2, BC_ITEM_BOARD + i);
@@ -606,6 +682,12 @@ static void menu_pick(bc_app *app, int entry) {
 
 static void activate(bc_app *app, int id) {
     bc_state *s = &app->game;
+    if (id >= BC_ITEM_THREAT && id < BC_ITEM_THREAT + BC_MAX_THREATS) {
+        threat t[BC_MAX_THREATS];
+        int n = threats(s, t);
+        if (id - BC_ITEM_THREAT < n) bc_app_open_menu(app, t[id - BC_ITEM_THREAT].room);
+        return;
+    }
     if (id >= BC_ITEM_MENU && id < BC_ITEM_MENU + BC_MENU_MAX) {
         if (app->menuRoom >= 0 && id - BC_ITEM_MENU < app->menuCount) menu_pick(app, id - BC_ITEM_MENU);
         return;
@@ -1287,6 +1369,34 @@ static void draw_cctv(bc_app *app, bc_canvas *c, int strips, int feedY, int feed
     if (s->contaminated[room]) text_shadow(c, 8, k, "BIOHAZARD", C_RED, 1);
     if (BC_ROOM[room].kind == BC_K_CHECK && s->locked[room]) text_shadow(c, 8, k + 10, "CHECKPOINT SEALED", C_ORANGE, 1);
     if (BC_ROOM[room].kind == BC_K_TESLA) text_shadow(c, 8, k + 10, s->tesla[room] ? "TESLA ARMED" : "TESLA OFF", s->tesla[room] ? C_FOCUS : C_MUTED, 1);
+    {   /* test readout */
+        float progress;
+        int phase, slot = bc_test_in_room(s, room, bc_app_fraction(app), &progress, &phase), x = 8, y = k + 22;
+        if (strips) y = k + 12;
+        if (slot >= 0) {
+            const bc_sched *t = &s->sched[slot];
+            const bc_test_info *info = &BC_TEST[t->test];
+            int left = t->timer * BC_TICK_MINUTES;
+            snprintf(buf, sizeof buf, "%s %s", info->maintenance ? "PROCEDURE" : "TEST", BC_SCP[info->scp].name);
+            text_shadow(c, x, y, buf, C_CYAN, 1);
+            text_shadow(c, x, y + 10, info->name, C_TEXT, 1);
+            snprintf(buf, sizeof buf, "PHASE %d/4 %s", phase + 1, bc_test_phase_name(s, slot, phase));
+            text_shadow(c, x, y + 20, buf, C_MUTED, 1);
+            snprintf(buf, sizeof buf, "T-%02d:%02d", left / 60, left % 60);
+            text_shadow(c, x, y + 30, buf, C_FOCUS, 1);
+            if (info->scp == BC_S173 && phase == 2 && (app->frame / 3) % 2)
+                text_shadow(c, x + 48, y + 30, "EYES ON SCP-173", C_RED, 1);
+        } else {
+            int i;
+            for (i = 0; i < BC_SCHEDULE; i++)
+                if (s->sched[i].state == BC_SCH_GATHER && s->sched[i].room == room) {
+                    text_shadow(c, x, y, "PREPARING TEST", C_CYAN, 1);
+                    text_shadow(c, x, y + 10, BC_TEST[s->sched[i].test].name, C_TEXT, 1);
+                    text_shadow(c, x, y + 20, "Waiting for staff", C_MUTED, 1);
+                    break;
+                }
+        }
+    }
 }
 
 void bc_draw_top(bc_app *app, bc_canvas *c, int strips, int feedY, int feedH) {
@@ -1570,11 +1680,13 @@ static void draw_staff(bc_app *app, bc_canvas *c) {
         bc_fill(c, 2, y, W - 78, rh - 3, C_PANEL);
         bc_fill(c, 4, y + 3, 4, 4, UNIT_COLOR[k]);
         bc_text(c, 11, y + 1, names[k], C_TEXT, 1);
-        snprintf(buf, sizeof buf, "%d (%d free)", bc_count(s, k, -1), bc_count_free(s, k));
+        if (k == 3) snprintf(buf, sizeof buf, "%d (%d) %d/%d calls", bc_count(s, k, -1), bc_count_free(s, k), s->mtfCalls, BC_MTF_CALLS);
+        else snprintf(buf, sizeof buf, "%d (%d free)", bc_count(s, k, -1), bc_count_free(s, k));
         if (rh >= 20) bc_text(c, 11, y + 10, buf, C_MUTED, 1);
         else text_fit(c, 80, y + 1, W - 80 - 78, buf, C_MUTED);
         button(c, it, ok ? C_BUTTON : C_BG, ok ? C_EDGE : C_DIM, app->items[app->focus].id == BC_ITEM_HIRE + k);
-        snprintf(buf, sizeof buf, "%s $%d", k == 0 || k == 3 ? "HIRE 4" : "HIRE", bc_order_cost(s, BC_O_HIRE, k));
+        if (k == 3 && !s->mtfCalls) snprintf(buf, sizeof buf, "NONE TODAY");
+        else snprintf(buf, sizeof buf, "%s $%d", k == 0 ? "HIRE 4" : k == 3 ? "CALL 4" : "HIRE", bc_order_cost(s, BC_O_HIRE, k));
         text_center(c, it->x + it->w / 2, it->y + (it->h - 7) / 2, buf, ok ? C_TEXT : C_DIM, 1);
     }
     y = top + 12 + 4 * rh;
@@ -1594,6 +1706,33 @@ static void draw_staff(bc_app *app, bc_canvas *c) {
     y += 9;
     snprintf(buf, sizeof buf, "REPUTATION %d  DEATHS %d  BREACHES %d", s->reputation, s->totalDeaths, s->totalBreaches);
     if (y + 7 < footer_y(app)) text_fit(c, 3, y, W - 6, buf, s->reputation < 25 ? C_RED : C_MUTED);
+}
+
+static void draw_alert(bc_app *app, bc_canvas *c) {
+    threat t[BC_MAX_THREATS];
+    int n = threats(&app->game, t), i, top = header_h(app) + 3, shown = 0;
+    char buf[48];
+    snprintf(buf, sizeof buf, n ? "%d ACTIVE - tap one for its orders" : "ALL CLEAR", n);
+    bc_text(c, 4, top, buf, n ? C_ORANGE : C_GREEN, 1);
+    for (i = 0; i < app->itemCount; i++) {
+        const bc_item *it = &app->items[i];
+        int k = it->id - BC_ITEM_THREAT;
+        uint16_t col;
+        if (k < 0 || k >= n) continue;
+        col = t[k].severity == 2 ? C_RED : C_ORANGE;
+        button(c, it, C_BUTTON, i == app->focus ? C_FOCUS : C_EDGE, i == app->focus);
+        bc_fill(c, it->x + 1, it->y + 1, 4, it->h - 2, t[k].severity == 2 && (app->frame / 4) % 2 ? C_TEXT : col);
+        text_fit(c, it->x + 9, it->y + (it->h - 7) / 2, it->w - 14, t[k].text, t[k].severity == 2 ? C_TEXT : C_MUTED);
+        shown++;
+    }
+    if (shown < n) {
+        snprintf(buf, sizeof buf, "+%d more", n - shown);
+        bc_text(c, 4, footer_y(app) - 10, buf, C_MUTED, 1);
+    }
+    if (!n) {
+        bc_text(c, 4, top + 14, "No breaches, raids, riots or", C_MUTED, 1);
+        bc_text(c, 4, top + 24, "failing containment.", C_MUTED, 1);
+    }
 }
 
 static void draw_log(bc_app *app, bc_canvas *c) {
@@ -1715,7 +1854,11 @@ static void draw_play(bc_app *app, bc_canvas *c) {
             int tab = it->id - BC_ITEM_TAB, on = tab == app->tab;
             button(c, it, on ? C_SELECT : C_BUTTON, on ? C_GREEN : C_EDGE, i == app->focus);
             text_center(c, it->x + it->w / 2, it->y + (it->h - 7) / 2, TAB_NAME[tab], on ? C_GREEN : C_MUTED, 1);
-            if (tab == BC_TAB_SITE && bc_breaches(&app->game) && (app->frame / 4) % 2) bc_fill(c, it->x + 2, it->y + 2, 3, 3, C_RED);
+            if (tab == BC_TAB_ALERT) {
+                threat t[BC_MAX_THREATS];
+                int n = threats(&app->game, t);
+                if (n && (t[0].severity == 1 || (app->frame / 4) % 2)) bc_fill(c, it->x + 2, it->y + 2, 3, 3, t[0].severity == 2 ? C_RED : C_ORANGE);
+            }
         } else if (it->id == BC_ITEM_SPEED) {
             button(c, it, app->speed ? C_BUTTON : BC_RGB(70, 50, 24), app->speed ? C_EDGE : C_ORANGE, i == app->focus);
             text_center(c, it->x + it->w / 2, it->y + (it->h - 7) / 2, speed_label(app->speed), app->speed ? C_TEXT : C_ORANGE, 1);
@@ -1723,6 +1866,7 @@ static void draw_play(bc_app *app, bc_canvas *c) {
     }
     switch (app->tab) {
     case BC_TAB_SITE: draw_site(app, c); break;
+    case BC_TAB_ALERT: draw_alert(app, c); break;
     case BC_TAB_TESTS: draw_tests(app, c); break;
     case BC_TAB_PLAN: draw_plan(app, c); break;
     case BC_TAB_STAFF: draw_staff(app, c); break;

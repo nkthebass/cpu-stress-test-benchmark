@@ -88,6 +88,15 @@ static void security_tests(void) {
     assert(responders > 0 && fights > 0);
     assert(raidsBeaten >= 15);
     assert(hunts >= 15);
+    /* MTF call-ins: BC_MTF_CALLS a day, refilled each morning */
+    bc_init(&s, 4242);
+    s.funds = 5000;
+    for (t = 0; t < BC_MTF_CALLS; t++) assert(bc_order(&s, BC_O_HIRE, BC_U_MTF, 0));
+    assert(!bc_order_ok(&s, BC_O_HIRE, BC_U_MTF, 0));
+    while (s.status == BC_RUNNING) bc_tick(&s);
+    assert(bc_order(&s, BC_O_NEXTDAY, 0, 0));
+    assert(s.mtfCalls == BC_MTF_CALLS && bc_order_ok(&s, BC_O_HIRE, BC_U_MTF, 0));
+    printf("mtf: %d call-ins a day, refilled at dawn\n", BC_MTF_CALLS);
 }
 
 int main(int argc, char **argv) {

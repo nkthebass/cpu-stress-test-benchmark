@@ -197,6 +197,26 @@ static void cam(bc_app *app, const char *dir, int room, const char *name) {
     shot(app, dir, name, 256, 192);
 }
 
+/* Put a test on camera: slot 7 runs `test` with free staff pulled into its room. */
+static void stage_test(bc_app *app, int test, int timer) {
+    bc_state *g = &app->game;
+    bc_sched *t = &g->sched[BC_SCHEDULE - 1];
+    int room = bc_test_room(test), type, i;
+    for (i = 0; i < BC_MAX_UNITS; i++)
+        if (g->unit[i].task == BC_SCHEDULE - 1) { g->unit[i].task = -1; g->unit[i].state = BC_ST_IDLE; g->unit[i].room = g->unit[i].home; }
+    t->state = BC_SCH_RUNNING; t->test = (uint8_t)test; t->room = (uint8_t)room; t->timer = (int16_t)timer;
+    for (type = 0; type < 4; type++) {
+        int need = BC_TEST[test].need[type];
+        for (i = 0; i < BC_MAX_UNITS && need; i++) {
+            bc_unit *u = &g->unit[i];
+            if (u->alive && u->type == type && u->state == BC_ST_IDLE && u->task < 0 && !u->mole) {
+                u->task = BC_SCHEDULE - 1; u->state = BC_ST_TASK; u->room = u->dest = (uint8_t)room; need--;
+            }
+        }
+    }
+    for (i = 0; i < BC_MAX_UNITS; i++) app->prevRoom[i] = g->unit[i].room;
+}
+
 int main(int argc, char **argv) {
     const char *dir = argc > 1 ? argv[1] : ".";
     static bc_app app;
@@ -248,6 +268,24 @@ int main(int argc, char **argv) {
     cam(&app, dir, BC_R_BARRACKS, "cam_barracks");
     cam(&app, dir, BC_R_SECURITY, "cam_security");
     cam(&app, dir, BC_R_OFFICES, "cam_offices");
+    cam(&app, dir, BC_R_CELL914, "cam_914");
+    {
+        static const struct { int test, timer; const char *name; } tests[] = {
+            {0, 3, "test_clean_a"}, {0, 2, "test_clean_b"}, {1, 2, "test_blink"}, {1, 4, "test_blink_brief"},
+            {4, 2, "test_049_interview"}, {5, 3, "test_049_cure"}, {9, 3, "test_939_record"},
+        };
+        int k, saved = app.game.scp[BC_S173].state, savedRoom = app.game.scp[BC_S173].room;
+        app.game.scp[BC_S173].state = BC_CONTAINED; app.game.scp[BC_S173].room = BC_R_CELL173;
+        for (k = 0; k < (int)(sizeof tests / sizeof tests[0]); k++) {
+            stage_test(&app, tests[k].test, tests[k].timer);
+            app.frame = 7 + k * 3;
+            cam(&app, dir, bc_test_room(tests[k].test), tests[k].name);
+        }
+        app.game.sched[BC_SCHEDULE - 1].state = BC_SCH_EMPTY;
+        stage_test(&app, 0, 0);
+        app.game.sched[BC_SCHEDULE - 1].state = BC_SCH_EMPTY;
+        app.game.scp[BC_S173].state = saved; app.game.scp[BC_S173].room = savedRoom;
+    }
     /* a CI raid and an infected room */
     {
         bc_unit *u = &app.game.unit[BC_MAX_UNITS - 1];

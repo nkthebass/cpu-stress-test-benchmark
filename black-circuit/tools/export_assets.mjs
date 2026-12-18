@@ -8,7 +8,7 @@ import vm from "node:vm";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const builders = readFileSync(join(root, "tools/models.js"), "utf8");
-const IMPORTED = {scp173: JSON.parse(readFileSync(join(root, "tools/imported/scp173.json"), "utf8"))};
+const IMPORTED = Object.fromEntries(["scp173", "scp914"].map(n => [n, JSON.parse(readFileSync(join(root, `tools/imported/${n}.json`), "utf8"))]));
 const sandbox = {Math, Uint8Array, Array, Object, String, IMPORTED};
 vm.createContext(sandbox);
 vm.runInContext(builders + `

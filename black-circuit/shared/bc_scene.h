@@ -17,6 +17,11 @@ typedef struct {
 /* prevRoom: unit rooms before the last tick (walk-ins), or 0.
    fraction: 0-1 progress through the current tick. Most important actors come first. */
 int bc_scene_actors(const bc_state *s, int room, const uint8_t *prevRoom, int frame, float fraction, bc_actor *out);
+/* A test running in a room: its schedule slot (or -1), progress 0-1 and phase 0-3
+   (prepare, approach, the test itself, withdraw/record). */
+int bc_test_in_room(const bc_state *s, int room, float fraction, float *progress, int *phase);
+/* Caption for a test phase, e.g. "SUBJECT APPROACHES". */
+const char *bc_test_phase_name(const bc_state *s, int slot, int phase);
 /* Door slab shown on this camera? */
 int bc_room_door_shut(const bc_state *s, int room);
 

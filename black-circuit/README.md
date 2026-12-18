@@ -21,7 +21,8 @@ Containment and Entrance zones of *SCP - Containment Breach* (CC BY-SA 3.0):
 Gate A and B, offices, the Director's office, cafeteria, medical bay, MTF
 barracks, server farm, electrical, security, three tesla gates, two
 checkpoints, warheads, testing rooms, the D-Class cells, storage and the
-containment cells of SCP-173, 049, 106, 939, 008, 914, 079, 012 and 035.
+containment cells of SCP-173, 049, 106, 939, 008, 914, 079, 012 and 035
+(SCP-914 is the machine from SCP:CB's 914 room, shown in its chamber).
 
 | SCP | When it breaches | How to handle it |
 |-----|------------------|------------------|
@@ -51,6 +52,16 @@ breach costs reputation; at zero the O5 Council relieves you.
   (rifles, then body armour).
 - Every breach posts a one-line recontainment hint, also shown in the room's
   details and orders.
+- ALERT tab: every active threat (loose SCPs, CI teams, infected, riots,
+  power failure, failing containment), major ones first. Tap one to open that
+  room's orders.
+- MTF call-ins: the O5 Council sends two squads a day; a squad lands at
+  Gate A 30 minutes after the call.
+- Tests on camera: the people booked for a test act it out in four phases
+  (briefing, approach, the test itself, withdrawal and notes), with the test,
+  phase and time left on the feed. Guards cover the anomaly from both sides,
+  researchers take notes, and cleaning crews work around SCP-173 under an
+  EYES ON warning.
 - Wounded staff heal overnight, or an hour at a time in the Medical Bay.
 - Map: muzzle flashes mark rooms with a firefight.
 
@@ -60,7 +71,7 @@ breach costs reputation; at zero the O5 Council relieves you.
   orange, researchers white, guards blue (white suits and yellow visors on camera), MTF yellow (dark tactical gear), CI pink, infected green),
   loose SCPs, sealed checkpoints, tesla gates, contamination and running tests.
   Press X (or the CCTV button) for the selected room's 3D camera feed.
-- **Bottom screen**, five tabs:
+- **Bottom screen**, six tabs (ALERT is described above):
   - SITE: a minimap to pick a room, its occupants and status, and orders:
     send D-Class, researchers, guards or MTF; recall; background check; lock a
     checkpoint; arm a tesla; decontaminate; femur breaker; site lockdown.

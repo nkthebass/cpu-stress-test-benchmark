@@ -1084,6 +1084,7 @@ static void start_day(bc_state *s) {
         if (u->alive && u->type <= BC_U_MTF && u->state != BC_ST_HOSTILE) u->hp = HP[u->type]; /* wounds heal overnight */
     }
     s->deconReady = s->femurReady = 0;
+    s->mtfCalls = BC_MTF_CALLS;
     refresh_board(s);
     plan_raid(s);
     say(s, BC_TONE_INFO, BC_CUE_ANNOUNCE, "Day %d. Good morning, Director.", s->day);
@@ -1230,6 +1231,7 @@ int bc_order_ok(const bc_state *s, int order, int a, int b) {
         int free = 0;
         if (a < 0 || a > BC_U_MTF) return 0;
         for (i = 0; i < BC_MAX_UNITS; i++) free += !s->unit[i].alive;
+        if (a == BC_U_MTF && s->mtfCalls <= 0) return 0;
         return s->funds >= bc_order_cost(s, order, a) && free >= 8;
     }
     case BC_O_SCHEDULE:
@@ -1288,11 +1290,16 @@ int bc_order(bc_state *s, int order, int a, int b) {
             bc_unit *u = spawn(s, a, gate);
             if (!u) break;
             u->state = BC_ST_ARRIVING;
-            u->arrive = (int16_t)(s->tick + (a == BC_U_MTF ? 1 : a == BC_U_DCLASS ? 3 : 2));
+            u->arrive = (int16_t)(s->tick + (a == BC_U_MTF ? 3 : a == BC_U_DCLASS ? 3 : 2));
             if ((a == BC_U_RESEARCHER || a == BC_U_GUARD) && s->day >= 3 && rnd(s, 100) < 12) u->mole = 1;
         }
-        say(s, BC_TONE_INFO, BC_CUE_CLICK, a == BC_U_DCLASS ? "D-Class transfer (4) inbound to Gate B." :
-            a == BC_U_MTF ? "MTF Epsilon-11 squad inbound to Gate A." : "New %s inbound to Gate A.", bc_unit_name(a));
+        if (a == BC_U_MTF) {
+            s->mtfCalls--;
+            say(s, BC_TONE_INFO, BC_CUE_ANNOUNCE, "MTF squad inbound to Gate A in 30 min. Call-ins left: %d.", s->mtfCalls);
+        } else {
+            say(s, BC_TONE_INFO, BC_CUE_CLICK, a == BC_U_DCLASS ? "D-Class transfer (4) inbound to Gate B." : "New %s inbound to Gate A.",
+                bc_unit_name(a));
+        }
         break;
     }
     case BC_O_SCHEDULE:

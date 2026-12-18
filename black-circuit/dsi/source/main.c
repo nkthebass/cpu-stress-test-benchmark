@@ -6,7 +6,7 @@
  * between two 24 px status strips in the same bitmap.
  * Bottom screen: the shared console UI as a 16-bit bitmap on the sub engine.
  *
- * VRAM: A = textures (62 x 2 KB, 4bpp), F = texture palettes,
+ * VRAM: A = textures (63 x 2 KB, 4bpp; 64 fit), F = texture palettes,
  *       B = main BG bitmap, C = sub BG bitmap.
  *
  * The ARM9 has no FPU, so actors are posed by the geometry engine (one matrix

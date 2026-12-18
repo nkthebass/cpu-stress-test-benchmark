@@ -6,7 +6,10 @@ texture chart, so the triangles can stay a soup (no shared seams). The
 texture is reduced to 64x64. Output: tools/imported/<name>.json, which
 export_assets.mjs reads.
 
-Usage: python tools/import_models.py <SCP-CB folder>
+SCP-914 is cut out of its room mesh (machineroom_opt.rmesh) and its textures
+packed into one 64x64 atlas.
+
+Usage: python tools/import_models.py <SCP-CB folder> [model names]
 """
 import json
 import os
@@ -18,6 +21,7 @@ from PIL import Image
 
 sys.path.insert(0, os.path.dirname(__file__))
 import b3d  # noqa: E402
+import rmesh  # noqa: E402
 
 MODELS = [
     # name, file, texture, target triangles, height in world units, yaw offset
@@ -122,15 +126,118 @@ def import_model(root, name, path, texture, target, height, yaw):
     }
 
 
+# SCP-914 is part of its room mesh: cut the machine out of the room and pack its
+# textures into one 64x64 atlas. Cells: (x, y, w, h) in atlas pixels.
+MACHINE_914 = {
+    "file": "GFX/map/machineroom_opt.rmesh",
+    "box": ((-490, 490), (-5, 470), (370, 900)),  # x, y, z in room units
+    "skip": {"concretefloor.jpg", "whitewall.jpg", "white.jpg", "ceiling.jpg", "2_office_lamps_dif.jpg",
+             "misc.jpg", "navtexture.jpg"},
+    "atlas": {
+        "dirtymetal.jpg": (0, 0, 32, 32), "crtbev.jpg": (0, 0, 32, 32), "door.jpg": (32, 0, 32, 32),
+        "gears.jpg": (0, 32, 32, 32), "914panel.jpg": (32, 32, 32, 16), "914labels.jpg": (32, 48, 32, 16),
+    },
+    "minArea": 150,  # room units squared: drops bolts and trim before decimating
+    "target": 360,
+    "width": 6.2,  # world units across the booth posts
+    "brighten": 1.45,
+    "flipWinding": False,  # room meshes wind the other way from the .b3d models
+}
+
+
+def import_914(root, spec):
+    surfaces = rmesh.read(os.path.join(root, spec["file"]))
+    (x0, x1), (y0, y1), (z0, z1) = spec["box"]
+    atlas = Image.new("RGB", (64, 64))
+    for name, (ax, ay, aw, ah) in spec["atlas"].items():
+        img = Image.open(os.path.join(root, "GFX/map", name)).convert("RGB").resize((aw, ah), Image.LANCZOS)
+        atlas.paste(img, (ax, ay))
+    atlas = Image.eval(atlas, lambda v: min(255, int(v * spec["brighten"])))
+    pos, tri_uv = [], []
+    for s in surfaces:
+        tex = s["textures"][1] or s["textures"][0]
+        if tex in spec["skip"] or tex not in spec["atlas"]:
+            continue
+        ax, ay, aw, ah = spec["atlas"][tex]
+        for t in s["tris"]:
+            P = np.array([s["verts"][k][:3] for k in t])
+            c = P.mean(0)
+            if not (x0 < c[0] < x1 and y0 < c[1] < y1 and z0 < c[2] < z1):
+                continue
+            if np.linalg.norm(np.cross(P[1] - P[0], P[2] - P[0])) / 2 < spec["minArea"]:
+                continue
+            uv = np.array([s["verts"][k][3:5] for k in t])
+            uv = np.clip(uv - np.floor(uv.mean(0)), 0, 1)  # one tile of the source texture
+            uv = np.stack([(ax + .5 + uv[:, 0] * (aw - 1)) / 64, (ay + .5 + uv[:, 1] * (ah - 1)) / 64], 1)
+            pos.append(P)
+            tri_uv.append(uv)
+    P = np.array(pos, dtype=np.float64)
+    TUV = np.array(tri_uv)
+    # Blitz3D is left-handed: flip z (and the winding) so the control panel faces +z, toward the camera
+    P[:, :, 2] = -P[:, :, 2]
+    if spec.get("flipWinding", True):
+        P = P[:, [0, 2, 1]]
+        TUV = TUV[:, [0, 2, 1]]
+    lo, hi = P.reshape(-1, 3).min(0), P.reshape(-1, 3).max(0)
+    scale = spec["width"] / (hi[0] - lo[0])
+    P = (P - [(lo[0] + hi[0]) / 2, lo[1], (lo[2] + hi[2]) / 2]) * scale
+    # weld vertices for the decimator
+    flat = P.reshape(-1, 3).round(4)
+    V, inverse = np.unique(flat, axis=0, return_inverse=True)
+    T = inverse.reshape(-1, 3)
+    simp = pyfqmr.Simplify()
+    simp.setMesh(V, T)
+    simp.simplify_mesh(target_count=spec["target"], aggressiveness=7, max_iterations=400, preserve_border=False, verbose=False)
+    DV, DT, _ = simp.getMesh()
+    A, B, C = P[:, 0], P[:, 1], P[:, 2]
+    centres = P.mean(1)
+    out = []
+    for tri in DT:
+        Q = DV[tri]
+        centroid = Q.mean(0)
+        near = np.argsort(((centres - centroid) ** 2).sum(1))[:24]
+        best, best_d = near[0], 1e9
+        for i in near:
+            q, _ = closest_point_tri(centroid, A[i], B[i], C[i])
+            d = ((q - centroid) ** 2).sum()
+            if d < best_d:
+                best, best_d = i, d
+        cell = np.floor(TUV[best].mean(0) * 2)  # atlas quadrant of the nearest source surface
+        uvs = []
+        for p in Q:
+            choice_d, choice_uv = 1e9, TUV[best].mean(0)
+            for i in near:
+                if (np.floor(TUV[i].mean(0) * 2) != cell).any():
+                    continue
+                q, bc = closest_point_tri(p, A[i], B[i], C[i])
+                d = ((q - p) ** 2).sum()
+                if d < choice_d:
+                    choice_d, choice_uv = d, bc[0] * TUV[i][0] + bc[1] * TUV[i][1] + bc[2] * TUV[i][2]
+            uvs.append(choice_uv)
+        out.append({"p": Q.round(4).tolist(), "uv": np.array(uvs).round(4).tolist()})
+    return {
+        "name": "scp914",
+        "source": spec["file"],
+        "texture": [list(p) for p in np.asarray(atlas).reshape(-1, 3).tolist()],
+        "triangles": out,
+        "originalTriangles": int(len(P)),
+    }
+
+
 def main():
     root = sys.argv[1]
+    only = sys.argv[2:]
     outdir = os.path.join(os.path.dirname(__file__), "imported")
     os.makedirs(outdir, exist_ok=True)
-    for spec in MODELS:
-        data = import_model(root, *spec)
-        with open(os.path.join(outdir, spec[0] + ".json"), "w") as f:
+    jobs = [(spec[0], lambda spec=spec: import_model(root, *spec)) for spec in MODELS]
+    jobs.append(("scp914", lambda: import_914(root, MACHINE_914)))
+    for name, job in jobs:
+        if only and name not in only:
+            continue
+        data = job()
+        with open(os.path.join(outdir, name + ".json"), "w") as f:
             json.dump(data, f, separators=(",", ":"))
-        print(spec[0], data["originalTriangles"], "->", len(data["triangles"]), "triangles")
+        print(name, data["originalTriangles"], "->", len(data["triangles"]), "triangles")
 
 
 if __name__ == "__main__":

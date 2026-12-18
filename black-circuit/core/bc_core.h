@@ -166,6 +166,7 @@ enum {
 enum { BC_COST_D = 40, BC_COST_RESEARCHER = 60, BC_COST_GUARD = 50, BC_COST_MTF = 260,
        BC_COST_DECON = 35, BC_COST_CHECK = 15, BC_COST_FEMUR = 0, BC_COST_ARMORY = 200 };
 #define BC_ARMORY_MAX 2
+#define BC_MTF_CALLS 2  /* MTF squads the O5 Council will send per day */
 
 /* ------------------------------------------------------------------ state */
 enum { BC_RUNNING = 0, BC_DAY_OVER, BC_WON, BC_LOST };
@@ -184,6 +185,7 @@ typedef struct {
     uint8_t fight[BC_ROOMS];     /* shots fired there this tick */
     int armory;                  /* guard weapon tier, 0-BC_ARMORY_MAX */
     int captured;                /* CI agents taken alive */
+    int mtfCalls;                /* MTF call-ins left today */
     int16_t deconReady, femurReady, nextSpread, raidAt, nextNumber;
     bc_scp scp[BC_SCPS];
     bc_unit unit[BC_MAX_UNITS];

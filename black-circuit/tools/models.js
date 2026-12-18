@@ -120,7 +120,7 @@ const roomSigns=[
 ];
 /* A photo texture used as is (imported models): 64x64 RGB, lit like the other surfaces. */
 function image(rgb){return {image:rgb,repeat:1,emissive:0,sign:false};}
-const imported={scp173:image(IMPORTED.scp173.texture)};
+const imported={scp173:image(IMPORTED.scp173.texture),scp914:image(IMPORTED.scp914.texture)};
 const surfaces=[...Object.values(mat),...roomSigns,...Object.values(imported)];
 surfaces.forEach((surface,index)=>surface.id=index);
 const surfaceNames=[...Object.keys(mat),...roomSigns.map((_,i)=>"sign"+i),...Object.keys(imported)];
@@ -508,6 +508,12 @@ function limbs(uniform,hands,boots,guard){
 }
 function model(type){
   const body=[];
+  if(type==="machine914"){
+    /* SCP-914 cut from SCP - Containment Breach's machine room (CC BY-SA 3.0) by tools/import_models.py. */
+    for(const t of IMPORTED.scp914.triangles)
+      body.push({points:t.p.map((q,i)=>[q[0],q[1],q[2],t.uv[i][0],t.uv[i][1]]),surface:imported.scp914});
+    return {body,legs:[],arms:[]};
+  }
   if(type==="scp"){
     /* SCP-173 from SCP - Containment Breach (CC BY-SA 3.0), decimated by tools/import_models.py. */
     for(const t of IMPORTED.scp173.triangles)
@@ -649,7 +655,7 @@ function human(type,body){
   const {legs,arms}=limbs(uniform,guard?mat.dark:skin,mat.rubber,guard);
   return {body,legs,arms};
 }
-const MODEL_ORDER=["scp","person","guard","doctor","hound","old","instance","researcher","mtf","ci","host"];
+const MODEL_ORDER=["scp","person","guard","doctor","hound","old","instance","researcher","mtf","ci","host","machine914"];
 const models=Object.fromEntries(MODEL_ORDER.map(type=>[type,model(type)]));
 function puddle(){
   const mesh=[];
