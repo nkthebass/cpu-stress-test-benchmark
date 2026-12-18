@@ -36,6 +36,7 @@ static const uint16_t UNIT_COLOR[BC_UNIT_TYPES] = {
     BC_RGB(235, 240, 235), /* researcher */
     BC_RGB(90, 150, 255),  /* guard */
     BC_RGB(255, 210, 40),  /* MTF */
+    BC_RGB(190, 150, 255), /* containment specialist */
     BC_RGB(255, 60, 160),  /* CI */
     BC_RGB(120, 230, 70),  /* SCP-008 instance */
 };
@@ -115,9 +116,18 @@ static const char *const HELP[] = {
     " first. Tap one for its orders.",
     "STAFF: hire, payroll, SCP status.",
     " MTF: 2 call-ins a day, 30 min out.",
+    " Specialists (hazmat) crew the",
+    " Keter and 008 upkeep jobs.",
     "",
-    "Upkeep jobs restore containment",
-    "integrity. Low integrity breaks.",
+    "Each SCP has an upkeep job on a",
+    "schedule (173 cleaning, 939 cell",
+    "rotation, 049 carcass, 035 case,",
+    "079 isolation check...). DUE jobs",
+    "top the board; a LATE one costs",
+    "integrity every day, Keter most.",
+    "Low integrity breaks containment.",
+    "SCP-173 cleaning: 2 guards watch,",
+    " or it moves.",
     "SCP-173: keep 2+ people in sight.",
     "SCP-106: LURE (Recall Protocol):",
     " a D-Class on the PA draws it in.",
@@ -133,7 +143,7 @@ static const char *const HELP[] = {
     " Security. CI can surrender.",
     "",
     "MAP DOTS: D orange, R white,",
-    " Guard blue, MTF yellow,",
+    " Guard blue, MTF yellow, CS purple,",
     " CI pink, infected green.",
     "",
     "HOLD a room on the map (or press",
@@ -317,8 +327,13 @@ static int threats(const bc_state *s, threat *out) {
     }
     if (!s->power) add_threat(t, &n, 1, BC_R_ELEC, "Power failure: researcher to Electrical");
     for (k = 0; k < BC_SCPS; k++)
-        if (s->scp[k].state == BC_CONTAINED && s->scp[k].integrity < 40 && k != BC_S914 && k != BC_S012) {
-            snprintf(buf, sizeof buf, "%s integrity %d%%: book upkeep", BC_SCP[k].name, s->scp[k].integrity);
+        if (s->scp[k].state == BC_CONTAINED && k != BC_S914 && k != BC_S012) {
+            if (bc_upkeep_days(s, k) < 0)
+                snprintf(buf, sizeof buf, "%s upkeep LATE: %s", BC_SCP[k].name, BC_TEST[bc_upkeep_job(k)].name);
+            else if (s->scp[k].integrity < 40)
+                snprintf(buf, sizeof buf, "%s integrity %d%%: book upkeep", BC_SCP[k].name, s->scp[k].integrity);
+            else
+                continue;
             add_threat(t, &n, 1, BC_SCP[k].cell, buf);
         }
     for (sev = 2; sev >= 1; sev--)
@@ -432,8 +447,8 @@ static void layout(bc_app *app) {
                 if (app->game.sched[i].state == BC_SCH_PENDING || app->game.sched[i].state == BC_SCH_GATHER)
                     add_item(app, W - 40, top + i * rh + 1, 38, rh - 3, BC_ITEM_SCHED + i);
         } else if (app->tab == BC_TAB_STAFF) {
-            int rh = big(app) ? 22 : 18;
-            for (i = 0; i < 4; i++) add_item(app, W - 74, top + 10 + i * rh, 72, rh - 3, BC_ITEM_HIRE + i);
+            int rh = big(app) ? 21 : 16;
+            for (i = 0; i < BC_CREW; i++) add_item(app, W - 74, top + 10 + i * rh, 72, rh - 3, BC_ITEM_HIRE + i);
         } else if (app->tab == BC_TAB_LOG) {
             add_item(app, W - 30, top, 28, 24, BC_ITEM_LOG_UP);
             add_item(app, W - 30, bottom - 24, 28, 24, BC_ITEM_LOG_DOWN);
@@ -707,7 +722,7 @@ static void activate(bc_app *app, int id) {
         pick_board(app, id - BC_ITEM_BOARD);
     } else if (id >= BC_ITEM_SCHED && id < BC_ITEM_SCHED + BC_SCHEDULE) {
         order(app, BC_O_CANCEL, id - BC_ITEM_SCHED, 0);
-    } else if (id >= BC_ITEM_HIRE && id < BC_ITEM_HIRE + 4) {
+    } else if (id >= BC_ITEM_HIRE && id < BC_ITEM_HIRE + BC_CREW) {
         order(app, BC_O_HIRE, id - BC_ITEM_HIRE, 0);
     } else {
         switch (id) {
@@ -1300,9 +1315,9 @@ static void draw_map(bc_app *app, bc_canvas *c) {
         const bc_room_info *r = &BC_ROOM[app->room];
         bc_fill(c, 0, H - fh, W, fh, C_PANEL);
         room_counts(s, app->room, counts, &rioters);
-        snprintf(buf, sizeof buf, "%s  D%d R%d G%d MTF%d%s", r->name, counts[0], counts[1], counts[2], counts[3],
-                 counts[4] + counts[5] + rioters ? "  HOSTILE" : "");
-        bc_text(c, 4, y, buf, counts[4] + counts[5] + rioters ? C_ORANGE : C_GREEN, 1);
+        snprintf(buf, sizeof buf, "%s  D%d R%d G%d M%d S%d%s", r->name, counts[0], counts[1], counts[2], counts[3], counts[4],
+                 counts[BC_U_CI] + counts[BC_U_INSTANCE] + rioters ? "  HOSTILE" : "");
+        bc_text(c, 4, y, buf, counts[BC_U_CI] + counts[BC_U_INSTANCE] + rioters ? C_ORANGE : C_GREEN, 1);
         draw_ticker(app, c, 4, y + 10, W - 8);
     }
 }
@@ -1343,11 +1358,12 @@ static void draw_cctv(bc_app *app, bc_canvas *c, int strips, int feedY, int feed
     room_counts(s, room, counts, &rioters);
     {
         int y = strips ? feedY + feedH + 3 : H - 30, x = strips ? 4 : 8;
-        snprintf(buf, sizeof buf, "D%d R%d G%d MTF%d", counts[0], counts[1], counts[2], counts[3]);
+        snprintf(buf, sizeof buf, counts[BC_U_SPECIALIST] ? "D%d R%d G%d MTF%d CS%d" : "D%d R%d G%d MTF%d", counts[0], counts[1], counts[2],
+                 counts[3], counts[BC_U_SPECIALIST]);
         put(c, x, y, buf, C_GREEN, 1);
         buf[0] = 0;
-        if (counts[4]) snprintf(buf + strlen(buf), sizeof buf - strlen(buf), " CI %d", counts[4]);
-        if (counts[5]) snprintf(buf + strlen(buf), sizeof buf - strlen(buf), " INFECTED %d", counts[5]);
+        if (counts[BC_U_CI]) snprintf(buf + strlen(buf), sizeof buf - strlen(buf), " CI %d", counts[BC_U_CI]);
+        if (counts[BC_U_INSTANCE]) snprintf(buf + strlen(buf), sizeof buf - strlen(buf), " INFECTED %d", counts[BC_U_INSTANCE]);
         if (rioters) snprintf(buf + strlen(buf), sizeof buf - strlen(buf), " RIOT %d", rioters);
         for (k = 0; k < BC_SCPS; k++)
             if (s->scp[k].room == room && s->scp[k].state == BC_BREACHED)
@@ -1463,6 +1479,12 @@ static void act_label(const bc_app *app, int act, const char **title, char *sub,
     }
 }
 
+static void upkeep_text(int days, char *out, size_t size) {
+    if (days < 0) snprintf(out, size, "UPKEEP LATE %d day%s", -days, days == -1 ? "" : "s");
+    else if (days == 0) snprintf(out, size, "UPKEEP DUE TODAY");
+    else snprintf(out, size, "Upkeep due in %d day%s", days, days == 1 ? "" : "s");
+}
+
 static void draw_site(bc_app *app, bc_canvas *c) {
     const bc_state *s = &app->game;
     site_layout g = site_geometry(app);
@@ -1495,11 +1517,11 @@ static void draw_site(bc_app *app, bc_canvas *c) {
     text_fit(c, x, y, cols * 6, ZONE_NAME[r->zone], C_MUTED);
     y += 10;
     room_counts(s, app->room, counts, &rioters);
-    snprintf(buf, sizeof buf, "D%d R%d G%d MTF%d", counts[0], counts[1], counts[2], counts[3]);
+    snprintf(buf, sizeof buf, "D%d R%d G%d M%d S%d", counts[0], counts[1], counts[2], counts[3], counts[4]);
     text_fit(c, x, y, cols * 6, buf, C_TEXT);
     y += 9;
-    if (counts[4] + counts[5] + rioters) {
-        snprintf(buf, sizeof buf, "HOSTILE CI%d INF%d RIOT%d", counts[4], counts[5], rioters);
+    if (counts[BC_U_CI] + counts[BC_U_INSTANCE] + rioters) {
+        snprintf(buf, sizeof buf, "HOSTILE CI%d INF%d RIOT%d", counts[BC_U_CI], counts[BC_U_INSTANCE], rioters);
         text_fit(c, x, y, cols * 6, buf, C_RED);
         y += 9;
     }
@@ -1524,10 +1546,17 @@ static void draw_site(bc_app *app, bc_canvas *c) {
         y += 8;
         bar(c, x, y, cols * 6 - 4, 3, p->integrity, integrity_color(p->integrity));
         y += 5;
+        if (bc_upkeep_job(r->scp) >= 0 && p->state == BC_CONTAINED) {
+            int days = bc_upkeep_days(s, r->scp);
+            upkeep_text(days, buf, sizeof buf);
+            text_fit(c, x, y, cols * 6, buf, days < 0 ? C_RED : days == 0 ? C_ORANGE : C_MUTED);
+            y += 9;
+        }
     }
     if (s->contaminated[app->room]) { text_fit(c, x, y, cols * 6, "CONTAMINATED: SCP-008", C_RED); y += 9; }
     if (r->kind == BC_K_CHECK) {
-        text_fit(c, x, y, cols * 6, s->locked[app->room] == BC_LOCK_ALERT ? "Checkpoint LOCKDOWN (cards)" : s->locked[app->room] ? "Checkpoint SEALED" : "Checkpoint open",
+        text_fit(c, x, y, cols * 6, s->locked[app->room] == BC_LOCK_ALERT ? "Checkpoint LOCKDOWN (cards)" : s->locked[app->room] == BC_LOCK_079 ? "Checkpoint held by SCP-079"
+                 : s->locked[app->room] ? "Checkpoint SEALED" : "Checkpoint open",
                  s->locked[app->room] ? C_ORANGE : C_MUTED);
         y += 9;
     }
@@ -1570,10 +1599,10 @@ static void draw_site(bc_app *app, bc_canvas *c) {
 }
 
 static void need_text(const bc_test_info *t, char *out, size_t size) {
-    static const char *const tag[4] = {"D", "R", "G", "M"};
+    static const char *const tag[BC_CREW] = {"D", "R", "G", "M", "S"};
     int k;
     out[0] = 0;
-    for (k = 0; k < 4; k++)
+    for (k = 0; k < BC_CREW; k++)
         if (t->need[k]) snprintf(out + strlen(out), size - strlen(out), "%s%d ", tag[k], t->need[k]);
 }
 
@@ -1588,9 +1617,13 @@ static void draw_tests(bc_app *app, bc_canvas *c) {
             const bc_board_item *b = &s->board[slot];
             const bc_test_info *t = &BC_TEST[b->test];
             int picked = slot == app->boardPick, blocked = s->scp[t->scp].state != BC_CONTAINED;
-            uint16_t col = b->used ? C_DIM : t->maintenance ? C_CYAN : C_TEXT;
+            int days = t->maintenance ? bc_upkeep_days(s, t->scp) : 99;
+            uint16_t col = b->used ? C_DIM : !t->maintenance ? C_TEXT : days < 0 ? C_RED : days == 0 ? C_ORANGE : C_CYAN;
             button(c, it, picked ? C_SELECT : C_BUTTON, picked ? C_GREEN : C_EDGE, i == app->focus);
-            snprintf(buf, sizeof buf, "%s %s%s", BC_SCP[t->scp].name + 4, t->maintenance ? "UPKEEP: " : "", t->name);
+            if (t->maintenance)
+                snprintf(buf, sizeof buf, "%s %s: %s", BC_SCP[t->scp].name + 4, days < 0 ? "LATE" : days == 0 ? "DUE" : "UPKEEP", t->name);
+            else
+                snprintf(buf, sizeof buf, "%s %s", BC_SCP[t->scp].name + 4, t->name);
             text_fit(c, it->x + 3, it->y + 2, it->w - 6, buf, col);
             if (b->used) snprintf(buf, sizeof buf, "booked");
             else if (blocked) snprintf(buf, sizeof buf, "%s not contained", BC_SCP[t->scp].name);
@@ -1618,13 +1651,12 @@ static void draw_tests(bc_app *app, bc_canvas *c) {
     {
         int y = app->items[find_item(app, BC_ITEM_EARLIER)].y - 10;
         const bc_test_info *t = app->boardPick >= 0 ? &BC_TEST[s->board[app->boardPick].test] : 0;
-        static const int types[4] = {BC_U_DCLASS, BC_U_RESEARCHER, BC_U_GUARD, BC_U_MTF};
-        static const char *const tag[4] = {"D", "R", "G", "M"};
+        static const char *const tag[BC_CREW] = {"D", "R", "G", "M", "S"};
         int x = 3;
         x += bc_text(c, x, y, t ? "FREE " : "Pick a task, set a start time. ", C_MUTED, 1);
         if (t) {
-            for (k = 0; k < 4; k++) {
-                int f = bc_count_free(s, types[k]);
+            for (k = 0; k < BC_CREW; k++) {
+                int f = bc_count_free(s, k);
                 snprintf(buf, sizeof buf, "%s%d ", tag[k], f);
                 x += bc_text(c, x, y, buf, f < t->need[k] ? C_RED : C_GREEN, 1);
             }
@@ -1652,7 +1684,7 @@ static void draw_plan(bc_app *app, bc_canvas *c) {
         else if (t->state == BC_SCH_RUNNING) snprintf(buf, sizeof buf, "RUNNING  %d min left  %s", t->timer * 10, BC_ROOM[t->room].name);
         else {
             int here = 0, need = 0;
-            for (k = 0; k < 4; k++) need += info->need[k];
+            for (k = 0; k < BC_CREW; k++) need += info->need[k];
             for (j = 0; j < BC_MAX_UNITS; j++) {
                 const bc_unit *u = &s->unit[j];
                 if (u->alive && u->task == i && u->state == BC_ST_TASK && u->room == t->room) here++;
@@ -1675,15 +1707,15 @@ static void draw_plan(bc_app *app, bc_canvas *c) {
 
 static void draw_staff(bc_app *app, bc_canvas *c) {
     const bc_state *s = &app->game;
-    int W = app->screenW, top = header_h(app) + 3, rh = big(app) ? 22 : 18, i, k, y, payroll = 0;
-    static const char *const names[4] = {"D-Class", "Researchers", "Guards", "MTF E-11"};
-    static const int pay[4] = {2, 8, 6, 12};
+    int W = app->screenW, top = header_h(app) + 3, rh = big(app) ? 21 : 16, i, k, y, payroll = 0;
+    static const char *const names[BC_CREW] = {"D-Class", "Researchers", "Guards", "MTF E-11", "Specialists"};
+    static const int pay[BC_CREW] = {2, 8, 6, 12, 10};
     char buf[64];
     for (i = 0; i < BC_MAX_UNITS; i++)
-        if (s->unit[i].alive && s->unit[i].type < 4) payroll += pay[s->unit[i].type];
+        if (s->unit[i].alive && s->unit[i].type < BC_CREW) payroll += pay[s->unit[i].type];
     snprintf(buf, sizeof buf, "FUNDS $%dK   PAYROLL $%dK/day", s->funds, payroll);
     bc_text(c, 3, top, buf, C_TEXT, 1);
-    for (k = 0; k < 4; k++) {
+    for (k = 0; k < BC_CREW; k++) {
         const bc_item *it = &app->items[find_item(app, BC_ITEM_HIRE + k)];
         int ok = bc_order_ok(s, BC_O_HIRE, k, 0);
         y = it->y;
@@ -1692,21 +1724,21 @@ static void draw_staff(bc_app *app, bc_canvas *c) {
         bc_text(c, 11, y + 1, names[k], C_TEXT, 1);
         if (k == 3) snprintf(buf, sizeof buf, "%d (%d) %d/%d calls", bc_count(s, k, -1), bc_count_free(s, k), s->mtfCalls, BC_MTF_CALLS);
         else snprintf(buf, sizeof buf, "%d (%d free)", bc_count(s, k, -1), bc_count_free(s, k));
-        if (rh >= 20) bc_text(c, 11, y + 10, buf, C_MUTED, 1);
+        if (rh >= 20) bc_text(c, 11, y + 9, buf, C_MUTED, 1);
         else text_fit(c, 80, y + 1, W - 80 - 78, buf, C_MUTED);
         button(c, it, ok ? C_BUTTON : C_BG, ok ? C_EDGE : C_DIM, app->items[app->focus].id == BC_ITEM_HIRE + k);
         if (k == 3 && !s->mtfCalls) snprintf(buf, sizeof buf, "NONE TODAY");
         else snprintf(buf, sizeof buf, "%s $%d", k == 0 ? "HIRE 4" : k == 3 ? "CALL 4" : "HIRE", bc_order_cost(s, BC_O_HIRE, k));
         text_center(c, it->x + it->w / 2, it->y + (it->h - 7) / 2, buf, ok ? C_TEXT : C_DIM, 1);
     }
-    y = top + 12 + 4 * rh;
-    bc_text(c, 3, y, "CONTAINMENT", C_GREEN, 1);
+    y = top + 12 + BC_CREW * rh;
+    bc_text(c, 3, y, "CONTAINMENT  (! upkeep due, !! late)", C_GREEN, 1);
     y += 9;
     for (k = 0; k < BC_SCPS; k++) {
         const bc_scp *p = &s->scp[k];
-        int x = 3 + (k % 3) * (W / 3), yy = y + (k / 3) * 10;
+        int x = 3 + (k % 3) * (W / 3), yy = y + (k / 3) * 10, days = bc_upkeep_days(s, k);
         uint16_t col = p->state == BC_CONTAINED ? integrity_color(p->integrity) : p->state == BC_TESTING ? C_CYAN : C_RED;
-        if (p->state == BC_CONTAINED) snprintf(buf, sizeof buf, "%s %d%%", BC_SCP[k].name + 4, p->integrity);
+        if (p->state == BC_CONTAINED) snprintf(buf, sizeof buf, "%s %d%%%s", BC_SCP[k].name + 4, p->integrity, days < 0 ? "!!" : days == 0 ? "!" : "");
         else snprintf(buf, sizeof buf, "%s %s", BC_SCP[k].name + 4, p->state == BC_BREACHED ? "LOOSE" : p->state == BC_TESTING ? "TEST" : "GONE");
         bc_text(c, x, yy, buf, col, 1);
     }

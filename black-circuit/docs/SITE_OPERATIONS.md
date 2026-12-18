@@ -402,10 +402,33 @@ Each step is playable on its own:
    - 3D game: a coloured chip by the clock, the PA chime on every change
      (SCP:CB's PA sound), an alarm at orange and the siren at red. Sealed
      checkpoint doors slam shut; A opens one with your card.
-   - Not yet: warheads at red, Beta-7 and Nu-7 (step 8), and 939's monitors
-     and the 8-hour 008 rule (steps 3 and 7).
-3. **Per-object upkeep jobs** with their crews: 173 trio, 939 rotation, 049
-   feeding, 035 case, 079 check. Containment specialists come with them.
+   - Not yet: warheads at red, Beta-7 and Nu-7 (step 8), and the 8-hour 008
+     rule (step 7). 939's monitors came with step 3's cell rotation.
+3. **Per-object upkeep jobs** in both games. **Done.**
+   - Each object has one job on its documents' schedule (`BC_SCP[].upkeep`,
+     `bc_scp.due`): 173 cleaning, 049 carcass delivery, 939 cell rotation,
+     008 seal inspection and 035 glass case every 2 days; 079 isolation check
+     daily; 914 every 5 days; 106 chamber review every 6 days (the documents
+     say 13; the campaign is 30 days) and after any breach. SCP-012 has none.
+   - Due and late jobs head the task board each morning. A late job costs
+     integrity every day on top of the wear: Safe 5, Euclid 10, Keter 18. A
+     job that is called off or cancelled goes back on the board.
+   - **Containment specialists**: a new hire ($80K, pay 10 a day, three on
+     staff at the start) in hazmat suits. Jobs for 049, 106, 939, 008 and 035
+     need them; SCP-008 contamination doesn't take them.
+   - The rules that bite: 173's cleaning is aborted if fewer than two guards
+     are watching, 173 kills someone in the cell and gets out half the time;
+     a botched 939 rotation takes a specialist ("pulse monitors flat") and the
+     breach declares itself.
+   - With no Director (the 3D game), Containment books the jobs due that day,
+     from 08:00. The HUD shows a job under way in your room.
+   - Fixed on the way: SCP-079's checkpoint seals now lift when it is
+     rebooted. Before, they stayed until the Director unlocked them, which
+     could leave Heavy Containment cut off from the Entrance Zone.
+   - Tests: 143 of 200 bot-run campaigns won (162 before: the upkeep load is
+     real), the idle Director still loses all 200.
+   - Not yet: the 3D guard joining a crew as a watcher, 914's standing guard
+     pair, 035's "guards may not enter" and the 3-hour exposure cap.
 4. **Test approvals** by class, and the O5 answers.
 5. **Keycards and clearance** (in 3D, door levels; in the director game,
    who can be sent where).

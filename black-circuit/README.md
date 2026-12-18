@@ -31,11 +31,32 @@ containment cells of SCP-173, 049, 106, 939, 008, 914, 079, 012 and 035
 | SCP-106 | Teleports, takes a victim, rests | LURE starts the Recall Protocol (SCP:CB's femur breaker): guards escort a D-Class to its chamber, the lure goes on the PA every 20 minutes until 106 comes, and the chamber seals |
 | SCP-939 | Hunts, and mimics staff on the radio | Shoot it down, then carry it back to storage, as with SCP-049 |
 | SCP-008 | Contaminates rooms; the infected rise as hostile instances | Kill every instance (guards, teslas) and DECON the rooms |
-| SCP-079 | Locks and unlocks checkpoints, disables teslas | A researcher in the Server Farm reboots it |
+| SCP-079 | Locks and unlocks checkpoints, disables teslas | A researcher in the Server Farm reboots it; the checkpoints it seized open again |
 | SCP-035 | Possesses a host who wanders the site | Guards and MTF |
 
 Tests earn research points and funding but wear containment integrity down;
-upkeep jobs restore it. Low integrity makes breaches likely. Every death and
+upkeep jobs restore it. Low integrity makes breaches likely.
+
+Every object has its own upkeep job, on the schedule and with the crew its
+documents ask for (see docs/SITE_OPERATIONS.md):
+
+| SCP | Job | Every | Crew |
+|-----|-----|-------|------|
+| SCP-173 | Cell cleaning, 3-person rule | 2 days | a D-Class cleans, two guards watch. If a watcher is lost mid-job it is aborted, 173 kills someone in the cell and may get out |
+| SCP-049 | Carcass delivery | 2 days | a specialist, two guards |
+| SCP-106 | Chamber review | 6 days, and after any breach | a researcher, a specialist |
+| SCP-939 | Cell rotation 1163-A/B | 2 days | two specialists, two guards. A botched move takes a specialist (pulse monitors flat) and declares the breach |
+| SCP-008 | Seal inspection | 2 days | a researcher, a specialist |
+| SCP-914 | Machine upkeep | 5 days | a researcher |
+| SCP-079 | Isolation check | daily | a researcher |
+| SCP-035 | Glass case replacement | 2 days | a specialist, two guards |
+
+Due jobs head the task board each morning (DUE, or LATE in red). A job left
+undone costs integrity every day on top of the usual wear: 5 for a Safe
+object, 10 for Euclid, 18 for Keter. A job that is called off or cancelled goes
+back on the board. Containment specialists (hired on the STAFF tab, $80K,
+purple on the map) work in hazmat suits: the Keter and SCP-008 jobs need
+them, and SCP-008 contamination doesn't take them. Every death and
 breach costs reputation; at zero the O5 Council relieves you.
 
 ## Security and recontainment
@@ -85,7 +106,7 @@ breach costs reputation; at zero the O5 Council relieves you.
 ## Screens
 
 - **Top screen:** the site map, with every person as a moving dot (D-Class
-  orange, researchers white, guards blue (white suits and yellow visors on camera), MTF yellow (dark tactical gear), CI pink, infected green),
+  orange, researchers white, guards blue (white suits and yellow visors on camera), MTF yellow (dark tactical gear), containment specialists purple (yellow hazmat suits), CI pink, infected green),
   loose SCPs, sealed checkpoints, tesla gates, contamination and running tests.
   Press X (or the CCTV button) for the selected room's 3D camera feed.
 - **Bottom screen**, six tabs (ALERT is described above):
@@ -95,8 +116,9 @@ breach costs reputation; at zero the O5 Council relieves you.
     its chamber or wherever 106 is); site lockdown.
   - TESTS: the task board. Pick a test, set its start time, book it.
   - PLAN: today's schedule, with staff gathering and running tests; stop a test.
-  - STAFF: hire staff (MTF Epsilon-11 come in squads of four), payroll, the
-    integrity of every SCP, research against the quota, reputation.
+  - STAFF: hire staff (MTF Epsilon-11 come in squads of four; containment
+    specialists one at a time), payroll, the integrity of every SCP (! when
+    its upkeep is due, !! when late), research against the quota, reputation.
   - LOG: the site radio.
 
 ## Controls
@@ -168,9 +190,11 @@ reloads, X radios (guards as backup, the MTF on a loose SCP near you, or the
 Recall Protocol while SCP-106 is loose), A
 opens doors (your card opens a checkpoint sealed by an alert), START pauses on
 the map. The site's alert level sits by the clock, and the PA, alarm and siren
-announce every change. Sound on the 3DS needs the DSP firmware
-dumped once (sdmc:/3ds/dspfirm.cdc, with the DSP1 tool); without it the game
-runs silent:
+announce every change. Containment books the day's upkeep jobs itself, so
+crews (with specialists in yellow hazmat suits) work the cells during your
+shift; standing in a room where one is under way shows the job on the HUD.
+Sound on the 3DS needs the DSP firmware dumped once (sdmc:/3ds/dspfirm.cdc,
+with the DSP1 tool); without it the game runs silent:
 
 ```bash
 docker run --rm -v "$PWD":/src -w /src/3ds_fp devkitpro/devkitarm make

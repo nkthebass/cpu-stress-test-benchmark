@@ -935,7 +935,18 @@ static void task_line(const bc_fp *g, char *buf, int size) {
         if (scp == BC_S106) { snprintf(buf, size, "SCP-106 LOOSE: run! X starts the Recall"); return; }
         if (scp >= 0) { snprintf(buf, size, "MTF ON %s: keep it in sight", scp_name(scp)); return; }
     }
-    if (best < 0) snprintf(buf, size, "ALL QUIET: patrol the site");
+    if (best < 0) {
+        int i;
+        for (i = 0; i < BC_SCHEDULE; i++) { /* an upkeep crew at work where you stand */
+            const bc_sched *t = &g->sim.sched[i];
+            const bc_test_info *info = &BC_TEST[t->test];
+            if (t->state != BC_SCH_RUNNING || t->room != g->walker.room || !info->maintenance) continue;
+            if (info->scp == BC_S173) snprintf(buf, size, "173 CLEANING: two watch it, never blink together");
+            else snprintf(buf, size, "UPKEEP: %s, %d min left", info->name, t->timer * 10);
+            return;
+        }
+        snprintf(buf, size, "ALL QUIET: patrol the site");
+    }
     else if (best == g->walker.room) snprintf(buf, size, "CONTACT HERE: %d hostile", room_threat(g, best));
     else snprintf(buf, size, "THREAT: %s (%d rooms away)", BC_ROOM[best].name, bestHops);
 }

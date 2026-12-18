@@ -112,10 +112,24 @@ int main(int argc, char **argv) {
         if (!u->alive || u->you || !g.life.unit[i].on) continue;
         if (u->type == BC_U_GUARD) assert(g.life.unit[i].model == BC_MODEL_MTF);
         if (u->type == BC_U_MTF) assert(g.life.unit[i].model == BC_MODEL_GUARD);
+        if (u->type == BC_U_SPECIALIST) assert(g.life.unit[i].model == BC_MODEL_SPECIALIST);
     }
 
     /* the living site: everyone on site gets a body, and keeps up with the simulation */
     run(60, 0); /* ten ticks */
+    /* with no Director, Containment books the day's upkeep itself */
+    {
+        int jobs = 0, specialists = 0;
+        for (i = 0; i < BC_SCHEDULE; i++)
+            if (g.sim.sched[i].state != BC_SCH_EMPTY && BC_TEST[g.sim.sched[i].test].maintenance) jobs++;
+        for (i = 0; i < BC_MAX_UNITS; i++)
+            if (g.sim.unit[i].alive && g.sim.unit[i].type == BC_U_SPECIALIST && g.life.unit[i].on) {
+                assert(g.life.unit[i].model == BC_MODEL_SPECIALIST);
+                specialists++;
+            }
+        assert(jobs >= 2 && specialists >= 3);
+        printf("fp: the site booked %d upkeep jobs for the shift; %d containment specialists on site\n", jobs, specialists);
+    }
     for (i = 0; i < BC_MAX_UNITS; i++) {
         const bc_unit *u = &g.sim.unit[i];
         const bc_body *b = &g.life.unit[i];
@@ -356,7 +370,8 @@ int main(int argc, char **argv) {
         }
         printf("fp: first incident within %.0f s every shift; %d incidents in six shifts of up to ten minutes (%d idle guards killed)\n",
                firstWorst / 30.f, count, died);
-        assert(firstWorst <= 30 * 70 && count >= 6 * 2);
+        /* 45-65 s by the pacer, up to 80 when a background riot is already loose (pacing slows for it) */
+        assert(firstWorst <= 30 * 80 && count >= 6 * 2);
     }
     printf("all first-person tests passed\n");
     return 0;

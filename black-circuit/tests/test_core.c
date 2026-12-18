@@ -299,6 +299,81 @@ static void alert_tests(void) {
     assert(s.alert == BC_ALERT_GREEN && t == 3 && !s.locked[BC_R_CHECKLCZ] && !s.locked[BC_R_CHECKEZ]);
 }
 
+static int board_slot(const bc_state *s, int test) {
+    int i;
+    for (i = 0; i < BC_BOARD; i++)
+        if (s->board[i].test == test && !s->board[i].used) return i;
+    return -1;
+}
+
+/* Upkeep jobs (docs/SITE_OPERATIONS.md, step 3): due days, crews, late costs and the three-person rule. */
+static void upkeep_tests(void) {
+    static bc_state s;
+    int i, slot, t, job, b173, b035, deaths, n, ran = 0;
+    bc_init(&s, 777);
+    /* the day's board leads with every job due today */
+    for (i = 0, n = 0; i < BC_SCPS; i++)
+        if (bc_upkeep_days(&s, i) == 0) { assert(board_slot(&s, bc_upkeep_job(i)) >= 0); n++; }
+    assert(n >= 2);
+    /* a cancelled job goes back on the board, still due */
+    job = bc_upkeep_job(BC_S035);
+    slot = board_slot(&s, job);
+    assert(bc_order(&s, BC_O_SCHEDULE, slot, s.tick + 1) && s.board[slot].used);
+    for (i = 0; i < BC_SCHEDULE; i++)
+        if (s.sched[i].state == BC_SCH_PENDING) assert(bc_order(&s, BC_O_CANCEL, i, 0));
+    assert(!s.board[slot].used);
+    /* booked again, its crew (two guards and a specialist) does it, and the next one is due in two days */
+    assert(bc_order(&s, BC_O_SCHEDULE, slot, s.tick + 1));
+    for (t = 0; t < 40 && s.scp[BC_S035].due == 1; t++) bc_tick(&s);
+    printf("upkeep: SCP-035 case replaced after %d ticks, next due day %d\n", t, s.scp[BC_S035].due);
+    assert(s.scp[BC_S035].due == s.day + BC_SCP[BC_S035].upkeep || s.scp[BC_S035].state != BC_CONTAINED);
+    /* the three-person rule: a watcher goes down during 173's cleaning and it moves */
+    for (n = 0; n < 8 && !ran; n++) {
+        bc_init(&s, 900 + n);
+        deaths = s.dayDeaths;
+        slot = board_slot(&s, bc_upkeep_job(BC_S173));
+        assert(slot >= 0 && bc_order(&s, BC_O_SCHEDULE, slot, s.tick + 1));
+        for (t = 0; t < 30; t++) {
+            int g = -1, k;
+            bc_tick(&s);
+            for (k = 0; k < BC_SCHEDULE; k++)
+                if (s.sched[k].state == BC_SCH_RUNNING && s.sched[k].room == BC_R_CELL173) break;
+            if (k == BC_SCHEDULE) continue;
+            for (i = 0; i < BC_MAX_UNITS; i++)
+                if (s.unit[i].alive && s.unit[i].task == k && s.unit[i].type == BC_U_GUARD) g = i;
+            assert(g >= 0);
+            s.unit[g].alive = 0; /* off sick, mid-job */
+            bc_tick(&s);
+            for (i = 0; i < 12 && !strstr(bc_event_at(&s, i)->message, "nobody watching"); i++) {}
+            assert(i < 12);
+            assert(s.dayDeaths > deaths);
+            ran = 1;
+            break;
+        }
+    }
+    assert(ran);
+    printf("upkeep: SCP-173 cleaning with one watcher left: aborted, a death in the cell (%s)\n",
+           s.scp[BC_S173].state == BC_BREACHED ? "and it got out" : "still contained");
+    /* left undone: the day's decay plus the class's late cost (Euclid 10, Keter 18) */
+    bc_init(&s, 4321);
+    b173 = s.scp[BC_S173].integrity;
+    b035 = s.scp[BC_S035].integrity;
+    while (s.status == BC_RUNNING) bc_tick(&s);
+    if (s.scp[BC_S173].state == BC_CONTAINED) assert(s.scp[BC_S173].integrity == b173 - BC_SCP[BC_S173].decay - 10);
+    if (s.scp[BC_S035].state == BC_CONTAINED) assert(s.scp[BC_S035].integrity == b035 - BC_SCP[BC_S035].decay - 18);
+    printf("upkeep: a day with nothing done: SCP-173 %d%% -> %d%%, SCP-035 %d%% -> %d%%\n", b173, s.scp[BC_S173].integrity, b035,
+           s.scp[BC_S035].integrity);
+    /* SCP-079's seized doors open again once it is rebooted */
+    bc_init(&s, 99);
+    s.scp[BC_S079].state = BC_BREACHED;
+    s.locked[BC_R_CHECKEZ] = BC_LOCK_079;
+    for (i = 0; i < BC_MAX_UNITS; i++)
+        if (s.unit[i].alive && s.unit[i].type == BC_U_RESEARCHER) { s.unit[i].room = s.unit[i].dest = BC_R_SERVERS; s.unit[i].patrol = 0; break; }
+    for (t = 0; t < 8 && s.scp[BC_S079].state == BC_BREACHED; t++) bc_tick(&s);
+    assert(s.scp[BC_S079].state == BC_CONTAINED && s.locked[BC_R_CHECKEZ] != BC_LOCK_079);
+    printf("upkeep: SCP-079 rebooted after %d ticks; the checkpoint it held is open\n", t);
+}
+
 int main(int argc, char **argv) {
     int seeds = argc > 1 ? atoi(argv[1]) : 100, i, wins = 0, idleWins = 0, days = 0, deaths = 0, breaches = 0, tests = 0;
     int lostDay[BC_CAMPAIGN_DAYS + 2] = {0};
@@ -309,6 +384,7 @@ int main(int argc, char **argv) {
     player_tests();
     recall_tests();
     alert_tests();
+    upkeep_tests();
     for (i = 0; i < seeds; i++) {
         static bc_state s;
         wins += play(1000 + i, 0, &s);

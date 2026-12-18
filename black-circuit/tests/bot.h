@@ -21,16 +21,22 @@ static void bot_step(bc_state *s) {
     /* escorts and patrols keep guards busy: staff eight */
     if (bc_count(s, BC_U_GUARD, -1) < 8 && s->funds > 150) bc_order(s, BC_O_HIRE, BC_U_GUARD, 0);
     if (bc_count(s, BC_U_MTF, -1) < 4 && s->funds > 600) bc_order(s, BC_O_HIRE, BC_U_MTF, 0);
+    if (bc_count(s, BC_U_SPECIALIST, -1) < 3 && s->funds > 170) bc_order(s, BC_O_HIRE, BC_U_SPECIALIST, 0);
     if (s->tick == 2 && bc_count(s, BC_U_GUARD, BC_R_DCELLS) < 2) bc_order(s, BC_O_SEND, BC_U_GUARD, BC_R_DCELLS);
     /* task board: maintenance first thing, research spread through the day */
-    if (s->tick < 60 && !bc_breaches(s)) {
+    /* upkeep goes ahead through a breach elsewhere; research waits for quiet */
+    if (s->tick < 80) {
         for (i = 0; i < BC_BOARD; i++) {
             const bc_test_info *t;
             if (s->board[i].used) continue;
             t = &BC_TEST[s->board[i].test];
-            if (!t->maintenance && (t->risk > 15 || s->scp[t->scp].integrity < 50)) continue;
-            if (bc_count_free(s, BC_U_DCLASS) < t->need[0] || bc_count_free(s, BC_U_RESEARCHER) < t->need[1] ||
-                bc_count_free(s, BC_U_GUARD) < t->need[2] + 1 || bc_count_free(s, BC_U_MTF) < t->need[3]) continue;
+            if (!t->maintenance && (s->tick >= 60 || bc_breaches(s) || t->risk > 15 || s->scp[t->scp].integrity < 50)) continue;
+            {
+                int k, short_ = 0;
+                for (k = 0; k < BC_CREW; k++)
+                    if (bc_count_free(s, k) < t->need[k] + (k == BC_U_GUARD)) short_ = 1;
+                if (short_) continue;
+            }
             bc_order(s, BC_O_SCHEDULE, i, s->tick + 1);
             break;
         }

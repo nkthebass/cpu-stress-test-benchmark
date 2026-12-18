@@ -70,43 +70,45 @@ static const uint8_t LINKS[][2] = {
 };
 
 const bc_scp_info BC_SCP[BC_SCPS] = {
-    {"SCP-173", "The Sculpture", BC_EUCLID, BC_R_CELL173, 14, 1},
-    {"SCP-049", "Plague Doctor", BC_EUCLID, BC_R_CELL049, 7, 1},
-    {"SCP-106", "The Old Man", BC_KETER, BC_R_CELL106, 9, 1},
-    {"SCP-939", "With Many Voices", BC_KETER, BC_R_STORAGE939, 11, 1},
-    {"SCP-008", "Zombie Plague", BC_EUCLID, BC_R_LAB008, 5, 0},
-    {"SCP-914", "The Clockworks", BC_SAFE, BC_R_CELL914, 2, 0},
-    {"SCP-079", "Old AI", BC_EUCLID, BC_R_SCP079, 7, 0},
-    {"SCP-012", "A Bad Composition", BC_EUCLID, BC_R_CELL012, 3, 0},
-    {"SCP-035", "Possessive Mask", BC_KETER, BC_R_CELL035, 6, 0},
+    /* name, nick, class, cell, decay per day, mobile, upkeep every N days (the documents' schedules) */
+    {"SCP-173", "The Sculpture", BC_EUCLID, BC_R_CELL173, 14, 1, 2},
+    {"SCP-049", "Plague Doctor", BC_EUCLID, BC_R_CELL049, 7, 1, 2},
+    {"SCP-106", "The Old Man", BC_KETER, BC_R_CELL106, 9, 1, 6},
+    {"SCP-939", "With Many Voices", BC_KETER, BC_R_STORAGE939, 11, 1, 2},
+    {"SCP-008", "Zombie Plague", BC_EUCLID, BC_R_LAB008, 5, 0, 2},
+    {"SCP-914", "The Clockworks", BC_SAFE, BC_R_CELL914, 2, 0, 5},
+    {"SCP-079", "Old AI", BC_EUCLID, BC_R_SCP079, 7, 0, 1},
+    {"SCP-012", "A Bad Composition", BC_EUCLID, BC_R_CELL012, 3, 0, 0},
+    {"SCP-035", "Possessive Mask", BC_KETER, BC_R_CELL035, 6, 0, 2},
 };
 
 #define CELL 0
 const bc_test_info BC_TEST[] = {
-    /* scp, name, {D, R, G, MTF}, ticks, place, risk, lethal, research, funds, integrity, maintenance */
-    {BC_S173, "Cell cleaning detail", {3, 0, 2, 0}, 4, CELL, 6, 18, 2, 0, 45, 1},
-    {BC_S173, "Blink interval study", {2, 1, 2, 0}, 5, CELL, 10, 25, 14, 10, -6, 0},
-    {BC_S173, "Movement speed trial", {2, 2, 2, 0}, 6, BC_R_LCZTEST, 18, 35, 22, 15, -10, 0},
-    {BC_S049, "Containment check", {0, 1, 2, 0}, 3, CELL, 2, 0, 1, 0, 30, 1},
-    {BC_S049, "Interview SCP-049", {0, 1, 2, 0}, 4, CELL, 5, 0, 12, 5, -4, 0},
-    {BC_S049, "Cure procedure", {1, 2, 2, 0}, 6, CELL, 14, 80, 24, 20, -8, 0},
-    {BC_S106, "Chamber inspection", {0, 1, 2, 0}, 3, CELL, 4, 0, 1, 0, 28, 1},
-    {BC_S106, "Pocket dimension probe", {2, 2, 0, 1}, 6, CELL, 20, 70, 30, 25, -12, 0},
-    {BC_S939, "Feeding schedule", {1, 0, 2, 0}, 2, CELL, 4, 100, 0, 0, 40, 1},
-    {BC_S939, "Vocal mimicry recording", {0, 2, 2, 0}, 5, CELL, 10, 0, 16, 10, -6, 0},
-    {BC_S939, "Amnestic exhalation test", {2, 2, 2, 0}, 6, CELL, 16, 40, 26, 20, -10, 0},
-    {BC_S008, "Lab seal inspection", {0, 2, 0, 0}, 3, CELL, 1, 0, 2, 0, 25, 1},
-    {BC_S008, "Sample analysis", {0, 2, 1, 0}, 5, CELL, 7, 0, 18, 12, -5, 0},
-    {BC_S008, "Exposure trial", {1, 2, 0, 2}, 6, BC_R_HCZTEST, 18, 100, 32, 30, -12, 0},
-    {BC_S914, "Fine: keycard refinement", {0, 1, 0, 0}, 3, CELL, 0, 0, 8, 25, 0, 0},
-    {BC_S914, "Very Fine: organic test", {1, 1, 1, 0}, 4, CELL, 0, 50, 20, 15, 0, 0},
-    {BC_S914, "Machine maintenance", {0, 1, 0, 0}, 2, CELL, 0, 0, 0, 0, 30, 1},
-    {BC_S079, "Firewall audit", {0, 2, 0, 0}, 3, BC_R_SERVERS, 3, 0, 2, 0, 30, 1},
-    {BC_S079, "Interview SCP-079", {0, 1, 0, 0}, 4, CELL, 12, 0, 15, 10, -8, 0},
-    {BC_S012, "Exposure observation", {1, 1, 1, 0}, 3, CELL, 0, 60, 14, 8, -4, 0},
-    {BC_S012, "Composition analysis", {0, 2, 0, 0}, 4, CELL, 0, 0, 10, 6, 20, 0},
-    {BC_S035, "Mask stability check", {0, 1, 2, 0}, 3, CELL, 3, 0, 1, 0, 28, 1},
-    {BC_S035, "Host compatibility test", {1, 2, 2, 0}, 5, BC_R_HCZTEST, 22, 30, 28, 25, -12, 0},
+    /* scp, name, {D, R, G, MTF, specialists}, ticks, place, risk, lethal, research, funds, integrity, maintenance.
+       One upkeep job per object (maintenance 1), with the crew its documents ask for. */
+    {BC_S173, "Cell cleaning, 3-person rule", {1, 0, 2, 0, 0}, 4, CELL, 2, 5, 2, 0, 50, 1},
+    {BC_S173, "Blink interval study", {2, 1, 2, 0, 0}, 5, CELL, 10, 25, 14, 10, -6, 0},
+    {BC_S173, "Movement speed trial", {2, 2, 2, 0, 0}, 6, BC_R_LCZTEST, 18, 35, 22, 15, -10, 0},
+    {BC_S049, "Carcass delivery", {0, 0, 2, 0, 1}, 2, CELL, 1, 0, 1, 0, 45, 1},
+    {BC_S049, "Interview SCP-049", {0, 1, 2, 0, 0}, 4, CELL, 5, 0, 12, 5, -4, 0},
+    {BC_S049, "Cure procedure", {1, 2, 2, 0, 0}, 6, CELL, 14, 80, 24, 20, -8, 0},
+    {BC_S106, "Chamber review", {0, 1, 0, 0, 1}, 3, CELL, 2, 0, 2, 0, 45, 1},
+    {BC_S106, "Pocket dimension probe", {2, 2, 0, 1, 0}, 6, CELL, 20, 70, 30, 25, -12, 0},
+    {BC_S939, "Cell rotation 1163-A/B", {0, 0, 2, 0, 2}, 4, CELL, 3, 0, 2, 0, 50, 1},
+    {BC_S939, "Vocal mimicry recording", {0, 2, 2, 0, 0}, 5, CELL, 10, 0, 16, 10, -6, 0},
+    {BC_S939, "Amnestic exhalation test", {2, 2, 2, 0, 0}, 6, CELL, 16, 40, 26, 20, -10, 0},
+    {BC_S008, "Seal inspection", {0, 1, 0, 0, 1}, 3, CELL, 1, 0, 2, 0, 40, 1},
+    {BC_S008, "Sample analysis", {0, 2, 1, 0, 0}, 5, CELL, 7, 0, 18, 12, -5, 0},
+    {BC_S008, "Exposure trial", {1, 2, 0, 2, 0}, 6, BC_R_HCZTEST, 18, 100, 32, 30, -12, 0},
+    {BC_S914, "Fine: keycard refinement", {0, 1, 0, 0, 0}, 3, CELL, 0, 0, 8, 25, 0, 0},
+    {BC_S914, "Very Fine: organic test", {1, 1, 1, 0, 0}, 4, CELL, 0, 50, 20, 15, 0, 0},
+    {BC_S914, "Machine upkeep", {0, 1, 0, 0, 0}, 2, CELL, 0, 0, 0, 0, 40, 1},
+    {BC_S079, "Isolation check", {0, 1, 0, 0, 0}, 2, CELL, 1, 0, 2, 0, 35, 1},
+    {BC_S079, "Interview SCP-079", {0, 1, 0, 0, 0}, 4, CELL, 12, 0, 15, 10, -8, 0},
+    {BC_S012, "Exposure observation", {1, 1, 1, 0, 0}, 3, CELL, 0, 60, 14, 8, -4, 0},
+    {BC_S012, "Composition analysis", {0, 2, 0, 0, 0}, 4, CELL, 0, 0, 10, 6, 20, 0},
+    {BC_S035, "Glass case replacement", {0, 0, 2, 0, 1}, 3, CELL, 2, 0, 2, 0, 50, 1},
+    {BC_S035, "Host compatibility test", {1, 2, 2, 0, 0}, 5, BC_R_HCZTEST, 22, 30, 28, 25, -12, 0},
 };
 const int BC_TEST_COUNT = (int)(sizeof BC_TEST / sizeof BC_TEST[0]);
 
@@ -129,9 +131,11 @@ static const uint8_t ROUTE[4][WAYPOINTS] = {
     {BC_R_LCZJUNC, BC_R_LCZTEST, BC_R_ARCHIVE, BC_R_LCZTEST, BC_R_LCZTESLA, BC_R_CELL914, BC_R_SCPSTORE, BC_R_LCZHALL2},
 };
 
-static const uint8_t HP[BC_UNIT_TYPES] = {1, 1, 2, 3, 3, 2};
-static const uint8_t HOME[BC_UNIT_TYPES] = {BC_R_DCELLS, BC_R_OFFICES, BC_R_SECURITY, BC_R_BARRACKS, BC_R_GATEA, BC_R_LAB008};
-static const int PAY[BC_UNIT_TYPES] = {2, 8, 6, 12, 0, 0};
+static const uint8_t HP[BC_UNIT_TYPES] = {1, 1, 2, 3, 1, 3, 2};
+static const uint8_t HOME[BC_UNIT_TYPES] = {BC_R_DCELLS, BC_R_OFFICES, BC_R_SECURITY, BC_R_BARRACKS, BC_R_OFFICES, BC_R_GATEA, BC_R_LAB008};
+static const int PAY[BC_UNIT_TYPES] = {2, 8, 6, 12, 10, 0, 0};
+/* Integrity an overdue upkeep job costs each day, by class: Safe small, Euclid steady, Keter heavy. */
+static const uint8_t OVERDUE[3] = {5, 10, 18};
 
 /* ------------------------------------------------------------------ helpers */
 static int rnd(bc_state *s, int n) {
@@ -161,7 +165,7 @@ static int is_human(const bc_unit *u) { return u->alive && u->state != BC_ST_ARR
 static int is_hostile(const bc_unit *u) {
     return u->alive && u->state != BC_ST_ARRIVING && (u->type == BC_U_CI || u->type == BC_U_INSTANCE || u->state == BC_ST_HOSTILE);
 }
-static int is_staff(int type) { return type == BC_U_RESEARCHER || type == BC_U_GUARD || type == BC_U_MTF; }
+static int is_staff(int type) { return type == BC_U_RESEARCHER || type == BC_U_GUARD || type == BC_U_MTF || type == BC_U_SPECIALIST; }
 static int is_armed(const bc_unit *u) { return is_human(u) && !is_hostile(u) && (u->type == BC_U_GUARD || u->type == BC_U_MTF); }
 /* percent of a chance, by the role's odds (BC_ROLE[].riots etc.) */
 static int odds(int chance, int weight) { return chance * weight / 100; }
@@ -187,7 +191,7 @@ const char *bc_recontain_hint(int scp) {
 }
 
 const char *bc_unit_name(int type) {
-    static const char *const names[BC_UNIT_TYPES] = {"D-Class", "Researcher", "Guard", "MTF", "CI agent", "SCP-008 instance"};
+    static const char *const names[BC_UNIT_TYPES] = {"D-Class", "Researcher", "Guard", "MTF", "Specialist", "CI agent", "SCP-008 instance"};
     return type >= 0 && type < BC_UNIT_TYPES ? names[type] : "?";
 }
 
@@ -197,6 +201,7 @@ static void unit_label(const bc_unit *u, char *out, size_t size) {
     case BC_U_RESEARCHER: snprintf(out, size, "Dr. %c%d", 'A' + u->number % 26, u->number); break;
     case BC_U_GUARD: snprintf(out, size, "Guard %d", u->number); break;
     case BC_U_MTF: snprintf(out, size, "E-11 #%d", u->number); break;
+    case BC_U_SPECIALIST: snprintf(out, size, "CS-%d", u->number); break;
     case BC_U_CI: snprintf(out, size, "CI agent"); break;
     default: snprintf(out, size, "Instance"); break;
     }
@@ -302,7 +307,7 @@ static int card_opens(const bc_state *s, int room) {
 /* How a unit gets past locked checkpoints: 0 not at all, 1 alert lockdowns with a card, 2 any (CI blow the doors). */
 static int passage(const bc_unit *u) {
     if (u->type == BC_U_CI) return 2;
-    if (u->type == BC_U_RESEARCHER || u->type == BC_U_GUARD || u->type == BC_U_MTF) return u->state == BC_ST_HOSTILE ? 0 : 1;
+    if (is_staff(u->type)) return u->state == BC_ST_HOSTILE ? 0 : 1;
     return 0;
 }
 
@@ -401,9 +406,9 @@ static void kill_unit(bc_state *s, bc_unit *u, const char *how) {
 /* Pick a victim among the humans in a room; D-Class and researchers first. */
 /* The player is never picked: the first-person game hurts them where they stand (shared/fp). */
 static bc_unit *victim(bc_state *s, int room, int skipMtf) {
-    static const int order[] = {BC_U_DCLASS, BC_U_RESEARCHER, BC_U_GUARD, BC_U_CI, BC_U_MTF};
+    static const int order[] = {BC_U_DCLASS, BC_U_RESEARCHER, BC_U_SPECIALIST, BC_U_GUARD, BC_U_CI, BC_U_MTF};
     int k, i, n, pick;
-    for (k = 0; k < 5; k++) {
+    for (k = 0; k < 6; k++) {
         if (skipMtf && order[k] == BC_U_MTF) continue;
         n = 0;
         for (i = 0; i < BC_MAX_UNITS; i++)
@@ -481,6 +486,12 @@ static void recontain(bc_state *s, int scp, const char *how) {
     c->integrity = 55;
     c->hold = 0;
     c->down = 0;
+    if (scp == BC_S106 && c->due > s->day) c->due = (int16_t)s->day; /* the documents: a review after any breach */
+    if (scp == BC_S079) { /* the doors it seized come back */
+        int r;
+        for (r = 0; r < BC_ROOMS; r++)
+            if (s->locked[r] == BC_LOCK_079) s->locked[r] = BC_LOCK_OPEN;
+    }
     s->reputation += 2;
     say(s, BC_TONE_OK, BC_CUE_SUCCESS, "%s recontained%s.", BC_SCP[scp].name, how);
 }
@@ -616,7 +627,7 @@ static void scp_act(bc_state *s, int scp) {
         }
         if (rnd(s, 6) == 0) {
             int r = rnd(s, 2) == 0 ? BC_R_CHECKEZ : BC_R_CHECKLCZ;
-            s->locked[r] = s->locked[r] ? BC_LOCK_OPEN : BC_LOCK_SEALED;
+            s->locked[r] = s->locked[r] ? BC_LOCK_OPEN : BC_LOCK_079;
             say(s, BC_TONE_ALERT, BC_CUE_NONE, "SCP-079 %s %s.", s->locked[r] ? "locked" : "opened", BC_ROOM[r].name);
         }
         break;
@@ -1061,7 +1072,7 @@ static void outbreak(bc_state *s) {
     }
     for (i = 0; i < BC_MAX_UNITS; i++) {
         bc_unit *u = &s->unit[i];
-        if (!is_human(u) || !s->contaminated[u->room] || u->type == BC_U_MTF || u->type == BC_U_CI) continue;
+        if (!is_human(u) || !s->contaminated[u->room] || u->type == BC_U_MTF || u->type == BC_U_SPECIALIST || u->type == BC_U_CI) continue;
         if (rnd(s, 100) >= 20) continue;
         if (u->you) {
             kill_unit(s, u, "succumbed to SCP-008");
@@ -1104,6 +1115,15 @@ static void release_test(bc_state *s, int slot) {
     }
     if (escort >= 0 && s->unit[escort].state == BC_ST_TASK) send_home(&s->unit[escort]);
     s->sched[slot].state = BC_SCH_EMPTY;
+}
+
+/* A test that never ran: an upkeep job goes back on the board, still due. */
+static void drop_test(bc_state *s, int slot) {
+    int i;
+    if (BC_TEST[s->sched[slot].test].maintenance)
+        for (i = 0; i < BC_BOARD; i++)
+            if (s->board[i].used && s->board[i].test == s->sched[slot].test) { s->board[i].used = 0; break; }
+    release_test(s, slot);
 }
 
 static int claimed(const bc_state *s, int slot, int type, int present) {
@@ -1150,14 +1170,34 @@ static void finish_test(bc_state *s, int slot) {
     s->totalTests++;
     if (!info->maintenance) s->reputation += 1;
     c->integrity = (uint8_t)clamp(c->integrity + info->integrity, 0, 100);
-    if (lost) say(s, BC_TONE_INFO, BC_CUE_NONE, "%s done. %d D-Class terminated. +%d RP.", info->name, lost, info->research);
-    else say(s, BC_TONE_OK, BC_CUE_SUCCESS, "%s complete. +%d RP%s", info->name, info->research, info->maintenance ? ", cell secured." : ".");
+    if (info->maintenance) {
+        c->due = (int16_t)(s->day + BC_SCP[info->scp].upkeep);
+        say(s, BC_TONE_OK, BC_CUE_SUCCESS, "%s done: %s secured. Next due day %d.", info->name, BC_SCP[info->scp].name, c->due);
+    } else if (lost) {
+        say(s, BC_TONE_INFO, BC_CUE_NONE, "%s done. %d D-Class terminated. +%d RP.", info->name, lost, info->research);
+    } else {
+        say(s, BC_TONE_OK, BC_CUE_SUCCESS, "%s complete. +%d RP.", info->name, info->research);
+    }
     if (c->integrity < 50) risk += (50 - c->integrity) / 2;
     risk -= claimed(s, slot, BC_U_MTF, 1) * 4;
     risk = odds(risk, BC_ROLE[s->role].breaches);
-    release_test(s, slot);
     if (info->scp == BC_S914 || info->scp == BC_S012) risk = 0; /* nothing to break out */
-    if (risk > 0 && rnd(s, 100) < risk) breach(s, info->scp, info->maintenance ? "broke out during maintenance" : "broke out during testing");
+    if (risk > 0 && rnd(s, 100) < risk) {
+        if (info->scp == BC_S939) { /* a botched move: the specialists' pulse monitors go flat and the breach declares itself */
+            for (i = 0; i < BC_MAX_UNITS; i++) {
+                bc_unit *u = &s->unit[i];
+                if (u->alive && u->task == slot && u->type == BC_U_SPECIALIST && u->room == t->room) {
+                    kill_unit(s, u, "was taken by SCP-939: pulse monitors flat");
+                    break;
+                }
+            }
+        }
+        release_test(s, slot);
+        breach(s, info->scp, info->scp == BC_S939 && info->maintenance ? "got loose in the cell rotation: breach declared automatically"
+                             : info->maintenance ? "broke out during upkeep" : "broke out during testing");
+    } else {
+        release_test(s, slot);
+    }
 }
 
 static void run_schedule(bc_state *s) {
@@ -1168,7 +1208,7 @@ static void run_schedule(bc_state *s) {
         if (t->state == BC_SCH_EMPTY) continue;
         if (s->scp[info->scp].state != BC_CONTAINED) {
             say(s, BC_TONE_INFO, BC_CUE_NONE, "%s called off: %s is not contained.", info->name, BC_SCP[info->scp].name);
-            release_test(s, slot);
+            drop_test(s, slot);
             continue;
         }
         if (t->state == BC_SCH_PENDING && s->tick >= t->start) {
@@ -1183,7 +1223,7 @@ static void run_schedule(bc_state *s) {
         }
         if (t->state == BC_SCH_GATHER) {
             int ready = 1;
-            for (k = 0; k < 4; k++) {
+            for (k = 0; k < BC_CREW; k++) {
                 claim(s, slot, k, info->need[k]);
                 if (claimed(s, slot, k, 1) < info->need[k]) ready = 0;
             }
@@ -1193,16 +1233,23 @@ static void run_schedule(bc_state *s) {
             } else if (s->tick > t->start + 24) {
                 s->reputation -= 2;
                 say(s, BC_TONE_ALERT, BC_CUE_NONE, "%s cancelled: staff never arrived.", info->name);
-                release_test(s, slot);
+                drop_test(s, slot);
             }
         } else if (t->state == BC_SCH_RUNNING) {
             int ok = 1;
-            for (k = 0; k < 4; k++)
+            for (k = 0; k < BC_CREW; k++)
                 if (claimed(s, slot, k, 1) < info->need[k]) ok = 0;
             if (!ok) {
+                /* SCP-173's three-person rule: with fewer than two watching, it moves */
+                int watchless = t->room == BC_R_CELL173 && claimed(s, slot, BC_U_GUARD, 1) < 2;
                 s->reputation -= 1;
-                say(s, BC_TONE_ALERT, BC_CUE_NONE, "%s aborted.", info->name);
-                release_test(s, slot);
+                say(s, BC_TONE_ALERT, BC_CUE_NONE, "%s aborted%s.", info->name, watchless ? ": nobody watching SCP-173" : "");
+                if (watchless) {
+                    bc_unit *v = victim(s, t->room, 0);
+                    if (v) kill_unit(s, v, "was killed by SCP-173");
+                }
+                drop_test(s, slot);
+                if (watchless && rnd(s, 100) < 50) breach(s, BC_S173, "got out while nobody watched");
             } else if (--t->timer <= 0) {
                 finish_test(s, slot);
             }
@@ -1294,7 +1341,7 @@ static void hourly(bc_state *s) {
     int scp, i;
     for (i = 0; i < BC_MAX_UNITS; i++) { /* the Medical Bay patches up the wounded */
         bc_unit *u = &s->unit[i];
-        if (is_human(u) && !is_hostile(u) && u->room == BC_R_MEDBAY && u->type <= BC_U_MTF && u->hp < HP[u->type]) u->hp++;
+        if (is_human(u) && !is_hostile(u) && u->room == BC_R_MEDBAY && u->type <= BC_U_SPECIALIST && u->hp < HP[u->type]) u->hp++;
     }
     /* containment integrity */
     for (scp = 0; scp < BC_SCPS; scp++) {
@@ -1328,19 +1375,44 @@ static void power_repair(bc_state *s) {
 }
 
 /* ------------------------------------------------------------------ days */
+int bc_upkeep_job(int scp) {
+    int t;
+    if (scp < 0 || scp >= BC_SCPS || !BC_SCP[scp].upkeep) return -1;
+    for (t = 0; t < BC_TEST_COUNT; t++)
+        if (BC_TEST[t].scp == scp && BC_TEST[t].maintenance) return t;
+    return -1;
+}
+
+int bc_upkeep_days(const bc_state *s, int scp) {
+    if (bc_upkeep_job(scp) < 0 || s->scp[scp].state != BC_CONTAINED) return 99;
+    return s->scp[scp].due - s->day;
+}
+
+/* With no Director at the controls (the first-person roles), Containment books the jobs due today itself. */
+static void site_books(bc_state *s) {
+    int i, n = 0;
+    if (s->role == BC_ROLE_DIRECTOR || s->status != BC_RUNNING) return;
+    for (i = 0; i < BC_BOARD; i++) {
+        const bc_test_info *t = &BC_TEST[s->board[i].test];
+        if (s->board[i].used || !t->maintenance || bc_upkeep_days(s, t->scp) > 0) continue;
+        if (bc_order(s, BC_O_SCHEDULE, i, s->tick + 12 + n * 9)) n++;
+    }
+}
+
 static void refresh_board(bc_state *s) {
     int slot = 0, i, scp, tries;
     uint8_t used[64];
     memset(used, 0, sizeof used);
-    /* up to three maintenance procedures for the weakest cells */
-    for (i = 0; i < 3; i++) {
-        int worst = -1, test = -1;
+    /* upkeep jobs: every one due today or overdue (up to five), then tomorrow's and weak cells (up to four in all) */
+    for (i = 0; i < 5; i++) {
+        int worst = -1, test = -1, worstKey = 0;
         for (scp = 0; scp < BC_SCPS; scp++) {
-            int t, has = -1;
-            if (s->scp[scp].state == BC_MISSING || s->scp[scp].integrity >= 80) continue;
-            for (t = 0; t < BC_TEST_COUNT; t++)
-                if (BC_TEST[t].scp == scp && BC_TEST[t].maintenance && !used[t]) has = t;
-            if (has >= 0 && (worst < 0 || s->scp[scp].integrity < s->scp[worst].integrity)) { worst = scp; test = has; }
+            int t = bc_upkeep_job(scp), days = bc_upkeep_days(s, scp), key;
+            if (t < 0 || used[t] || s->scp[scp].state == BC_MISSING) continue;
+            if (days > 1 && s->scp[scp].integrity >= 60) continue;
+            if (days > 0 && i >= 4) continue;
+            key = (days > 1 ? 2 : days) * 100 + s->scp[scp].integrity;
+            if (worst < 0 || key < worstKey) { worst = scp; test = t; worstKey = key; }
         }
         if (test < 0) break;
         used[test] = 1;
@@ -1371,13 +1443,14 @@ static void start_day(bc_state *s) {
         if (u->alive && u->state == BC_ST_ARRIVING) u->arrive = 1;
         if (u->alive && u->state == BC_ST_TASK) send_home(u);
         if (u->alive && u->state == BC_ST_RESPOND) stand_down(u);
-        if (u->alive && u->type <= BC_U_MTF && u->state != BC_ST_HOSTILE) u->hp = HP[u->type]; /* wounds heal overnight */
+        if (u->alive && u->type <= BC_U_SPECIALIST && u->state != BC_ST_HOSTILE) u->hp = HP[u->type]; /* wounds heal overnight */
     }
     s->deconReady = s->femurReady = s->recallNext = 0;
     s->mtfCalls = BC_MTF_CALLS;
     refresh_board(s);
     plan_raid(s);
     say(s, BC_TONE_INFO, BC_CUE_ANNOUNCE, "Day %d. Good morning, Director.", s->day);
+    site_books(s);
 }
 
 static void end_day(bc_state *s) {
@@ -1388,8 +1461,16 @@ static void end_day(bc_state *s) {
     s->dayPayroll = payroll;
     s->dayGrant = grant;
     s->funds += grant - payroll;
-    for (scp = 0; scp < BC_SCPS; scp++)
-        if (s->scp[scp].state == BC_CONTAINED) s->scp[scp].integrity = (uint8_t)clamp(s->scp[scp].integrity - BC_SCP[scp].decay, 0, 100);
+    for (scp = 0; scp < BC_SCPS; scp++) {
+        bc_scp *c = &s->scp[scp];
+        int loss = BC_SCP[scp].decay;
+        if (c->state != BC_CONTAINED) continue;
+        if (bc_upkeep_days(s, scp) <= 0) { /* the job was due today and nobody did it */
+            loss += OVERDUE[BC_SCP[scp].objectClass];
+            say(s, BC_TONE_ALERT, BC_CUE_NONE, "UPKEEP OVERDUE: %s %s.", BC_SCP[scp].name, BC_TEST[bc_upkeep_job(scp)].name);
+        }
+        c->integrity = (uint8_t)clamp(c->integrity - loss, 0, 100);
+    }
     if (s->day % 7 == 0) {
         if (s->weekResearch >= s->quota) {
             s->reputation += 8;
@@ -1449,7 +1530,7 @@ void bc_tick(bc_state *s) {
     if (s->tick == s->raidAt) raid(s);
     if (s->tick % 6 == 5) hourly(s);
     s->reputation = clamp(s->reputation, -50, 100);
-    if (bc_count(s, BC_U_RESEARCHER, -1) + bc_count(s, BC_U_GUARD, -1) + bc_count(s, BC_U_MTF, -1) == 0) {
+    if (bc_count(s, BC_U_RESEARCHER, -1) + bc_count(s, BC_U_GUARD, -1) + bc_count(s, BC_U_MTF, -1) + bc_count(s, BC_U_SPECIALIST, -1) == 0) {
         s->status = BC_LOST;
         snprintf(s->reason, sizeof s->reason, "No staff survived. The site has been overrun.");
         return;
@@ -1666,7 +1747,8 @@ static void recall_protocol(bc_state *s) {
 int bc_order_cost(const bc_state *s, int order, int a) {
     switch (order) {
     case BC_O_HIRE:
-        return a == BC_U_DCLASS ? BC_COST_D : a == BC_U_RESEARCHER ? BC_COST_RESEARCHER : a == BC_U_GUARD ? BC_COST_GUARD : BC_COST_MTF;
+        return a == BC_U_DCLASS ? BC_COST_D : a == BC_U_RESEARCHER ? BC_COST_RESEARCHER : a == BC_U_GUARD ? BC_COST_GUARD
+             : a == BC_U_SPECIALIST ? BC_COST_SPECIALIST : BC_COST_MTF;
     case BC_O_DECON: return BC_COST_DECON;
     case BC_O_ARMORY: return BC_COST_ARMORY * (s->armory + 1);
     case BC_O_CHECK: return BC_COST_CHECK;
@@ -1689,7 +1771,7 @@ int bc_order_ok(const bc_state *s, int order, int a, int b) {
     if (s->status != BC_RUNNING) return 0;
     switch (order) {
     case BC_O_SEND:
-        if (a < 0 || a > BC_U_MTF || b < 0 || b >= BC_ROOMS) return 0;
+        if (a < 0 || a > BC_U_SPECIALIST || b < 0 || b >= BC_ROOMS) return 0;
         for (i = 0; i < BC_MAX_UNITS; i++)
             if (s->unit[i].type == a && available(&s->unit[i]) && s->unit[i].room != b) return 1;
         return 0;
@@ -1697,13 +1779,13 @@ int bc_order_ok(const bc_state *s, int order, int a, int b) {
         if (a < 0 || a >= BC_ROOMS) return 0;
         for (i = 0; i < BC_MAX_UNITS; i++) {
             const bc_unit *u = &s->unit[i];
-            if (u->alive && u->type <= BC_U_MTF && u->room == a && u->room != u->home && u->state == BC_ST_IDLE && !u->patrol && !u->you)
+            if (u->alive && u->type <= BC_U_SPECIALIST && u->room == a && u->room != u->home && u->state == BC_ST_IDLE && !u->patrol && !u->you)
                 return 1;
         }
         return 0;
     case BC_O_HIRE: {
         int free = 0;
-        if (a < 0 || a > BC_U_MTF) return 0;
+        if (a < 0 || a > BC_U_SPECIALIST) return 0;
         for (i = 0; i < BC_MAX_UNITS; i++) free += !s->unit[i].alive;
         if (a == BC_U_MTF && s->mtfCalls <= 0) return 0;
         return s->funds >= bc_order_cost(s, order, a) && free >= 8;
@@ -1755,7 +1837,7 @@ int bc_order(bc_state *s, int order, int a, int b) {
     case BC_O_RECALL:
         for (i = 0; i < BC_MAX_UNITS; i++) {
             bc_unit *u = &s->unit[i];
-            if (u->alive && u->type <= BC_U_MTF && u->room == a && u->room != u->home && u->state == BC_ST_IDLE && !u->patrol && !u->you)
+            if (u->alive && u->type <= BC_U_SPECIALIST && u->room == a && u->room != u->home && u->state == BC_ST_IDLE && !u->patrol && !u->you)
                 send_home(u);
         }
         say(s, BC_TONE_INFO, BC_CUE_CLICK, "Staff in %s recalled.", BC_ROOM[a].name);
@@ -1775,7 +1857,7 @@ int bc_order(bc_state *s, int order, int a, int b) {
             say(s, BC_TONE_INFO, BC_CUE_ANNOUNCE, "MTF squad inbound to Gate A in 30 min. Call-ins left: %d.", s->mtfCalls);
         } else {
             say(s, BC_TONE_INFO, BC_CUE_CLICK, a == BC_U_DCLASS ? "D-Class transfer (4) inbound to Gate B." : "New %s inbound to Gate A.",
-                bc_unit_name(a));
+                a == BC_U_SPECIALIST ? "containment specialist" : bc_unit_name(a));
         }
         break;
     }
@@ -1796,7 +1878,7 @@ int bc_order(bc_state *s, int order, int a, int b) {
         break;
     case BC_O_CANCEL:
         say(s, BC_TONE_INFO, BC_CUE_CLICK, "%s cancelled.", BC_TEST[s->sched[a].test].name);
-        release_test(s, a);
+        drop_test(s, a);
         break;
     case BC_O_DOOR:
         s->locked[a] = s->locked[a] ? BC_LOCK_OPEN : BC_LOCK_SEALED;
@@ -1895,8 +1977,13 @@ void bc_init(bc_state *s, uint32_t seed) {
         s->scp[i].integrity = (uint8_t)(70 + (i * 7) % 20);
     }
     {
-        static const int start[4] = {8, 4, 6, 4};
-        for (k = 0; k < 4; k++)
+        /* upkeep staggered over the first days: day 1 brings 173's cleaning, 079's check and 035's case */
+        static const int16_t firstDue[BC_SCPS] = {1, 2, 4, 2, 2, 3, 1, 99, 1};
+        for (i = 0; i < BC_SCPS; i++) s->scp[i].due = firstDue[i];
+    }
+    {
+        static const int start[BC_CREW] = {8, 4, 6, 4, 3};
+        for (k = 0; k < BC_CREW; k++)
             for (i = 0; i < start[k]; i++) spawn(s, k, HOME[k]);
     }
     start_day(s);
@@ -1920,6 +2007,7 @@ int bc_join(bc_state *s, int role) {
     if (r->unit == BC_U_CI) u->state = BC_ST_HOSTILE, u->goal = u->dest = r->start;
     s->player = (int)(u - s->unit);
     if (role == BC_ROLE_CI) s->raidAt = -1; /* no background raids: the raid is yours */
+    site_books(s);
     return s->player;
 }
 

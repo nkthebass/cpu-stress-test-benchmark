@@ -205,7 +205,7 @@ static void stage_test(bc_app *app, int test, int timer) {
     for (i = 0; i < BC_MAX_UNITS; i++)
         if (g->unit[i].task == BC_SCHEDULE - 1) { g->unit[i].task = -1; g->unit[i].state = BC_ST_IDLE; g->unit[i].room = g->unit[i].home; }
     t->state = BC_SCH_RUNNING; t->test = (uint8_t)test; t->room = (uint8_t)room; t->timer = (int16_t)timer;
-    for (type = 0; type < 4; type++) {
+    for (type = 0; type < BC_CREW; type++) {
         int need = BC_TEST[test].need[type];
         for (i = 0; i < BC_MAX_UNITS && need; i++) {
             bc_unit *u = &g->unit[i];
@@ -273,6 +273,7 @@ int main(int argc, char **argv) {
         static const struct { int test, timer; const char *name; } tests[] = {
             {0, 3, "test_clean_a"}, {0, 2, "test_clean_b"}, {1, 2, "test_blink"}, {1, 4, "test_blink_brief"},
             {4, 2, "test_049_interview"}, {5, 3, "test_049_cure"}, {9, 3, "test_939_record"},
+            {8, 2, "test_939_rotation"}, {3, 1, "test_049_carcass"}, {21, 1, "test_035_case"},
         };
         int k, saved = app.game.scp[BC_S173].state, savedRoom = app.game.scp[BC_S173].room;
         app.game.scp[BC_S173].state = BC_CONTAINED; app.game.scp[BC_S173].room = BC_R_CELL173;

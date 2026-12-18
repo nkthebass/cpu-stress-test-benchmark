@@ -31,6 +31,7 @@ int bc_unit_model(const bc_unit *u) {
     /* Security Department wears the white suit and yellow-visor helmet; MTF wear dark tactical gear. */
     case BC_U_GUARD: return BC_MODEL_MTF;
     case BC_U_MTF: return BC_MODEL_GUARD;
+    case BC_U_SPECIALIST: return BC_MODEL_SPECIALIST;
     case BC_U_CI: return BC_MODEL_CI;
     default: return u->goal == 35 ? BC_MODEL_HOST : BC_MODEL_INSTANCE;
     }
@@ -61,7 +62,7 @@ const char *bc_test_phase_name(const bc_state *s, int slot, int phase) {
         {"SETTING UP EQUIPMENT", "OPENING SESSION", "SESSION IN PROGRESS", "RECORDING RESULTS"},
     };
     const bc_test_info *t = &BC_TEST[s->sched[slot].test];
-    int kind = t->maintenance ? (t->need[0] ? 0 : 1) : (t->need[0] ? 2 : 3);
+    int kind = t->maintenance ? (t->need[0] || t->need[BC_U_SPECIALIST] ? 0 : 1) : (t->need[0] ? 2 : 3);
     return names[kind][phase & 3];
 }
 
@@ -69,20 +70,23 @@ static float clampx(float x) { return x > 2.2f ? 2.2f : x < -2.2f ? -2.2f : x; }
 static float smooth(float t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
 
 /* Participants act out a running test: researchers observe with clipboards, guards cover the
-   anomaly, D-Class (or the lead researcher) approach it, do the test and withdraw. */
+   anomaly, D-Class (or the lead specialist or researcher) approach it, do the test and withdraw.
+   On an upkeep job the D-Class and containment specialists are the work crew. */
 static void stage_test(const bc_state *s, int room, int slot, float p, int phase, int frame, const float *S,
                        actor_list *l, uint8_t *placed) {
     const bc_test_info *info = &BC_TEST[s->sched[slot].test];
-    int i, nR = 0, nG = 0, nD = 0, crew = 0, kD = 0, kR = 0, lead = -1, eyesOn = info->scp == BC_S173;
+    int i, nR = 0, nG = 0, nD = 0, nW = 0, crew = 0, kD = 0, kR = 0, lead = -1, eyesOn = info->scp == BC_S173;
     float in = phase == 0 ? 0 : phase == 1 ? smooth((p - .2f) / .25f) : phase == 2 ? 1 : 1 - smooth((p - .8f) / .2f);
     for (i = 0; i < BC_MAX_UNITS; i++) {
         const bc_unit *u = &s->unit[i];
         if (u->alive && u->task == slot && u->room == room && u->state == BC_ST_TASK) {
-            if (u->type == BC_U_DCLASS) { if (lead < 0) lead = i; nD++; }
-            if (u->type == BC_U_RESEARCHER && !info->need[0] && lead < 0) lead = i;
+            if (u->type == BC_U_DCLASS) { if (lead < 0 || s->unit[lead].type != BC_U_DCLASS) lead = i; nD++; }
+            else if (u->type == BC_U_SPECIALIST) { if (lead < 0 || s->unit[lead].type == BC_U_RESEARCHER) lead = i; nW++; }
+            else if (u->type == BC_U_RESEARCHER && !info->need[0] && lead < 0) lead = i;
         }
     }
-    crew = info->maintenance && nD > 1;
+    nW += nD;
+    crew = info->maintenance && nW > 1;
     for (i = 0; i < BC_MAX_UNITS; i++) {
         const bc_unit *u = &s->unit[i];
         bc_actor *a;
@@ -97,9 +101,9 @@ static void stage_test(const bc_state *s, int room, int slot, float p, int phase
             a->reach = -1.2f;
             a->idle = sinf(frame * .15f + i) * .3f;
             nG++;
-        } else if (i == lead || (u->type == BC_U_DCLASS && crew)) { /* the subject (or a work crew member) */
-            int k = u->type == BC_U_DCLASS ? kD++ : 0;
-            float ang = crew ? 3.14159f * (.2f + .6f * (float)k / (float)(nD > 1 ? nD - 1 : 1)) : .6f;
+        } else if (i == lead || ((u->type == BC_U_DCLASS || u->type == BC_U_SPECIALIST) && crew)) { /* the subject (or a work crew member) */
+            int k = u->type == BC_U_DCLASS || u->type == BC_U_SPECIALIST ? kD++ : 0;
+            float ang = crew ? 3.14159f * (.2f + .6f * (float)k / (float)(nW > 1 ? nW - 1 : 1)) : .6f;
             wx = S[0] + 1.5f + .5f * k;
             wz = S[1] + 1.35f;
             tx = S[0] + .85f * cosf(ang);
@@ -108,7 +112,7 @@ static void stage_test(const bc_state *s, int room, int slot, float p, int phase
             t = in;
             x = clampx(wx + (tx - wx) * t);
             z = wz + (tz - wz) * t;
-            a = add(l, u->type == BC_U_DCLASS ? BC_MODEL_PERSON : BC_MODEL_RESEARCHER, x, z, face(x, z, S));
+            a = add(l, bc_unit_model(u), x, z, face(x, z, S));
             if (!a) return;
             if (phase == 1 || phase == 3) a->walk = sinf(frame * .9f + i) * .5f;
             else if (phase == 2 && !eyesOn) a->reach = -.95f + .35f * sinf(frame * .7f + i); /* handling, cleaning, feeding */
@@ -125,7 +129,7 @@ static void stage_test(const bc_state *s, int room, int slot, float p, int phase
             x = clampx(S[0] + 1.6f + .55f * kD);
             z = S[1] + 1.5f + .25f * (kD % 2);
             kD++;
-            a = add(l, BC_MODEL_PERSON, x, z, face(x, z, S));
+            a = add(l, bc_unit_model(u), x, z, face(x, z, S));
             if (!a) return;
             a->idle = sinf(frame * .25f + i) * .4f;
         }
@@ -134,12 +138,12 @@ static void stage_test(const bc_state *s, int room, int slot, float p, int phase
     (void)nR;
 }
 
-/* Groups, most important first: 0 hostiles, 1 MTF, 2 guards, 3 researchers, 4 D-Class. */
+/* Groups, most important first: 0 hostiles, 1 MTF, 2 guards, 3 researchers and specialists, 4 D-Class. */
 static int group_of(const bc_unit *u) {
     if (u->state == BC_ST_HOSTILE || u->type == BC_U_CI || u->type == BC_U_INSTANCE) return 0;
     if (u->type == BC_U_MTF) return 1;
     if (u->type == BC_U_GUARD) return 2;
-    if (u->type == BC_U_RESEARCHER) return 3;
+    if (u->type == BC_U_RESEARCHER || u->type == BC_U_SPECIALIST) return 3;
     return 4;
 }
 

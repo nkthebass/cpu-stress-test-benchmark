@@ -73,6 +73,7 @@ typedef struct {
     uint8_t objectClass, cell;
     uint8_t decay;     /* integrity lost per day */
     uint8_t mobile;    /* roams the site when breached */
+    uint8_t upkeep;    /* days between its upkeep jobs (0: none); see docs/SITE_OPERATIONS.md */
 } bc_scp_info;
 extern const bc_scp_info BC_SCP[BC_SCPS];
 
@@ -81,13 +82,17 @@ typedef struct {
     uint8_t hold;      /* ticks of MTF pressure toward recontainment */
     int16_t next;      /* tick of its next action */
     uint8_t down;      /* knocked out (049, 939): ticks until it comes round; 0 = up */
+    int16_t due;       /* day its next upkeep job must be done by (end of that day) */
 } bc_scp;
 #define BC_HP_049 6
 #define BC_HP_939 6
 #define BC_DOWN_TICKS 24   /* four hours to carry it home */
 
 /* ------------------------------------------------------------------ people */
-enum { BC_U_DCLASS = 0, BC_U_RESEARCHER, BC_U_GUARD, BC_U_MTF, BC_U_CI, BC_U_INSTANCE, BC_UNIT_TYPES };
+/* Site staff come first (BC_CREW of them: the crew a test or job asks for), then the hostiles.
+   Containment specialists work in hazmat suits: Keter upkeep needs them, and SCP-008 contamination doesn't take them. */
+enum { BC_U_DCLASS = 0, BC_U_RESEARCHER, BC_U_GUARD, BC_U_MTF, BC_U_SPECIALIST, BC_U_CI, BC_U_INSTANCE, BC_UNIT_TYPES };
+#define BC_CREW 5
 enum {
     BC_ST_IDLE = 0,   /* at home or at a post */
     BC_ST_MOVING,
@@ -121,7 +126,7 @@ typedef struct {
 typedef struct {
     uint8_t scp;
     const char *name;
-    uint8_t need[4];        /* D-Class, researchers, guards, MTF */
+    uint8_t need[BC_CREW];  /* D-Class, researchers, guards, MTF, containment specialists */
     uint8_t ticks;          /* duration */
     uint8_t place;          /* 0: the SCP's cell, else a room id */
     uint8_t risk;           /* breach chance, percent */
@@ -129,7 +134,7 @@ typedef struct {
     uint8_t research;       /* research points on success */
     uint8_t funds;          /* funding on success (thousands) */
     int8_t integrity;       /* containment integrity change */
-    uint8_t maintenance;    /* 1: containment procedure */
+    uint8_t maintenance;    /* 1: the object's upkeep job (one per object, BC_SCP[].upkeep days apart) */
 } bc_test_info;
 extern const bc_test_info BC_TEST[];
 extern const int BC_TEST_COUNT;
@@ -163,7 +168,7 @@ typedef struct {
 enum {
     BC_O_SEND = 0,   /* a: unit type, b: room. Sends the nearest available unit and posts it there. */
     BC_O_RECALL,     /* a: room. Posted staff there go home. */
-    BC_O_HIRE,       /* a: unit type (D-Class come in batches of 4, MTF in squads of 4). */
+    BC_O_HIRE,       /* a: unit type up to BC_U_SPECIALIST (D-Class come in batches of 4, MTF in squads of 4). */
     BC_O_SCHEDULE,   /* a: board slot, b: start tick (today) */
     BC_O_CANCEL,     /* a: schedule slot */
     BC_O_DOOR,       /* a: checkpoint room. Toggle the lock. */
@@ -191,9 +196,10 @@ enum { BC_RECALL_OFF = 0, BC_RECALL_GATHER, BC_RECALL_LURE, BC_RECALL_SEAL };
 enum { BC_ALERT_GREEN = 0, BC_ALERT_YELLOW, BC_ALERT_ORANGE, BC_ALERT_RED };
 extern const char *const BC_ALERT_NAME[4];
 /* bc_state.locked[] values for a checkpoint */
-enum { BC_LOCK_OPEN = 0, BC_LOCK_SEALED, BC_LOCK_ALERT };
+/* checkpoint locks: the Director's seal, an alert lockdown (staff cards open it), and SCP-079's (lifted when it is rebooted) */
+enum { BC_LOCK_OPEN = 0, BC_LOCK_SEALED, BC_LOCK_ALERT, BC_LOCK_079 };
 
-enum { BC_COST_D = 40, BC_COST_RESEARCHER = 60, BC_COST_GUARD = 50, BC_COST_MTF = 260,
+enum { BC_COST_D = 40, BC_COST_RESEARCHER = 60, BC_COST_GUARD = 50, BC_COST_MTF = 260, BC_COST_SPECIALIST = 80,
        BC_COST_DECON = 35, BC_COST_CHECK = 15, BC_COST_FEMUR = 0, BC_COST_ARMORY = 200 };
 #define BC_ARMORY_MAX 2
 #define BC_MTF_CALLS 2  /* MTF squads the O5 Council will send per day */
@@ -273,6 +279,10 @@ int bc_test_room(int test);
 const char *bc_unit_name(int type);
 /* One line on how to recontain a breached SCP (fits 40 columns), or "". */
 const char *bc_recontain_hint(int scp);
+/* Upkeep: the object's job on BC_TEST (-1: none), and days until it is due (0: today, below 0: overdue;
+   99 if it has none or isn't contained). */
+int bc_upkeep_job(int scp);
+int bc_upkeep_days(const bc_state *s, int scp);
 /* Armed staff (guards, MTF) in a room. */
 int bc_armed_at(const bc_state *s, int room);
 

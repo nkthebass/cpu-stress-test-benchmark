@@ -623,6 +623,18 @@ function human(type,body){
     const {legs,arms}=limbs(mat.olive,mat.mtfBlack,mat.rubber,true);
     return {body,legs,arms};
   }
+  if(type==="specialist"){
+    /* Containment specialist: yellow hazmat suit and hood, dark face plate, air tank on the back, black rubber gloves and boots. */
+    solid(body,mat.patch,[[.81,0,0,.56,.4],[1.35,0,-.01,.7,.5],[1.51,0,-.02,.6,.42]],8);
+    box(body,mat.rubber,0,.91,0,.6,.08,.42);
+    solid(body,mat.patch,[[1.48,0,0,.3,.3],[1.58,0,0,.4,.38],[1.8,0,-.01,.4,.38],[1.92,0,-.02,.26,.26]],8);
+    box(body,mat.visor,0,1.71,.17,.3,.2,.06);
+    box(body,mat.rubber,0,1.56,.19,.14,.08,.06);
+    solid(body,mat.steel,[[.98,0,-.34,.18,.18],[1.42,0,-.34,.18,.18],[1.48,0,-.34,.08,.08]],6);
+    box(body,mat.hazard,0,1.3,.255,.2,.1,.02);
+    const {legs,arms}=limbs(mat.patch,mat.rubber,mat.rubber,false);
+    return {body,legs,arms};
+  }
   if(type==="researcher"||type==="host"){
     /* Lab coat to the knee over dark slacks; SCP-035's host wears the mask. */
     solid(body,mat.coat,[[.42,0,0,.62,.44],[.85,0,0,.58,.4],[1.35,0,-.01,.66,.46],[1.51,0,-.02,.57,.37]],8);
@@ -655,7 +667,7 @@ function human(type,body){
   const {legs,arms}=limbs(uniform,guard?mat.dark:skin,mat.rubber,guard);
   return {body,legs,arms};
 }
-const MODEL_ORDER=["scp","person","guard","doctor","hound","old","instance","researcher","mtf","ci","host","machine914"];
+const MODEL_ORDER=["scp","person","guard","doctor","hound","old","instance","researcher","mtf","ci","host","machine914","specialist"];
 const models=Object.fromEntries(MODEL_ORDER.map(type=>[type,model(type)]));
 function puddle(){
   const mesh=[];
