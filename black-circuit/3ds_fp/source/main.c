@@ -144,8 +144,10 @@ static void draw_layer(C3D_Tex *tex, int w, int h) {
     for (i = 0; i < 6; i++) {
         float x = (float)(corner[i][0] * w), y = (float)(corner[i][1] * h);
         transform(&ortho, x, y, 0, v[i].pos);
-        v[i].tc[0] = x / tex->width;
-        v[i].tc[1] = y / tex->height;
+        /* Sampled turned 180 degrees: read straight across, the canvas showed
+           upside down and mirrored on hardware (the 3D view was right). */
+        v[i].tc[0] = (w - x) / tex->width;
+        v[i].tc[1] = (h - y) / tex->height;
         /* colour 0.5 x texture x 2 = the texture as it is */
         v[i].clr[0] = v[i].clr[1] = v[i].clr[2] = .5f;
         v[i].clr[3] = 1;
