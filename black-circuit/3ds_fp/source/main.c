@@ -37,12 +37,13 @@ static C3D_RenderTarget *topTarget, *bottomTarget;
 static C3D_Tex surfaceTex[64];
 static C3D_Tex hudTex, bottomTex;
 static C3D_FogLut fogLut;
-/* What the GPU reads: bc_vertex padded to 16 bytes, so every attribute and every
-   vertex starts on a 4-byte boundary (bc_vertex itself is 14 bytes). */
+/* What the GPU reads: bc_vertex converted to floats. Integer (short and byte)
+   attributes hung the first frame on real hardware, as other homebrew ports
+   found too; all-float vertices are the layout the citro3d examples use. */
 typedef struct {
-    int16_t x, y, z, w;
-    int16_t u, v;
-    uint8_t light, pad[3];
+    float x, y, z;
+    float u, v;
+    float light;
 } gpu_vertex;
 
 static gpu_vertex *quadVertices;
@@ -89,7 +90,6 @@ static void bind_vertices(const gpu_vertex *v) {
 static void to_gpu(gpu_vertex *out, const bc_vertex *in, int count) {
     int i;
     for (i = 0; i < count; i++) {
-        memset(&out[i], 0, sizeof out[i]);
         out[i].x = in[i].x;
         out[i].y = in[i].y;
         out[i].z = in[i].z;
@@ -295,9 +295,9 @@ int main(void) {
 
     attr = C3D_GetAttrInfo();
     AttrInfo_Init(attr);
-    AttrInfo_AddLoader(attr, 0, GPU_SHORT, 4);         /* v0 position (w unused: the shader sets 1) */
-    AttrInfo_AddLoader(attr, 1, GPU_SHORT, 2);         /* v1 uv */
-    AttrInfo_AddLoader(attr, 2, GPU_UNSIGNED_BYTE, 4); /* v2 light, then padding */
+    AttrInfo_AddLoader(attr, 0, GPU_FLOAT, 3); /* v0 position */
+    AttrInfo_AddLoader(attr, 1, GPU_FLOAT, 2); /* v1 uv */
+    AttrInfo_AddLoader(attr, 2, GPU_FLOAT, 1); /* v2 light */
 
     /* colour = texture * vertex colour * 2: textures are lit for light 77, vertex colour is light / 154 */
     env = C3D_GetTexEnv(0);
