@@ -1084,6 +1084,14 @@ void bc_fp_draw_bottom(bc_fp *g, bc_canvas *c) {
         for (y = BC_FP_LOOK_TOP + ((vshift % 32) + 32) % 32; y < BC_FP_LOOK_BOTTOM; y += 32) bc_fill(c, 0, y, c->w, 1, C_BG);
     }
     bc_text(c, 8, BC_FP_LOOK_TOP + 8, g->dragging ? "" : "DRAG TO LOOK", C_DIM, 1);
+    {   /* SCP-008: the clock, always in view (no cure on site) */
+        int me = bc_player(&g->sim);
+        if (me >= 0 && g->sim.unit[me].infected) {
+            int left = (BC_008_TURN - g->sim.unit[me].infected) * 10;
+            snprintf(buf, sizeof buf, "INFECTED (SCP-008): %d min", left > 0 ? left : 0);
+            bc_text(c, 8, BC_FP_LOOK_TOP + 20, buf, C_RED, 1);
+        }
+    }
     /* minimap, top right of the pad */
     bc_fill(c, c->w - 84, BC_FP_LOOK_TOP + 6, 78, 70, C_BG);
     draw_map(g, c, c->w - 82, BC_FP_LOOK_TOP + 8, 8, 8, 1, 0);

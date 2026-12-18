@@ -120,7 +120,9 @@ typedef struct {
     uint8_t from;     /* room at the start of this tick (first person: walk from here to `room`) */
     uint8_t you;      /* the player: the simulation never moves or orders this unit */
     uint8_t classE;   /* exposed to an anomaly: the SCP + 1 (0: no). Off duty until the Medical Bay clears them. */
-    uint8_t screen;   /* Class E: ticks of screening done at the Medical Bay */
+    uint8_t screen;   /* Class E: ticks of screening done at the Medical Bay (BC_ISOLATED: held in isolation) */
+    uint8_t infected; /* SCP-008: ticks since infection, from 1 (0: clean). Turns at BC_008_TURN. */
+    uint8_t beta;     /* MTF Beta-7 ("Maz Hatters"): called in for SCP-008, leaves when the site is clean */
 } bc_unit;
 #define BC_PATROLS 2  /* guards and researchers on patrol at once (each) */
 
@@ -199,6 +201,7 @@ enum {
     BC_O_RECONTAIN,  /* a: SCP. Every free MTF hunts it down (they follow it) and holds it until recontained. */
     BC_O_ARMORY,     /* upgrade guard weapons (two tiers) */
     BC_O_REQUEST,    /* a: board slot. File a Keter or forbidden test with the O5 Council; answered at its next sitting. */
+    BC_O_BETA7,      /* call MTF Beta-7 for SCP-008: four hazmat MTF who burn out contamination and hunt instances */
     BC_ORDERS
 };
 
@@ -217,7 +220,7 @@ extern const char *const BC_ALERT_NAME[4];
 enum { BC_LOCK_OPEN = 0, BC_LOCK_SEALED, BC_LOCK_ALERT, BC_LOCK_079 };
 
 enum { BC_COST_D = 40, BC_COST_RESEARCHER = 60, BC_COST_GUARD = 50, BC_COST_MTF = 260, BC_COST_SPECIALIST = 80,
-       BC_COST_DECON = 35, BC_COST_CHECK = 15, BC_COST_FEMUR = 0, BC_COST_ARMORY = 200 };
+       BC_COST_DECON = 35, BC_COST_CHECK = 15, BC_COST_FEMUR = 0, BC_COST_ARMORY = 200, BC_COST_BETA7 = 150 };
 #define BC_ARMORY_MAX 2
 #define BC_MTF_CALLS 2  /* MTF squads the O5 Council will send per day */
 
@@ -257,6 +260,21 @@ int bc_test_card(int test);              /* the crew's senior card (every test's
 #define BC_MEDBAY_BEDS 4
 int bc_screen_ticks(int scp);           /* screening time for an exposure to this SCP */
 int bc_psych_fail(int scp);             /* percent who fail the psychological evaluation (0: none given) */
+#define BC_ISOLATED 255                  /* bc_unit.screen: tested positive for SCP-008, held at the Medical Bay */
+
+/* ------------------------------------------------------------------ SCP-008 */
+/* docs/SITE_OPERATIONS.md, SCP-008. Infection is a clock, not a coin toss: symptoms after BC_008_SYMPTOMS
+   ticks, turning at BC_008_TURN (the article's 3 and ~23 hours, shortened for pace). Staff caught in a
+   contaminated room or bitten are Class E: Medical finds the infection and holds them in isolation, where
+   they die at the turn instead of turning. There is no cure on site. MTF, containment specialists and CI
+   wear protection. DECON is incineration: it kills everyone in the room. The SCP-008 lab burns by itself
+   soon after a breach if the power is on, and after BC_008_BLACKOUT ticks without power. */
+#define BC_008_SYMPTOMS 18
+#define BC_008_TURN 36
+#define BC_008_BURN 2        /* ticks after a breach before the lab's own incinerators fire */
+#define BC_008_BLACKOUT 48   /* eight hours without power */
+#define BC_BETA7_SQUAD 4
+#define BC_BETA7_WORK 3      /* ticks a Beta-7 team takes to clean a room (no instances in it) */
 
 /* ------------------------------------------------------------------ state */
 enum { BC_RUNNING = 0, BC_DAY_OVER, BC_WON, BC_LOST };
@@ -291,6 +309,9 @@ typedef struct {
     int dayResearch, dayFunds, dayDeaths, dayStaffDeaths, dayBreaches, dayTests, dayPayroll, dayGrant;
     int totalDeaths, totalBreaches, totalTests;
     int dayExposed, dayReassigned;  /* staff made Class E today; failed a psych evaluation and left the site */
+    int16_t burnAt;               /* SCP-008 lab: tick its incinerators fire (0: none due) */
+    int16_t powerOut;             /* ticks since the power failed */
+    uint8_t beta7Calls;           /* Beta-7 call-ins left today (one) */
     char reason[96];
     uint8_t links[BC_ROOMS][BC_MAX_LINKS];
     uint8_t linkCount[BC_ROOMS];
@@ -310,6 +331,9 @@ int bc_order_cost(const bc_state *s, int order, int a);
 int bc_count(const bc_state *s, int type, int room);   /* room -1: whole site; counts living units */
 int bc_count_free(const bc_state *s, int type);        /* idle at home, available for tasks */
 int bc_class_e(const bc_state *s, int room);           /* Class E staff (room -1: whole site); see BC_MEDBAY_BEDS */
+int bc_burn_toll(const bc_state *s, int room);         /* people an incineration there would kill (not the infected) */
+int bc_isolated(const bc_state *s);                    /* staff in SCP-008 isolation at the Medical Bay */
+int bc_beta7(const bc_state *s);                       /* Beta-7 on site (or inbound) */
 int bc_hostiles_at(const bc_state *s, int room);
 int bc_scp_at(const bc_state *s, int room, int scp);   /* breached SCP present */
 int bc_breaches(const bc_state *s);

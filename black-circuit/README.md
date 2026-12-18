@@ -30,7 +30,7 @@ containment cells of SCP-173, 049, 106, 939, 008, 914, 079, 012 and 035
 | SCP-049 | Walks the halls and "cures" people | Guards and MTF shoot it down (it is knocked out, not killed), then two of them carry it back to its cell before it comes round |
 | SCP-106 | Teleports, takes a victim, rests | LURE starts the Recall Protocol (SCP:CB's femur breaker): guards escort a D-Class to its chamber, the lure goes on the PA every 20 minutes until 106 comes, and the chamber seals |
 | SCP-939 | Hunts, and mimics staff on the radio | Shoot it down, then carry it back to storage, as with SCP-049 |
-| SCP-008 | Contaminates rooms; the infected rise as hostile instances | Kill every instance (guards, teslas) and DECON the rooms |
+| SCP-008 | Contaminates rooms; the infected turn into hostile instances six hours later | Kill every instance, BURN the rooms (incineration: clear them first) or call MTF Beta-7 |
 | SCP-079 | Locks and unlocks checkpoints, disables teslas | A researcher in the Server Farm reboots it; the checkpoints it seized open again |
 | SCP-035 | Possesses a host who wanders the site | Guards and MTF |
 
@@ -95,6 +95,28 @@ Medical Bay's panel shows the beds, and the day report counts exposures. In
 the 3D game an exposed guard gets "CLASS E: REPORT TO THE MEDICAL BAY" and is
 cleared after the screening there.
 
+## SCP-008
+
+SCP-008 follows its article, sped up. A breach contaminates the lab and the
+next room, and the lab's own incinerators fire 20 minutes later if the power
+is on (anyone still in the lab dies). Contamination then spreads a room an
+hour. Anyone without protection in a contaminated room may breathe it in
+(MTF, containment specialists and CI wear hazmat gear), and an instance's
+bite can infect instead of kill. Infection is a clock: symptoms after three
+hours and turning after six. Infected staff are Class E: Medical finds the
+infection when it screens them and holds them in isolation, where they die
+at the turn instead of rising. There is no cure on site. Infected D-Class
+aren't screened; the ALERT tab counts down to their turn.
+
+- BURN ($35) incinerates a room: the contamination and the instances in it,
+  and everyone else still inside. The button says how many it would kill.
+- BETA-7 ($150, once a day) calls MTF Beta-7 "Maz Hatters", the biohazard
+  task force: four hazmat MTF arrive at Gate B 30 minutes later, hunt
+  instances, clean each contaminated room in half an hour without burning
+  anyone, and leave when the site is clean.
+- If the power is out for eight hours, the lab burns by itself.
+- In the 3D game the HUD shows "INFECTED (SCP-008): N min".
+
 ## Security and recontainment
 
 - D-Class never walk anywhere alone. When a test needs them, or you send one
@@ -112,6 +134,10 @@ cleared after the screening there.
   it is over. CI teams are pinned down while armed staff are in the room, and
   hold off at their target while it is defended. Wounded CI may surrender to
   two or more armed staff: each capture gives research points.
+- Guards and MTF on their way somewhere stop for a fight they walk into and
+  carry on after. Rioters and instances are held while armed staff are in
+  their room, and a hostile and a guard walking at each other meet in the
+  doorway instead of passing.
 - Room orders (hold a room on the minimap, press SELECT, or right-click on
   PC) add RESPOND (up to six of the nearest free guards go to fight there),
   RECONTAIN for a loose SCP (every free MTF hunts it, following it room to
@@ -145,6 +171,9 @@ cleared after the screening there.
   orange, researchers white, guards blue (white suits and yellow visors on camera), MTF yellow (dark tactical gear), containment specialists purple (yellow hazmat suits), CI pink, infected green),
   loose SCPs, sealed checkpoints, tesla gates, contamination and running tests.
   Press X (or the CCTV button) for the selected room's 3D camera feed.
+  Every cell shows its SCP while it is contained: 173, 049 and 939 in
+  person, 106's sealed vessel, the 008 sample, 079's computer, 012's score,
+  914 and 035's mask in its case. The 3D game shows them too.
 - **Bottom screen**, six tabs (ALERT is described above):
   - SITE: a minimap to pick a room, its occupants and status, and orders:
     send D-Class, researchers, guards or MTF; recall; background check; lock a
@@ -309,7 +338,7 @@ python3 tools/import_models.py /path/to/SCP-Containment-Breach
 
 ## Verification
 
-- A scripted director wins 127 of 200 thirty-day campaigns; an idle director
+- A scripted director wins 124 of 200 thirty-day campaigns; an idle director
   loses every one. Replays of the same seed and orders are identical.
 - The UI fuzzer drives both screen sizes through 300,000 random frames
   under AddressSanitizer and UBSan without errors.

@@ -285,6 +285,33 @@ int main(int argc, char **argv) {
         tab(&app, BC_TAB_ALERT);
         shot(&app, dir, "alert_classe", 256, 192);
     }
+    { /* SCP-008: an outbreak in HCZ Junction with a guard still inside, a bitten D-Class, two staff in isolation */
+        int k = 0, d = 0;
+        for (i = 0; i < BC_MAX_UNITS; i++) { app.game.unit[i].classE = 0; app.game.unit[i].screen = 0; }
+        app.game.scp[BC_S008].state = BC_BREACHED;
+        app.game.contaminated[BC_R_HCZJUNC] = app.game.contaminated[BC_R_LAB008] = 1;
+        for (i = 0; i < BC_MAX_UNITS; i++) {
+            bc_unit *u = &app.game.unit[i];
+            if (!u->alive) continue;
+            if (k < 3 && (u->type == BC_U_RESEARCHER || u->type == BC_U_GUARD)) {
+                u->room = k < 2 ? BC_R_MEDBAY : BC_R_HCZJUNC;
+                u->state = BC_ST_IDLE;
+                if (k < 2) { u->classE = BC_S008 + 1; u->screen = BC_ISOLATED; u->infected = 20; }
+                k++;
+            } else if (!d && u->type == BC_U_DCLASS) { u->infected = 9; d = 1; }
+        }
+        app.room = BC_R_HCZJUNC;
+        tab(&app, BC_TAB_SITE);
+        shot(&app, dir, "outbreak", 256, 192);
+        shot(&app, dir, "outbreak", 320, 240);
+        app.room = BC_R_MEDBAY;
+        shot(&app, dir, "isolation", 256, 192);
+        tab(&app, BC_TAB_ALERT);
+        shot(&app, dir, "alert_008", 256, 192);
+        for (i = 0; i < BC_MAX_UNITS; i++) { app.game.unit[i].classE = 0; app.game.unit[i].screen = 0; app.game.unit[i].infected = 0; }
+        app.game.scp[BC_S008].state = BC_CONTAINED;
+        app.game.contaminated[BC_R_HCZJUNC] = app.game.contaminated[BC_R_LAB008] = 0;
+    }
     tab(&app, BC_TAB_STAFF);
     shot(&app, dir, "staff", 256, 192);
     shot(&app, dir, "staff", 320, 240);

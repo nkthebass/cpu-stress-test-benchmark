@@ -160,7 +160,16 @@ static const char *const HELP[] = {
     "SCP-173: keep 2+ people in sight.",
     "SCP-106: LURE (Recall Protocol):",
     " a D-Class on the PA draws it in.",
-    "SCP-008: DECON the infected rooms.",
+    "SCP-008: BURN contaminated rooms",
+    " (incineration kills anyone still",
+    " inside: clear them first), or",
+    " call BETA-7 (hazmat MTF, $150,",
+    " once a day): they clean rooms and",
+    " hunt instances. The infected turn",
+    " in 6 hours; Medical isolates",
+    " infected staff (no cure). The lab",
+    " burns itself after a breach, if",
+    " the power is on: fix power fast.",
     "SCP-079: researcher to Servers.",
     "Power cut: researcher to Electric.",
     "MTF recontain breached SCPs:",
@@ -293,6 +302,7 @@ static int room_actions(const bc_state *s, int room, int *out) {
     if (BC_ROOM[room].kind == BC_K_CHECK) out[n++] = BC_ACT_DOOR;
     if (BC_ROOM[room].kind == BC_K_TESLA) out[n++] = BC_ACT_TESLA;
     if (s->contaminated[room] || room == BC_R_LAB008) out[n++] = BC_ACT_DECON;
+    if (s->contaminated[room] || room == BC_R_LAB008) out[n++] = BC_ACT_BETA7;
     if (room == BC_R_CELL106 || (s->scp[BC_S106].state == BC_BREACHED && s->scp[BC_S106].room == room)) out[n++] = BC_ACT_FEMUR;
     return n;
 }
@@ -355,10 +365,15 @@ static int threats(const bc_state *s, threat *out) {
         if (riot) { snprintf(buf, sizeof buf, "Riot: D-Class x%d in %s", riot, BC_ROOM[r].name); add_threat(t, &n, 1, r, buf); }
     }
     if (!s->power) add_threat(t, &n, 1, BC_R_ELEC, "Power failure: researcher to Electrical");
-    if (bc_class_e(s, -1)) {
-        snprintf(buf, sizeof buf, "Class E x%d: quarantine at Medical", bc_class_e(s, -1));
+    if (bc_class_e(s, -1) > bc_isolated(s)) {
+        snprintf(buf, sizeof buf, "Class E x%d: quarantine at Medical", bc_class_e(s, -1) - bc_isolated(s));
         add_threat(t, &n, 1, BC_R_MEDBAY, buf);
     }
+    for (i = 0; i < BC_MAX_UNITS; i++) /* infected D-Class (bitten, or caught in a hot room) turn on the clock */
+        if (s->unit[i].alive && s->unit[i].infected && s->unit[i].type == BC_U_DCLASS && !s->unit[i].you) {
+            snprintf(buf, sizeof buf, "D-%d infected: turns in %d min", s->unit[i].number, (BC_008_TURN - s->unit[i].infected) * 10);
+            add_threat(t, &n, 1, s->unit[i].room, buf);
+        }
     for (k = 0; k < BC_SCPS; k++)
         if (s->scp[k].state == BC_CONTAINED && k != BC_S914 && k != BC_S012) {
             if (bc_upkeep_days(s, k) < 0)
@@ -652,6 +667,7 @@ static int act_order(int act, int *type) {
     case BC_ACT_TESLA: return BC_O_TESLA;
     case BC_ACT_DECON: return BC_O_DECON;
     case BC_ACT_CHECK: return BC_O_CHECK;
+    case BC_ACT_BETA7: return BC_O_BETA7;
     default: return BC_O_FEMUR;
     }
 }
@@ -1538,7 +1554,15 @@ static void act_label(const bc_app *app, int act, const char **title, char *sub,
     case BC_ACT_CHECK: *title = "CHECK"; snprintf(sub, size, "$%d", BC_COST_CHECK); break;
     case BC_ACT_DOOR: *title = s->locked[room] ? "UNLOCK" : "LOCK"; snprintf(sub, size, "%s", s->locked[room] ? "sealed" : "open"); break;
     case BC_ACT_TESLA: *title = "TESLA"; snprintf(sub, size, "%s", s->tesla[room] ? "armed" : "off"); break;
-    case BC_ACT_DECON: *title = "DECON"; snprintf(sub, size, "$%d", BC_COST_DECON); break;
+    case BC_ACT_DECON: /* incineration: it kills whoever is still in the room */
+        *title = "BURN";
+        if (bc_burn_toll(s, room)) snprintf(sub, size, "kills %d", bc_burn_toll(s, room));
+        else snprintf(sub, size, "$%d", BC_COST_DECON);
+        break;
+    case BC_ACT_BETA7:
+        *title = "BETA-7";
+        snprintf(sub, size, "%s", bc_beta7(s) ? "on site" : s->beta7Calls ? "$150" : "used");
+        break;
     default: /* SCP-106 Recall Protocol */
         *title = "LURE";
         snprintf(sub, size, "%s", s->recall == BC_RECALL_GATHER ? "on way" : s->recall == BC_RECALL_LURE ? "on PA"
@@ -1627,13 +1651,20 @@ static void draw_site(bc_app *app, bc_canvas *c) {
     }
     if (s->contaminated[app->room]) { text_fit(c, x, y, cols * 6, "CONTAMINATED: SCP-008", C_RED); y += 9; }
     if (app->room == BC_R_MEDBAY && bc_class_e(s, -1)) {
-        snprintf(buf, sizeof buf, "QUARANTINE %d/%d beds", bc_class_e(s, BC_R_MEDBAY) < BC_MEDBAY_BEDS ? bc_class_e(s, BC_R_MEDBAY) : BC_MEDBAY_BEDS,
-                 BC_MEDBAY_BEDS);
-        text_fit(c, x, y, cols * 6, buf, C_ORANGE);
-        y += 9;
-        if (bc_class_e(s, -1) > BC_MEDBAY_BEDS || bc_class_e(s, -1) > bc_class_e(s, BC_R_MEDBAY)) {
-            snprintf(buf, sizeof buf, "+%d Class E waiting", bc_class_e(s, -1) - (bc_class_e(s, BC_R_MEDBAY) < BC_MEDBAY_BEDS ? bc_class_e(s, BC_R_MEDBAY) : BC_MEDBAY_BEDS));
+        int iso = bc_isolated(s), here = bc_class_e(s, BC_R_MEDBAY) - iso, beds = here < BC_MEDBAY_BEDS ? here : BC_MEDBAY_BEDS;
+        if (bc_class_e(s, -1) > iso) {
+            snprintf(buf, sizeof buf, "QUARANTINE %d/%d beds", beds, BC_MEDBAY_BEDS);
+            text_fit(c, x, y, cols * 6, buf, C_ORANGE);
+            y += 9;
+        }
+        if (bc_class_e(s, -1) - iso > beds) {
+            snprintf(buf, sizeof buf, "+%d Class E waiting", bc_class_e(s, -1) - iso - beds);
             text_fit(c, x, y, cols * 6, buf, C_MUTED);
+            y += 9;
+        }
+        if (iso) {
+            snprintf(buf, sizeof buf, "ISOLATION %d: SCP-008", iso);
+            text_fit(c, x, y, cols * 6, buf, C_RED);
             y += 9;
         }
     } else if (app->room != BC_R_MEDBAY && bc_class_e(s, app->room)) {

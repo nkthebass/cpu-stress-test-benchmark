@@ -59,8 +59,11 @@ static void bot_step(bc_state *s) {
             if (scp == BC_S173 && bc_count(s, BC_U_GUARD, c->room) < 2) bc_order(s, BC_O_SEND, BC_U_GUARD, c->room);
         }
     }
+    /* SCP-008: burn rooms with nobody left to kill; Beta-7 for a room that has people in it */
     for (i = 0; i < BC_ROOMS; i++)
-        if (s->contaminated[i]) { bc_order(s, BC_O_DECON, i, 0); break; }
+        if (s->contaminated[i] && !bc_burn_toll(s, i)) { bc_order(s, BC_O_DECON, i, 0); break; }
+    for (i = 0; i < BC_ROOMS; i++)
+        if (s->contaminated[i] && bc_burn_toll(s, i) > 1 && i != BC_R_LAB008) { bc_order(s, BC_O_BETA7, 0, 0); break; }
     {
         int r = bot_unit_room(s, BC_U_CI);
         if (r < 0) r = bot_unit_room(s, BC_U_INSTANCE);

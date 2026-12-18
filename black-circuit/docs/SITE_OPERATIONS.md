@@ -182,7 +182,7 @@ game.
 - **Breach.** "Incineration and irradiation measures shall be deployed"
   **[Wiki]**. The same happens on a power failure, or after **eight hours
   without communication** **[Wiki]**.
-- **Gives:**
+- **Gives** (done, step 7):
   - Infection runs on that clock: about 18 ticks to symptoms, then 120 ticks
     to turning. Those times fit the documents, but they are much slower than
     now, so the game may shorten them for pace **[Game]**.
@@ -517,7 +517,39 @@ Each step is playable on its own:
    - Not yet: 008 exposures (step 7), 035's three-hour cap and its
      psychologist, and 035's "guards may not enter".
 7. **008 by the documents**: the slower infection clock, incineration,
-   Beta-7.
+   Beta-7. **Done.**
+   - Infection is a clock (`bc_unit.infected`): symptoms at `BC_008_SYMPTOMS`
+     (18 ticks, the article's three hours) and turning at `BC_008_TURN` (36
+     ticks, six hours; the article's ~23 is too slow for a day of play).
+     Breathing contamination (20% a tick, as before) or an instance's bite
+     (half of its killing blows) now infects; nobody turns on the spot. MTF,
+     containment specialists and CI are protected.
+   - Infected staff are Class E (008). Medical's screening finds the
+     infection and holds them in isolation (`BC_ISOLATED`, no bed used),
+     where they die at the turn: there is no SCP-500 on site. Infected D-Class
+     are not screened and turn where they stand; the ALERT tab counts down
+     to it. In the 3D game the player gets "INFECTED (SCP-008): N min" and
+     dies at the turn.
+   - DECON is incineration ("BURN", $35): the room is clean, and everyone in
+     it dies, staff included. The button shows "kills N".
+   - A breach contaminates the lab and one room beyond it, and the lab's
+     incinerators fire two ticks later if the power is on (they fail without
+     it). Power out for eight hours (`BC_008_BLACKOUT`) burns the lab too.
+   - MTF Beta-7 "Maz Hatters" ($150, once a day, while there is an outbreak):
+     four hazmat MTF reach Gate B in three ticks, go for the nearest instance
+     or contaminated room, clean a room in three ticks without burning it,
+     and leave through Gate B when the site is clean. Their cards open alert
+     lockdowns. With no Director (the 3D game) the site calls them itself.
+   - With it, from playtesting: every cell shows its SCP while contained, on
+     CCTV and in the 3D game (new models for 106's vessel, the 008 sample,
+     079's computer, 012's score and 035's mask), and armed staff walking
+     somewhere stop for a fight they walk into, so rioters can no longer slip
+     past a guard on its way elsewhere.
+   - Tests: 124 of 200 bot campaigns won (the bot burns only empty rooms and
+     calls Beta-7 when people are inside), the idle Director still loses all
+     200.
+   - Not yet: the four months' quarantine for anyone leaving, Level 4 to read
+     the file, and a site-wide warhead.
 8. **More task forces** (Nu-7, Alpha-45) and **incident reports** with the
    O5 review.
 

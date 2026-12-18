@@ -625,6 +625,108 @@ static void passing_tests(void) {
     printf("passing: a guard on its way met a rioter coming the other way after %d tick%s, stopped it, and carried on\n", met + 1, met ? "s" : "");
 }
 
+/* SCP-008 by its article: a clock, isolation at Medical, incineration, the lab's own measures, Beta-7 */
+static int quiet_site(bc_state *s, uint32_t seed) {
+    int i;
+    bc_init(s, seed);
+    s->raidAt = -1;
+    for (i = 0; i < BC_MAX_UNITS; i++) s->unit[i].patrol = 0;
+    for (i = 0; i < BC_ROOMS; i++) s->tesla[i] = 0;
+    return 0;
+}
+
+static int first_unit(bc_state *s, int type) {
+    int i;
+    for (i = 0; i < BC_MAX_UNITS; i++)
+        if (s->unit[i].alive && s->unit[i].type == type && s->unit[i].state == BC_ST_IDLE) return i;
+    return -1;
+}
+
+static void scp008_tests(void) {
+    static bc_state s;
+    int t, r, d, g, inf = -1, iso = -1, died = -1, turned = -1, toll, cleanAt = -1, gone = -1, deaths;
+    /* a researcher caught in a contaminated hall: infected, Class E, isolated at Medical, dies at the turn */
+    quiet_site(&s, 501);
+    r = first_unit(&s, BC_U_RESEARCHER);
+    s.scp[BC_S008].state = BC_BREACHED;
+    s.scp[BC_S008].room = BC_R_LAB008;
+    s.nextSpread = 1000;
+    s.contaminated[BC_R_HCZJUNC] = 1;
+    s.unit[r].room = s.unit[r].dest = BC_R_HCZJUNC;
+    for (t = 0; t < 60 && !s.unit[r].infected; t++) { /* (the alert sends researchers to the offices: keep them there) */
+        s.unit[r].room = s.unit[r].dest = BC_R_HCZJUNC;
+        s.unit[r].state = BC_ST_IDLE;
+        bc_tick(&s);
+    }
+    assert(s.unit[r].infected && s.unit[r].classE == BC_S008 + 1 && s.unit[r].type == BC_U_RESEARCHER);
+    inf = t;
+    s.contaminated[BC_R_HCZJUNC] = 0;
+    for (t = 0; t < 80 && s.unit[r].alive; t++) {
+        bc_tick(&s);
+        if (iso < 0 && s.unit[r].screen == BC_ISOLATED) { iso = t; assert(s.unit[r].room == BC_R_MEDBAY && bc_isolated(&s) >= 1); }
+    }
+    died = t;
+    assert(iso >= 0 && !s.unit[r].alive && s.unit[r].type == BC_U_RESEARCHER); /* died in isolation, never turned */
+    assert(died + 1 >= BC_008_TURN - 3 && died <= BC_008_TURN + 1);
+    /* an infected D-Class turns on the clock, not before */
+    quiet_site(&s, 502);
+    d = first_unit(&s, BC_U_DCLASS);
+    s.unit[d].infected = 1;
+    for (t = 0; t < BC_008_TURN + 2 && s.unit[d].type == BC_U_DCLASS; t++) bc_tick(&s);
+    turned = t;
+    assert(s.unit[d].type == BC_U_INSTANCE && turned >= BC_008_TURN - 2 && turned <= BC_008_TURN);
+    /* incineration kills everyone in the room, instances and staff alike */
+    quiet_site(&s, 503);
+    g = first_unit(&s, BC_U_GUARD);
+    d = first_unit(&s, BC_U_DCLASS);
+    s.unit[g].room = s.unit[g].dest = BC_R_PIPES;
+    s.unit[d].room = BC_R_PIPES; s.unit[d].type = BC_U_INSTANCE; s.unit[d].state = BC_ST_HOSTILE; s.unit[d].goal = 8;
+    s.contaminated[BC_R_PIPES] = 1;
+    toll = bc_burn_toll(&s, BC_R_PIPES);
+    deaths = s.totalDeaths;
+    assert(toll == 1 && bc_order(&s, BC_O_DECON, BC_R_PIPES, 0));
+    assert(!s.unit[g].alive && !s.unit[d].alive && !s.contaminated[BC_R_PIPES] && s.totalDeaths == deaths + 1);
+    /* the lab burns itself after a breach with the power on; not without power; and after eight hours dark */
+    quiet_site(&s, 504);
+    d = first_unit(&s, BC_U_DCLASS);
+    s.unit[d].room = BC_R_LAB008;
+    s.contaminated[BC_R_LAB008] = 1;
+    s.burnAt = (int16_t)(s.tick + 1);
+    bc_tick(&s); bc_tick(&s);
+    assert(!s.contaminated[BC_R_LAB008] && !s.unit[d].alive && !s.burnAt);
+    quiet_site(&s, 505);
+    s.power = 0;
+    s.contaminated[BC_R_LAB008] = 1;
+    s.burnAt = (int16_t)(s.tick + 1);
+    bc_tick(&s); bc_tick(&s);
+    assert(s.contaminated[BC_R_LAB008] && !s.burnAt);
+    for (t = 0; t < BC_008_BLACKOUT + 2 && s.contaminated[BC_R_LAB008]; t++) {
+        s.power = 0; /* nobody gets to Electrical */
+        s.powerFix = 0;
+        bc_tick(&s);
+    }
+    assert(!s.contaminated[BC_R_LAB008] && s.powerOut >= BC_008_BLACKOUT - 2);
+    /* Beta-7: called once a day for an outbreak, clean a room in a few ticks, and leave without a death */
+    quiet_site(&s, 506);
+    assert(!bc_order_ok(&s, BC_O_BETA7, 0, 0)); /* nothing to call them for */
+    s.scp[BC_S008].state = BC_BREACHED;
+    s.scp[BC_S008].room = BC_R_LAB008;
+    s.nextSpread = 1000;
+    s.contaminated[BC_R_PIPES] = 1;
+    s.funds = 1000;
+    assert(bc_order(&s, BC_O_BETA7, 0, 0) && bc_beta7(&s) == BC_BETA7_SQUAD && !bc_order_ok(&s, BC_O_BETA7, 0, 0));
+    deaths = s.totalDeaths;
+    for (t = 0; t < 60 && (cleanAt < 0 || gone < 0); t++) {
+        bc_tick(&s);
+        if (cleanAt < 0 && !s.contaminated[BC_R_PIPES]) cleanAt = t;
+        if (gone < 0 && !bc_beta7(&s)) gone = t;
+        s.nextSpread = 1000;
+    }
+    assert(cleanAt > 0 && gone > cleanAt && s.totalDeaths == deaths && s.scp[BC_S008].state == BC_CONTAINED);
+    printf("scp-008: infected after %d ticks in a hot room, isolated at Medical, died at the turn (%d ticks); D-Class turned at %d; "
+           "burn killed %d; Beta-7 cleaned a room by tick %d and left by %d\n", inf + 1, died + 1, turned, toll, cleanAt + 1, gone + 1);
+}
+
 int main(int argc, char **argv) {
     int seeds = argc > 1 ? atoi(argv[1]) : 100, i, wins = 0, idleWins = 0, days = 0, deaths = 0, breaches = 0, tests = 0;
     int lostDay[BC_CAMPAIGN_DAYS + 2] = {0};
@@ -640,6 +742,7 @@ int main(int argc, char **argv) {
     keycard_tests();
     class_e_tests();
     passing_tests();
+    scp008_tests();
     for (i = 0; i < seeds; i++) {
         static bc_state s;
         wins += play(1000 + i, 0, &s);

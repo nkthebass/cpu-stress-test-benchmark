@@ -411,6 +411,19 @@ int main(int argc, char **argv) {
     frame(BC_KEY_A, 0);
     assert(!g.dead && g.hp == 100 && g.mode == BC_FP_PLAY && bc_player(&g.sim) >= 0);
     printf("fp: A after death starts a new shift on a fresh site\n");
+    /* SCP-008: an infected guard keeps working until the clock runs out, then dies (no cure on site) */
+    {
+        int me = bc_player(&g.sim), k, t0 = g.sim.tick;
+        g.sim.unit[me].infected = BC_008_TURN - 3;
+        for (k = 0; k < 30 * 60 && g.sim.tick < t0 + 2; k++) { g.hp = 100; frame(0, 0); }
+        assert(!g.dead && g.sim.unit[me].infected >= BC_008_TURN - 2);
+        for (k = 0; k < 30 * 60 && !g.dead; k++) { g.hp = 100; frame(0, 0); }
+        printf("fp: infected guard died at the turn (%s)\n", g.cause);
+        assert(g.dead && strstr(g.cause, "SCP-008"));
+        run(1.3f, 0);
+        frame(BC_KEY_A, 0);
+        assert(!g.dead);
+    }
     /* pacing: a shift opens with Chaos scouts at the nearest gate within about a minute, then more
        incidents every few minutes; checked over several fresh shifts with nobody touching anything */
     {
