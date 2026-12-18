@@ -1,174 +1,214 @@
 /*
- * Black Circuit: Lockdown -- shared game core (C99).
+ * Black Circuit: Site Director - shared game rules (C99, integers only).
  *
- * This file and bc_core.c hold every gameplay rule. They have no platform
- * dependencies: no rendering, input, sound, clocks or allocation. Each
- * platform adapter calls bc_init(), bc_select(), bc_command(), bc_set_monitor()
- * and bc_tick() (once per elapsed real second of active play).
+ * You are the Site Director of Site-19's Annex. Each day runs 06:00-22:00
+ * (one tick = 10 game minutes). You staff the site, schedule research tests
+ * and containment maintenance from a task board, take in D-Class, answer
+ * containment breaches and Chaos Insurgency raids, and keep the O5 Council
+ * satisfied with research output. The site layout follows the Light,
+ * Heavy and Entrance zones of SCP: Containment Breach (CC BY-SA 3.0).
  *
- * The JavaScript core in web/Black_Circuit_Lockdown.html (between GAME CORE
- * START and GAME CORE END) mirrors this file line for line. tests/ checks both
- * against the same traces.
- *
- * Night 1 is the original Black Circuit shift with unchanged rules.
+ * The core is deterministic: the same seed and orders give the same game.
+ * Front ends call bc_tick() once per game tick and bc_order() for orders.
  */
 #ifndef BC_CORE_H
 #define BC_CORE_H
 
 #include <stdint.h>
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+/* ------------------------------------------------------------------ time */
+#define BC_TICK_MINUTES 10
+#define BC_DAY_START_MINUTES (6 * 60)
+#define BC_DAY_TICKS 96            /* 06:00 - 22:00 */
+#define BC_CAMPAIGN_DAYS 30
 
-/* Rooms. Indices 0-5 match the original six cameras. */
+/* ------------------------------------------------------------------ site */
+enum { BC_LCZ = 0, BC_HCZ, BC_EZ, BC_ZONES };
+
 enum {
-    BC_CONTAINMENT = 0, /* CAM 01  SCP-173 cell            */
-    BC_WEST_HALL,       /* CAM 02                          */
-    BC_RELAY,           /* CAM 03                          */
-    BC_JUNCTION,        /* CAM 04  Tesla Junction          */
-    BC_INTAKE,          /* CAM 05  D-Class Intake          */
-    BC_EVAC,            /* CAM 06  Evac Lift               */
-    BC_CELL049,         /* CAM 07  SCP-049 cell            */
-    BC_MEDICAL,         /* CAM 08  Medical Bay             */
-    BC_EAST_HALL,       /* CAM 09  outside the booth door  */
-    BC_CHAMBER106,      /* CAM 10  SCP-106 chamber         */
-    BC_VENTS,           /* CAM 11  Vent Junction           */
-    BC_LAB008,          /* CAM 12  Biohazard Lab 008       */
-    BC_ROOMS,           /* 12 cameras                      */
-    BC_BOOTH = BC_ROOMS /* the operator's booth (not a camera) */
+    BC_K_HALL = 0, BC_K_CELL, BC_K_DCELLS, BC_K_TEST, BC_K_OFFICE, BC_K_DIRECTOR, BC_K_SECURITY,
+    BC_K_BARRACKS, BC_K_GATE, BC_K_MEDICAL, BC_K_POWER, BC_K_TESLA, BC_K_CHECK, BC_K_WARHEAD,
+    BC_K_SERVER, BC_K_CAFE, BC_K_STORAGE, BC_KINDS
 };
 
-/* Doors that the operator controls. */
-enum { BC_DOOR_NONE = 0, BC_DOOR_WEST, BC_DOOR_EXIT, BC_DOOR_BOOTH, BC_DOOR_VENT, BC_DOORS };
-
-/* Commands. The order is also the on-screen button order. */
 enum {
-    BC_CMD_WEST = 0, /* toggle West door (diverts SCP-173 through Relay) */
-    BC_CMD_EXIT,     /* toggle Exit door (Junction to Evac Lift)         */
-    BC_CMD_TESLA,    /* fire the Tesla gate in Tesla Junction           */
-    BC_CMD_GUARD,    /* dispatch the security team to the selected room */
-    BC_CMD_RESTORE,  /* restore the selected jammed feed               */
-    BC_CMD_DOOR,     /* toggle the booth door (East Hall side)         */
-    BC_CMD_VENT,     /* toggle the booth vent seal                     */
-    BC_CMD_LURE,     /* play an audio lure in the selected vent room    */
-    BC_CMD_RECALL,   /* recontainment broadcast for SCP-106            */
-    BC_CMD_PURGE,    /* decontaminate the selected room                */
-    BC_COMMANDS
+    /* Entrance Zone */
+    BC_R_GATEA = 0, BC_R_EZHALL, BC_R_OFFICES, BC_R_DIRECTOR, BC_R_CAFE, BC_R_EZJUNC, BC_R_MEDBAY, BC_R_GATEB,
+    BC_R_BARRACKS, BC_R_EZTESLA, BC_R_SERVERS, BC_R_SCP079, BC_R_ELEC, BC_R_CHECKEZ, BC_R_SECURITY,
+    /* Heavy Containment Zone */
+    BC_R_CELL106, BC_R_TUNNEL, BC_R_HCZTESLA, BC_R_HCZHALL, BC_R_HCZJUNC, BC_R_LAB008,
+    BC_R_CELL035, BC_R_HCZTEST, BC_R_CELL049, BC_R_PIPES, BC_R_WARHEAD, BC_R_CHECKLCZ,
+    /* Light Containment Zone */
+    BC_R_CELL173, BC_R_LCZHALL, BC_R_LCZTESLA, BC_R_LCZJUNC, BC_R_LCZHALL2,
+    BC_R_CELL012, BC_R_DCELLS, BC_R_CELL914, BC_R_LCZTEST, BC_R_STORAGE939,
+    BC_R_SURVEIL, BC_R_SCPSTORE, BC_R_ARCHIVE,
+    BC_ROOMS
 };
 
-/* Anomalies tracked on the map. */
-enum { BC_SCP173 = 0, BC_SCP049, BC_SCP939, BC_SCP106, BC_SCP008, BC_THREATS };
-
-#define BC_THREAT_BIT(t) (1u << (t))
-
-enum { BC_RUNNING = 0, BC_WON, BC_LOST };
-enum { BC_PENDING = 0, BC_ACTIVE, BC_RESCUED, BC_GONE };
-enum { BC_TONE_INFO = 0, BC_TONE_ALERT, BC_TONE_OK, BC_TONE_MIMIC };
-enum { BC_CUE_NONE = 0, BC_CUE_CLICK, BC_CUE_TESLA, BC_CUE_ALARM, BC_CUE_SUCCESS, BC_CUE_KNOCK, BC_CUE_MIMIC };
-
-#define BC_MAX_PEOPLE 6
-#define BC_MAX_EVENTS 8
-#define BC_MESSAGE 72
-#define BC_NIGHTS 6
-#define BC_LINKS 16
-
 typedef struct {
-    int a, b;      /* room indices; b may be BC_BOOTH */
-    int door;      /* BC_DOOR_* that seals this link, or 0 */
-    int duct;      /* 1 for ventilation ducts (SCP-939 and air only) */
-} bc_link;
-
-typedef struct {
-    const char *name;
-    const char *shortName; /* at most 9 characters, for handheld maps */
-    int x, y;              /* map position in percent */
+    const char *name;   /* short, fits a map tile tooltip (<= 13 chars) */
+    const char *source; /* SCP: Containment Breach room it is based on */
+    uint8_t zone, kind;
+    int8_t scp;         /* SCP housed here, or -1 */
+    uint8_t x, y;       /* map grid position (9 x 8) */
+    uint8_t visual;     /* 3D room archetype for the CCTV feed */
 } bc_room_info;
 
-typedef struct {
-    const char *title;
-    const char *brief;
-    int seconds;           /* real seconds from 00:00 to 06:00 */
-    int power;             /* starting grid charge in tenths of a percent of capacity */
-    int base;              /* base load per second */
-    int people;            /* D-Class in this shift */
-    int starts[BC_MAX_PEOPLE];
-    int required;          /* D-Class that must be extracted */
-    unsigned threats;      /* BC_THREAT_BIT mask */
-    int scp173Step;        /* ticks between SCP-173 moves (8 in the original) */
-    int scp049Start, scp049Step, scp049Knock;
-    int scp939Start, scp939Step, scp939Window;
-    int scp106Start, scp106Step, scp106Window;
-    int outbreakAt, outbreakStep;
-} bc_night;
+extern const bc_room_info BC_ROOM[BC_ROOMS];
+#define BC_MAP_W 9
+#define BC_MAP_H 8
+#define BC_MAX_LINKS 4
+
+/* ------------------------------------------------------------------ SCPs */
+enum { BC_S173 = 0, BC_S049, BC_S106, BC_S939, BC_S008, BC_S914, BC_S079, BC_S012, BC_S035, BC_SCPS };
+enum { BC_SAFE = 0, BC_EUCLID, BC_KETER };
+enum { BC_CONTAINED = 0, BC_BREACHED, BC_TESTING, BC_MISSING }; /* BC_MISSING: escaped or stolen */
 
 typedef struct {
-    int id, start, stage, next, status;
-} bc_person;
+    const char *name, *nick;
+    uint8_t objectClass, cell;
+    uint8_t decay;     /* integrity lost per day */
+    uint8_t mobile;    /* roams the site when breached */
+} bc_scp_info;
+extern const bc_scp_info BC_SCP[BC_SCPS];
 
 typedef struct {
-    int tick;
-    int tone, cue, number;
-    char message[BC_MESSAGE];
+    uint8_t state, room, integrity, hp;
+    uint8_t hold;      /* ticks of MTF pressure toward recontainment */
+    int16_t next;      /* tick of its next action */
+} bc_scp;
+
+/* ------------------------------------------------------------------ people */
+enum { BC_U_DCLASS = 0, BC_U_RESEARCHER, BC_U_GUARD, BC_U_MTF, BC_U_CI, BC_U_INSTANCE, BC_UNIT_TYPES };
+enum {
+    BC_ST_IDLE = 0,   /* at home or at a post */
+    BC_ST_MOVING,
+    BC_ST_TASK,       /* assigned to a scheduled test */
+    BC_ST_HOSTILE,    /* CI agent, SCP-008 instance or rioting D-Class */
+    BC_ST_ARRIVING    /* in transit to a gate */
+};
+#define BC_MAX_UNITS 112
+
+typedef struct {
+    uint8_t alive, type, state, room, dest, home, hp, mole;
+    int8_t task;      /* schedule slot, or -1 */
+    uint8_t goal;     /* CI: target room; rioters: exit gate; moles: cell to sabotage */
+    uint8_t wait;     /* ticks held at a locked door, or at the goal */
+    int16_t arrive;   /* tick of arrival (BC_ST_ARRIVING) */
+    uint16_t number;  /* D-9341, staff number */
+} bc_unit;
+
+/* ------------------------------------------------------------------ tests and tasks */
+typedef struct {
+    uint8_t scp;
+    const char *name;
+    uint8_t need[4];        /* D-Class, researchers, guards, MTF */
+    uint8_t ticks;          /* duration */
+    uint8_t place;          /* 0: the SCP's cell, else a room id */
+    uint8_t risk;           /* breach chance, percent */
+    uint8_t lethal;         /* chance per D-Class of death, percent */
+    uint8_t research;       /* research points on success */
+    uint8_t funds;          /* funding on success (thousands) */
+    int8_t integrity;       /* containment integrity change */
+    uint8_t maintenance;    /* 1: containment procedure */
+} bc_test_info;
+extern const bc_test_info BC_TEST[];
+extern const int BC_TEST_COUNT;
+
+#define BC_BOARD 6
+#define BC_SCHEDULE 8
+enum { BC_SCH_EMPTY = 0, BC_SCH_PENDING, BC_SCH_GATHER, BC_SCH_RUNNING };
+
+typedef struct {
+    uint8_t test, used;
+} bc_board_item;
+
+typedef struct {
+    uint8_t state, test, room;
+    int16_t start, timer;
+} bc_sched;
+
+/* ------------------------------------------------------------------ events and log */
+enum { BC_TONE_INFO = 0, BC_TONE_ALERT, BC_TONE_OK, BC_TONE_CI };
+enum { BC_CUE_NONE = 0, BC_CUE_CLICK, BC_CUE_ALARM, BC_CUE_SUCCESS, BC_CUE_GUNFIRE, BC_CUE_TESLA, BC_CUE_ANNOUNCE };
+
+#define BC_EVENTS 24
+typedef struct {
+    int16_t day, tick;
+    uint8_t tone, cue;
+    int16_t number;
+    char message[64];
 } bc_event;
 
+/* ------------------------------------------------------------------ orders */
+enum {
+    BC_O_SEND = 0,   /* a: unit type, b: room. Sends the nearest available unit and posts it there. */
+    BC_O_RECALL,     /* a: room. Posted staff there go home. */
+    BC_O_HIRE,       /* a: unit type (D-Class come in batches of 4, MTF in squads of 4). */
+    BC_O_SCHEDULE,   /* a: board slot, b: start tick (today) */
+    BC_O_CANCEL,     /* a: schedule slot */
+    BC_O_DOOR,       /* a: checkpoint room. Toggle the lock. */
+    BC_O_TESLA,      /* a: tesla room. Toggle. */
+    BC_O_LOCKDOWN,   /* lock (or unlock) every checkpoint */
+    BC_O_FEMUR,      /* SCP-106 recontainment procedure (needs a D-Class in its chamber) */
+    BC_O_DECON,      /* a: room. Decontamination sweep. */
+    BC_O_CHECK,      /* a: room. Background check of the staff there. */
+    BC_O_NEXTDAY,    /* begin the next day after the report */
+    BC_ORDERS
+};
+
+enum { BC_COST_D = 40, BC_COST_RESEARCHER = 60, BC_COST_GUARD = 50, BC_COST_MTF = 260,
+       BC_COST_DECON = 35, BC_COST_CHECK = 15, BC_COST_FEMUR = 0 };
+
+/* ------------------------------------------------------------------ state */
+enum { BC_RUNNING = 0, BC_DAY_OVER, BC_WON, BC_LOST };
+
 typedef struct {
-    /* shared */
-    int night;
-    const bc_night *cfg;
+    int day, dayLength;          /* day number from 1; dayLength grows while a breach is active */
+    int tick;                    /* ticks into the current day */
+    int status;
     uint32_t rng;
-    int tick, room, power, capacity, status, monitor;
-    char reason[BC_MESSAGE];
-    int doors[BC_DOORS];
-    int gateReady, flashUntil;
-    struct { int room, arrive, leave, ready; } guard;
-    struct { int room, until; } jam;
-    bc_person people[BC_MAX_PEOPLE];
-    int peopleCount;
-    /* anomalies: room, next move tick, and last confirmed sighting */
-    struct { int room, next, seenRoom, seenAt; } scp[BC_THREATS - 1];
-    int stage106;           /* 0 dormant, 1-2 roaming, 3 in the booth */
-    int lure, lureReady, recallReady, purgeReady;
-    int outbreak, nextSpread, boothAir;
-    int contaminated[BC_ROOMS];
-    struct { int room, next, alive, banging; } instance[BC_MAX_PEOPLE];
-    /* radio */
-    bc_event events[BC_MAX_EVENTS];
+    int funds, research, weekResearch, reputation;
+    int quota;                   /* research needed by the end of the week */
+    int power, powerFix;         /* 1 on, 0 failure; repair progress */
+    uint8_t locked[BC_ROOMS];    /* checkpoint locks */
+    uint8_t tesla[BC_ROOMS];     /* tesla gates enabled */
+    uint8_t contaminated[BC_ROOMS];
+    int16_t deconReady, femurReady, nextSpread, raidAt, nextNumber;
+    bc_scp scp[BC_SCPS];
+    bc_unit unit[BC_MAX_UNITS];
+    bc_board_item board[BC_BOARD];
+    bc_sched sched[BC_SCHEDULE];
+    bc_event events[BC_EVENTS];
     int eventCount, eventNumber;
+    /* today's figures for the end-of-day report */
+    int dayResearch, dayFunds, dayDeaths, dayStaffDeaths, dayBreaches, dayTests, dayPayroll, dayGrant;
+    int totalDeaths, totalBreaches, totalTests;
+    char reason[96];
+    uint8_t links[BC_ROOMS][BC_MAX_LINKS];
+    uint8_t linkCount[BC_ROOMS];
 } bc_state;
 
-/* Static data */
-extern const bc_room_info BC_ROOM[BC_ROOMS + 1];
-extern const bc_link BC_LINK[BC_LINKS];
-extern const bc_night BC_NIGHT[BC_NIGHTS];
-extern const int BC_COST[BC_COMMANDS];
-extern const char *const BC_THREAT_NAME[BC_THREATS];
-#define BC_BASE_COST 3
-#define BC_DOOR_COST 12
-#define BC_VENT_COST 8
-
-/* Life cycle */
-void bc_init(bc_state *s, int night, uint32_t seed);
-void bc_select(bc_state *s, int room);
-int  bc_command(bc_state *s, int command); /* 1 if it took effect */
-void bc_set_monitor(bc_state *s, int on);
+void bc_init(bc_state *s, uint32_t seed);
 void bc_tick(bc_state *s);
+/* Returns 1 if the order was carried out. */
+int bc_order(bc_state *s, int order, int a, int b);
+/* Would the order be accepted right now? */
+int bc_order_ok(const bc_state *s, int order, int a, int b);
+int bc_order_cost(const bc_state *s, int order, int a);
 
-/* Queries for adapters */
-int bc_offline(const bc_state *s, int room);
-int bc_guard_at(const bc_state *s, int room);
-int bc_people_at(const bc_state *s, int room, int *out); /* returns count */
-int bc_load(const bc_state *s);
-int bc_count(const bc_state *s, int status);
-int bc_has(const bc_state *s, int threat);
-int bc_command_enabled(const bc_state *s, int command);
-int bc_command_used(const bc_state *s, int command); /* 0 if this night never uses it */
-int bc_threat_room(const bc_state *s, int threat);   /* -1 if absent */
-int bc_instances_at(const bc_state *s, int room);
-void bc_display_time(const bc_state *s, int tick, char out[6]);
-const bc_event *bc_event_at(const bc_state *s, int index); /* 0 = most recent */
+/* queries */
+int bc_count(const bc_state *s, int type, int room);   /* room -1: whole site; counts living units */
+int bc_count_free(const bc_state *s, int type);        /* idle at home, available for tasks */
+int bc_hostiles_at(const bc_state *s, int room);
+int bc_scp_at(const bc_state *s, int room, int scp);   /* breached SCP present */
+int bc_breaches(const bc_state *s);
+int bc_humans_at(const bc_state *s, int room);
+int bc_next_hop(const bc_state *s, int from, int to); /* -1 if unreachable */
+int bc_is_linked(const bc_state *s, int a, int b);
+const bc_event *bc_event_at(const bc_state *s, int index); /* 0 = newest */
+void bc_clock(int tick, char out[6]);                  /* "HH:MM" */
+int bc_test_room(int test);
+const char *bc_unit_name(int type);
 
-#ifdef __cplusplus
-}
-#endif
 #endif
