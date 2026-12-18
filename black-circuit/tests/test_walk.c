@@ -11,6 +11,7 @@
 #include "../core/bc_core.h"
 #include "../shared/fp/bc_walk.h"
 #include "../shared/fp/bc_soft.h"
+#include "../shared/fp/bc_fp.h"
 
 #define POOL 200000
 static bc_vertex pool[POOL];
@@ -26,7 +27,7 @@ static void shot(const char *dir, const char *name, const bc_walker *w) {
     FILE *f;
     int n, i, tris;
     float tanHalfY = tanf(30.f * 3.14159265f / 180.f);
-    n = bc_site_view(&site, w, tanHalfY * 400.f / 240.f, items, 96);
+    n = bc_site_view(&site, w, tanHalfY * 400.f / 240.f, items, 96, 0);
     bc_walker_camera(w, &cam);
     tris = bc_soft_render(px, depth, 400, 240, &cam, tanHalfY, items, n);
     snprintf(path, sizeof path, "%s/%s.ppm", dir, name);
@@ -43,7 +44,7 @@ static void shot(const char *dir, const char *name, const bc_walker *w) {
 
 static int view_triangles(const bc_walker *w) {
     bc_draw items[96];
-    int n = bc_site_view(&site, w, tanf(30.f * 3.14159265f / 180.f) * 400.f / 240.f, items, 96), i, t = 0;
+    int n = bc_site_view(&site, w, tanf(30.f * 3.14159265f / 180.f) * 400.f / 240.f, items, 96, 0), i, t = 0;
     for (i = 0; i < n; i++) t += items[i].triangles;
     return t;
 }
@@ -105,15 +106,21 @@ int main(int argc, char **argv) {
     assert(d >= 0 && site.door[d].sealed && !bc_door_toggle(&site, &sim, d));
     printf("walk: doors stop you until opened, walls hold, the checkpoint to Heavy Containment is sealed\n");
 
+    /* the whole facility: every zone fits the game's vertex pool */
+    bc_site_build(&site, &sim, (1 << BC_ZONES) - 1, pool, BC_FP_POOL);
+    assert(!site.full);
+    for (r = 0, built = 0, tris = 0; r < BC_ROOMS; r++) { built += site.tile[r].built; tris += site.tile[r].triangles; }
+    printf("walk: whole site %d tiles, %d triangles, %d doors, %d vertices of %d\n", built, tris, site.doorCount, site.poolUsed, BC_FP_POOL);
+    assert(built == BC_ROOMS);
+    for (i = 0; i < site.doorCount; i++) assert(!site.door[i].sealed);
+
     /* every room can be reached on foot with its doors open */
-    for (i = 0; i < site.doorCount; i++)
-        if (!site.door[i].sealed) { site.door[i].target = 1; site.door[i].open = 1; }
+    for (i = 0; i < site.doorCount; i++) { site.door[i].target = 1; site.door[i].open = 1; }
     for (r = 0; r < BC_ROOMS; r++) {
-        if (!site.tile[r].built) continue;
         bc_walker_place(&w, &site, BC_R_LCZJUNC);
         {   /* follow the links room by room */
             int at = BC_R_LCZJUNC, guard = 0;
-            while (at != r && guard++ < 20) {
+            while (at != r && guard++ < 30) {
                 int next = bc_next_hop(&sim, at, r);
                 assert(next >= 0);
                 if (!walk_to(&w, site.tile[next].cx, site.tile[next].cz, 600)) { printf("stuck %s -> %s at %.2f %.2f\n", BC_ROOM[at].name, BC_ROOM[next].name, w.x - site.tile[at].cx, w.z - site.tile[at].cz); exit(1); }
@@ -122,12 +129,11 @@ int main(int argc, char **argv) {
             assert(w.room == r);
         }
     }
-    printf("walk: every Light Containment room reached on foot\n");
+    printf("walk: every room of the site reached on foot\n");
 
     /* triangle budget: look round from every room's centre and doorway */
     for (r = 0; r < BC_ROOMS; r++) {
         int a;
-        if (!site.tile[r].built) continue;
         for (a = 0; a < 16; a++) {
             bc_walker_place(&w, &site, r);
             w.yaw = a * 3.14159265f / 8;
@@ -135,8 +141,20 @@ int main(int argc, char **argv) {
             if (i > worst) worst = i;
         }
     }
-    printf("walk: worst view %d triangles with every door open (3DS budget 6000)\n", worst);
+    printf("walk: worst view %d triangles with every door open (3DS budget 6000, before people)\n", worst);
     assert(worst <= 6000);
+
+    /* sight lines: a shut door stops a shot, an open one does not */
+    {
+        int dd = door_between(BC_R_DCELLS, BC_R_LCZHALL);
+        float ox = site.tile[BC_R_DCELLS].cx, oz = site.tile[BC_R_DCELLS].cz;
+        float dx = site.tile[BC_R_LCZHALL].cx - ox, dz = site.tile[BC_R_LCZHALL].cz - oz, full = sqrtf(dx * dx + dz * dz);
+        assert(bc_site_ray(&site, ox, oz, dx, dz, full) >= full - .01f);
+        site.door[dd].open = 0;
+        assert(bc_site_ray(&site, ox, oz, dx, dz, full) < full * .6f);
+        site.door[dd].open = 1;
+        printf("walk: shots stop at walls and shut doors\n");
+    }
 
     if (dir) {
         for (i = 0; i < site.doorCount; i++) if (!site.door[i].sealed) site.door[i].open = 1;
@@ -148,8 +166,8 @@ int main(int argc, char **argv) {
         bc_walker_place(&w, &site, BC_R_LCZTESLA); w.yaw = 3.14159265f * .5f; shot(dir, "fp_tesla", &w);
         bc_walker_place(&w, &site, BC_R_LCZJUNC); w.yaw = 0; shot(dir, "fp_junction", &w);
         bc_walker_place(&w, &site, BC_R_SURVEIL); w.yaw = 3.14159265f * .75f; shot(dir, "fp_surveillance", &w);
-        for (i = 0; i < site.doorCount; i++) if (!site.door[i].sealed) site.door[i].open = 0;
-        bc_walker_place(&w, &site, BC_R_LCZHALL2); w.yaw = 0; shot(dir, "fp_sealed", &w);
+        for (i = 0; i < site.doorCount; i++) site.door[i].open = 0;
+        bc_walker_place(&w, &site, BC_R_LCZHALL2); w.yaw = 0; shot(dir, "fp_shut", &w);
     }
     printf("all walk tests passed\n");
     return 0;

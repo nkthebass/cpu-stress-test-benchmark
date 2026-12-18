@@ -61,6 +61,8 @@ typedef struct {
     int8_t side[4];        /* room linked on each side, or -1 */
     int8_t door[4];        /* door index on each side, or -1 (open arch) */
     float cx, cz;          /* centre, world metres */
+    int spot;              /* SCP-173's cell: where it stands while contained */
+    float spotX, spotZ, spotYaw;
     /* mesh in the caller's vertex pool */
     bc_vertex *vertices;
     bc_batch batches[48];
@@ -122,11 +124,29 @@ typedef struct {
     const bc_batch *batches;
     int batchCount, triangles;
     bc_mat34 model;          /* vertex (1/1024 units) -> world metres */
+    /* People and SCPs (lit = 1) carry normals instead of baked light: light = base + gain * max(0, n . l),
+       with l the light's direction in the mesh's own space. */
+    int lit;
+    float l[3], base, gain;
 } bc_draw;
 
+/* Vertex light on the 0..127 scale (77: the texture as stored). */
+static inline float bc_draw_light(const bc_draw *d, const bc_vertex *v) {
+    float n;
+    if (!d->lit) return v->light;
+    n = (v->nx * d->l[0] + v->ny * d->l[1] + v->nz * d->l[2]) * (1.f / 127.f);
+    return d->base + d->gain * (n > 0 ? n : 0);
+}
+
+/* Distance along a horizontal ray (any length direction) to the first wall or shut door, at most maxDist. */
+float bc_site_ray(const bc_site *site, float ox, float oz, float dx, float dz, float maxDist);
+/* Is a point (radius r) inside the walker's horizontal view? */
+int bc_in_view(const bc_walker *w, float x, float z, float radius, float tanHalfX);
+
 /* What to draw: the walker's room, rooms seen through open doorways, and one ring beyond,
-   culled to the view (tanHalfX: horizontal half-angle tangent). Returns the item count. */
-int bc_site_view(const bc_site *site, const bc_walker *w, float tanHalfX, bc_draw *out, int max);
+   culled to the view (tanHalfX: horizontal half-angle tangent). Returns the item count.
+   seen (BC_ROOMS bytes, may be 0) gets 1 + the number of doorways to each room in sight, 0 for the rest. */
+int bc_site_view(const bc_site *site, const bc_walker *w, float tanHalfX, bc_draw *out, int max, uint8_t *seen);
 #define BC_FOG_NEAR 9.0f
 #define BC_FOG_FAR 22.0f
 

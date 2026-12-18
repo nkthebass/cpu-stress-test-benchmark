@@ -364,7 +364,8 @@ static void build_tile(bc_site *site, int room) {
         const int16_t *sb = BC_WALK_INTERIOR[interior].solids[i];
         add_box(t, quarter, ox, oz, sb[0] / 100.f, sb[1] / 100.f, sb[2] / 100.f, sb[3] / 100.f);
     }
-    /* contained SCPs that stand in their rooms: against a wall with no doorway, facing in */
+    /* contained SCPs that stand in their rooms: against a wall with no doorway, facing in.
+       The 914 machine is built into the tile; SCP-173 is drawn as an actor (it moves). */
     if (room == BC_R_CELL173 || room == BC_R_CELL914) {
         int model = room == BC_R_CELL173 ? BC_MODEL_SCP173 : BC_MODEL_SCP914, wall = -1;
         float minX, maxX, minZ, maxZ, depth, dist, x, z, yaw;
@@ -387,9 +388,14 @@ static void build_tile(bc_site *site, int room) {
             x -= cosf(yaw) * cxm + sinf(yaw) * czm;
             z -= -sinf(yaw) * cxm + cosf(yaw) * czm;
         }
-        add_model(b, model, x, z, yaw);
-        {
+        if (model == BC_MODEL_SCP173) {
+            t->spot = 1;
+            t->spotX = t->cx + x;
+            t->spotZ = t->cz + z;
+            t->spotYaw = yaw;
+        } else {
             float hw = (maxX - minX) * .5f, hd = depth * .5f, bx, bz, ex, ez;
+            add_model(b, model, x, z, yaw);
             turn(wall, 0, -dist, &bx, &bz);
             turn(wall, hw, hd, &ex, &ez);
             add_box(t, 0, 0, 0, bx - fabsf(ex), bz - fabsf(ez), bx + fabsf(ex), bz + fabsf(ez));
@@ -618,14 +624,14 @@ static void tile_model(bc_mat34 *m, float x, float y, float z, int quarter) {
     m->m[2][0] = s * k; m->m[2][1] = 0; m->m[2][2] = c * k;  m->m[2][3] = z;
 }
 
-static int in_view(const bc_walker *w, float x, float z, float radius, float tanHalfX) {
+int bc_in_view(const bc_walker *w, float x, float z, float radius, float tanHalfX) {
     float fx = sinf(w->yaw), fz = -cosf(w->yaw), rx = cosf(w->yaw), rz = sinf(w->yaw);
     float ox = x - w->x, oz = z - w->z, ahead = ox * fx + oz * fz, side = ox * rx + oz * rz;
     if (ahead < -radius) return 0;
     return fabsf(side) <= ahead * tanHalfX + radius * sqrtf(1 + tanHalfX * tanHalfX);
 }
 
-int bc_site_view(const bc_site *site, const bc_walker *w, float tanHalfX, bc_draw *out, int max) {
+int bc_site_view(const bc_site *site, const bc_walker *w, float tanHalfX, bc_draw *out, int max, uint8_t *seen) {
     int depth[BC_ROOMS], queue[BC_ROOMS], head = 0, tail = 0, n = 0, r, s, i;
     uint8_t doorSeen[BC_WALK_DOORS];
     if (w->room < 0) return 0;
@@ -645,10 +651,15 @@ int bc_site_view(const bc_site *site, const bc_walker *w, float tanHalfX, bc_dra
             queue[tail++] = o;
         }
     }
+    if (seen) {
+        memset(seen, 0, BC_ROOMS);
+        for (i = 0; i < tail; i++) seen[queue[i]] = (uint8_t)(depth[queue[i]] + 1);
+    }
+    memset(out, 0, sizeof *out * (size_t)max);
     /* there is little to see past the doors of rooms behind the walker; their own doors still draw */
     for (i = 0; i < tail && n < max; i++) {
         const bc_tile *t = &site->tile[queue[i]];
-        if (!t->triangles || (i && !in_view(w, t->cx, t->cz, 5.7f, tanHalfX))) continue;
+        if (!t->triangles || (i && !bc_in_view(w, t->cx, t->cz, 5.7f, tanHalfX))) continue;
         out[n].vertices = t->vertices;
         out[n].batches = t->batches;
         out[n].batchCount = t->batchCount;
@@ -660,7 +671,7 @@ int bc_site_view(const bc_site *site, const bc_walker *w, float tanHalfX, bc_dra
         const bc_door *d = &site->door[i];
         int quarter = d->side == BC_SIDE_N || d->side == BC_SIDE_S ? 0 : 1;
         float slide = d->open * 2.05f;
-        if (!doorSeen[i] || !in_view(w, d->x, d->z, 1.6f, tanHalfX)) continue;
+        if (!doorSeen[i] || !bc_in_view(w, d->x, d->z, 1.6f, tanHalfX)) continue;
         out[n].vertices = site->frameVertices;
         out[n].batches = BC_WALK_FRAME.batches;
         out[n].batchCount = BC_WALK_FRAME.batchCount;
@@ -676,4 +687,39 @@ int bc_site_view(const bc_site *site, const bc_walker *w, float tanHalfX, bc_dra
         n++;
     }
     return n;
+}
+
+/* ------------------------------------------------------------------ line of sight */
+static float ray_seg(float ox, float oz, float dx, float dz, float ax, float az, float bx, float bz) {
+    float ex = bx - ax, ez = bz - az, den = dx * ez - dz * ex, t, u;
+    if (fabsf(den) < 1e-6f) return 1e9f;
+    t = ((ax - ox) * ez - (az - oz) * ex) / den;
+    u = ((ax - ox) * dz - (az - oz) * dx) / den;
+    return t >= 0 && u >= 0 && u <= 1 ? t : 1e9f;
+}
+
+float bc_site_ray(const bc_site *site, float ox, float oz, float dx, float dz, float maxDist) {
+    float best = maxDist, len = sqrtf(dx * dx + dz * dz);
+    float x0, z0, x1, z1;
+    int r, i;
+    if (len < 1e-6f) return maxDist;
+    dx /= len; dz /= len;
+    x0 = fminf(ox, ox + dx * maxDist) - 1; x1 = fmaxf(ox, ox + dx * maxDist) + 1;
+    z0 = fminf(oz, oz + dz * maxDist) - 1; z1 = fmaxf(oz, oz + dz * maxDist) + 1;
+    for (r = 0; r < BC_ROOMS; r++) {
+        const bc_tile *t = &site->tile[r];
+        if (!t->built || t->cx + HALF < x0 || t->cx - HALF > x1 || t->cz + HALF < z0 || t->cz - HALF > z1) continue;
+        for (i = 0; i < t->segCount; i++) {
+            float d = ray_seg(ox, oz, dx, dz, t->seg[i].x0, t->seg[i].z0, t->seg[i].x1, t->seg[i].z1);
+            if (d < best) best = d;
+        }
+    }
+    for (i = 0; i < site->doorCount; i++) {
+        bc_seg d;
+        if (door_blocks(&site->door[i], &d)) {
+            float h = ray_seg(ox, oz, dx, dz, d.x0, d.z0, d.x1, d.z1);
+            if (h < best) best = h;
+        }
+    }
+    return best;
 }

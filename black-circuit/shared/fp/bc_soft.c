@@ -78,7 +78,7 @@ int bc_soft_render(uint16_t *px, float *depth, int w, int h, const bc_camera *ca
                     in[j].x = o[0] * cam->right[0] + o[1] * cam->right[1] + o[2] * cam->right[2];
                     in[j].y = o[0] * cam->up[0] + o[1] * cam->up[1] + o[2] * cam->up[2];
                     in[j].z = o[0] * cam->forward[0] + o[1] * cam->forward[1] + o[2] * cam->forward[2];
-                    in[j].u = v[j].u; in[j].v = v[j].v; in[j].l = v[j].light;
+                    in[j].u = v[j].u; in[j].v = v[j].v; in[j].l = bc_draw_light(it, &v[j]);
                 }
                 if (in[0].z < NEAR_Z && in[1].z < NEAR_Z && in[2].z < NEAR_Z) continue;
                 if (in[0].z > BC_FOG_FAR + 6 && in[1].z > BC_FOG_FAR + 6 && in[2].z > BC_FOG_FAR + 6) continue;

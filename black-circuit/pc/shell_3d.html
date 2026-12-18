@@ -29,8 +29,8 @@ table{border-collapse:collapse}td{padding:1px 6px 1px 0;vertical-align:top;color
     <canvas id="bottom" width="320" height="240" aria-label="Bottom screen: drag to look, map button"></canvas>
   </div>
   <aside>
-    <h1>Black Circuit 3D: walk test</h1>
-    <p>A preview of the 3DS first-person build, step 2: walk an empty Light Containment Zone as a security guard. The site still runs underneath. People arrive in the next step.</p>
+    <h1>Black Circuit 3D</h1>
+    <p>A preview of the 3DS first-person build: a Site-19 security guard on shift. The whole facility is walkable and the site runs around you: staff on their rounds, D-Class under escort, breaches, riots and Chaos raids. Keep your eyes on SCP-173.</p>
     <h2>KEYS</h2>
     <table>
       <tr><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td><td>walk (Circle Pad)</td></tr>
@@ -38,7 +38,11 @@ table{border-collapse:collapse}td{padding:1px 6px 1px 0;vertical-align:top;color
       <tr><td>mouse</td><td>click the top screen to look; Esc frees the mouse</td></tr>
       <tr><td><kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd></td><td>turn and look (D-Pad)</td></tr>
       <tr><td>drag</td><td>the bottom screen to look (stylus)</td></tr>
-      <tr><td><kbd>E</kbd> / <kbd>Space</kbd></td><td>open or close a door (A)</td></tr>
+      <tr><td>left mouse / <kbd>J</kbd></td><td>fire the P90 (R)</td></tr>
+      <tr><td>right mouse / <kbd>K</kbd></td><td>aim down the sights (L)</td></tr>
+      <tr><td><kbd>R</kbd></td><td>reload (Y)</td></tr>
+      <tr><td><kbd>Q</kbd></td><td>radio for backup (X)</td></tr>
+      <tr><td><kbd>E</kbd> / <kbd>Space</kbd></td><td>open or close a door (A); after death, a new shift</td></tr>
       <tr><td><kbd>M</kbd> / <kbd>Enter</kbd></td><td>site map, pauses (START)</td></tr>
       <tr><td><kbd>F</kbd></td><td>frame counter (SELECT)</td></tr>
     </table>
@@ -53,7 +57,8 @@ const KEY = {A:1,B:2,X:4,Y:8,L:16,R:32,START:64,SELECT:128,UP:256,DOWN:512,LEFT:
 const KEYMAP = {
   ArrowUp:KEY.UP, ArrowDown:KEY.DOWN, ArrowLeft:KEY.LEFT, ArrowRight:KEY.RIGHT,
   KeyE:KEY.A, Space:KEY.A, ShiftLeft:KEY.B, ShiftRight:KEY.B, Backspace:KEY.B,
-  KeyM:KEY.START, Enter:KEY.START, KeyP:KEY.START, KeyF:KEY.SELECT
+  KeyM:KEY.START, Enter:KEY.START, KeyP:KEY.START, KeyF:KEY.SELECT,
+  KeyJ:KEY.R, KeyK:KEY.L, KeyR:KEY.Y, KeyQ:KEY.X
 };
 const MOVE = {KeyW:[0,1], KeyS:[0,-1], KeyA:[-1,0], KeyD:[1,0]};
 
@@ -83,7 +88,21 @@ function fromBase64(text) {
   addEventListener("keyup", e => { moving.delete(e.code); const k = KEYMAP[e.code]; if (k) held &= ~k; });
   addEventListener("blur", () => { held = 0; moving.clear(); });
 
-  topCanvas.addEventListener("click", () => { if (document.pointerLockElement !== topCanvas && topCanvas.requestPointerLock) topCanvas.requestPointerLock(); });
+  /* the mouse on the top screen: left fires (R), right aims (L); the first click locks the pointer to look */
+  const BUTTON = {0: KEY.R, 2: KEY.L};
+  topCanvas.addEventListener("contextmenu", e => e.preventDefault());
+  topCanvas.addEventListener("mousedown", e => {
+    if (document.pointerLockElement !== topCanvas) {
+      if (e.button === 0 && topCanvas.requestPointerLock) topCanvas.requestPointerLock();
+      return;
+    }
+    const k = BUTTON[e.button];
+    if (!k) return;
+    e.preventDefault();
+    if (!(held & k)) down |= k;
+    held |= k;
+  });
+  addEventListener("mouseup", e => { const k = BUTTON[e.button]; if (k) held &= ~k; });
   addEventListener("mousemove", e => {
     if (document.pointerLockElement !== topCanvas) return;
     lookX += e.movementX * 2.6;

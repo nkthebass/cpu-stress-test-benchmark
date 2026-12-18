@@ -7,8 +7,8 @@
 #include "../shared/fp/bc_fp.h"
 #include "../shared/fp/bc_soft.h"
 
-static bc_vertex pool[30000];
-static bc_draw draws[64];
+static bc_vertex pool[BC_FP_POOL];
+static bc_draw draws[BC_FP_MAX_DRAWS];
 static uint16_t view[400 * 240], top[400 * 240], bottom[320 * 240];
 static float depth[400 * 240];
 
@@ -19,7 +19,7 @@ int main(void) {
     for (seed = 1; seed <= 6; seed++) {
         unsigned seen = 0, seenHigh = 0;
         srand(seed);
-        bc_fp_init(&g, pool, 30000, (uint32_t)seed);
+        bc_fp_init(&g, pool, BC_FP_POOL, (uint32_t)seed);
         for (frame = 0; frame < 8000; frame++) {
             bc_fp_input in = {0};
             bc_camera cam;
@@ -37,8 +37,8 @@ int main(void) {
             bc_fp_update(&g, &in, 16 + rand() % 40);
             if (g.walker.room < 32) seen |= 1u << g.walker.room; else seenHigh |= 1u << (g.walker.room - 32);
             if (frame % 20 == 0) {
-                n = bc_fp_view(&g, draws, 64, &cam, BC_FP_TAN_HALF_Y * 400 / 240.f);
-                bc_soft_render(view, depth, 400, 240, &cam, BC_FP_TAN_HALF_Y, draws, n);
+                n = bc_fp_view(&g, draws, BC_FP_MAX_DRAWS, &cam, 400 / 240.f);
+                bc_soft_render(view, depth, 400, 240, &cam, bc_fp_tan_half_y(&g), draws, n);
             }
             bc_fp_draw_overlay(&g, &t);
             bc_fp_draw_bottom(&g, &b);

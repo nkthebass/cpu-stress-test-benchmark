@@ -25,8 +25,8 @@
 #define FOG_COLOR 0x101008     /* the same colour as 0xBBGGRR */
 #define NEAR_PLANE .08f
 #define FAR_PLANE 40.f
-#define POOL_VERTICES 30000
-#define MAX_DRAWS 64
+#define POOL_VERTICES BC_FP_POOL
+#define MAX_DRAWS BC_FP_MAX_DRAWS
 #define STICK_DEAD 18
 #define STICK_FULL 150
 
@@ -48,14 +48,13 @@ typedef struct {
     float clr[4]; /* vertex colour */
 } gpu_vertex;
 
-#define FRAME_VERTICES 24000 /* per frame: the busiest view is about 13,000 */
+#define FRAME_VERTICES 36000 /* per frame: the busiest room is about 13,000, ten people add about 9,000 */
 static gpu_vertex *frameVertices[2];
 static int frameBuffer, frameUsed;
 
 static uint16_t hudPixels[400 * 240], bottomPixels[320 * 240];
 static bc_draw draws[MAX_DRAWS];
 static bc_vertex pool[POOL_VERTICES]; /* the site mesh as built */
-static int noFog, noView;             /* test switches: hold L / R while starting */
 
 
 /* The first frames turn the drawing on one part at a time, so a GPU stall on
@@ -184,8 +183,8 @@ static void draw_view(bc_fp *g, int fog, int limit) {
     C3D_Mtx projection, view, pv, model, mvp;
     bc_camera c;
     int n, i, row, b, k;
-    n = bc_fp_view(g, draws, MAX_DRAWS, &c, BC_FP_TAN_HALF_Y * 400.f / 240.f);
-    Mtx_PerspTilt(&projection, 2 * atanf(BC_FP_TAN_HALF_Y), C3D_AspectRatioTop, NEAR_PLANE, FAR_PLANE, false);
+    n = bc_fp_view(g, draws, MAX_DRAWS, &c, 400.f / 240.f);
+    Mtx_PerspTilt(&projection, 2 * atanf(bc_fp_tan_half_y(g)), C3D_AspectRatioTop, NEAR_PLANE, FAR_PLANE, false);
     /* view: rows right, up, -forward, in metres */
     Mtx_Zeros(&view);
     {
@@ -229,7 +228,7 @@ static void draw_view(bc_fp *g, int fog, int limit) {
             out = frameVertices[frameBuffer] + first;
             for (k = 0; k < count; k++) {
                 const bc_vertex *in = &d->vertices[batch->first + k];
-                float l = in->light * lightScale;
+                float l = bc_draw_light(d, in) * lightScale;
                 transform(&mvp, in->x, in->y, in->z, out[k].pos);
                 out[k].tc[0] = in->u * uvScale;
                 out[k].tc[1] = 1 - in->v * uvScale; /* see GPU_T */
@@ -250,11 +249,12 @@ static float stick(int v) {
     return f > 1 ? 1 : f < -1 ? -1 : f;
 }
 
-static void read_input(bc_fp_input *in) {
+static void read_input(bc_fp_input *in, int elapsedMs) {
     static const struct { u32 ctr; unsigned bc; } map[] = {
         {KEY_A, BC_KEY_A}, {KEY_B, BC_KEY_B}, {KEY_X, BC_KEY_X}, {KEY_Y, BC_KEY_Y},
         {KEY_L, BC_KEY_L}, {KEY_R, BC_KEY_R}, {KEY_START, BC_KEY_START}, {KEY_SELECT, BC_KEY_SELECT},
         {KEY_DUP, BC_KEY_UP}, {KEY_DDOWN, BC_KEY_DOWN}, {KEY_DLEFT, BC_KEY_LEFT}, {KEY_DRIGHT, BC_KEY_RIGHT},
+        {KEY_ZL, BC_KEY_L}, {KEY_ZR, BC_KEY_R}, /* New 3DS: ZL aims and ZR fires as well */
     };
     u32 down, held;
     circlePosition pad;
@@ -270,6 +270,10 @@ static void read_input(bc_fp_input *in) {
     hidCircleRead(&pad);
     in->moveX = stick(pad.dx);
     in->moveY = stick(pad.dy);
+    /* New 3DS: the C-Stick looks round (reads zero on the original models) */
+    hidCstickRead(&pad);
+    in->lookX = stick(pad.dx) * 2.6f * elapsedMs / 1000.f;
+    in->lookY = -stick(pad.dy) * 1.6f * elapsedMs / 1000.f;
     if (held & KEY_TOUCH) {
         touchPosition t;
         hidTouchRead(&t);
@@ -291,12 +295,7 @@ int main(void) {
     gfxInitDefault();
     gfxSet3D(false);
     consoleInit(GFX_BOTTOM, NULL);
-    step("Black Circuit 3D (walk test)");
-    hidScanInput();
-    noFog = (hidKeysHeld() & KEY_L) != 0;
-    noView = (hidKeysHeld() & KEY_R) != 0;
-    if (noFog) step("test: fog off (L held)");
-    if (noView) step("test: 3D view off (R held)");
+    step("Black Circuit 3D");
     step("graphics...");
     if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE * 2)) { fail("C3D_Init failed"); gfxExit(); return 0; }
     build_morton();
@@ -356,7 +355,7 @@ int main(void) {
     }
     {
         bc_camera cam;
-        int n = bc_fp_view(&game, draws, MAX_DRAWS, &cam, BC_FP_TAN_HALF_Y * 400.f / 240.f), batches = 0, b;
+        int n = bc_fp_view(&game, draws, MAX_DRAWS, &cam, 400.f / 240.f), batches = 0, b;
         for (i = 0; i < n; i++)
             for (b = 0; b < draws[i].batchCount; b++) batches += draws[i].batches[b].count > 0;
         printf("first view: %d items, %d draw calls, %d tris\n", n, batches, game.drawn);
@@ -372,7 +371,7 @@ int main(void) {
         u64 now = osGetTime();
         int elapsed = (int)(now - last);
         last = now;
-        read_input(&in);
+        read_input(&in, elapsed);
         if (game.mode == BC_FP_TITLE && (in.down & BC_KEY_SELECT)) break; /* SELECT on the title exits */
         bc_fp_update(&game, &in, elapsed);
 
@@ -394,7 +393,6 @@ int main(void) {
                 consoleInit(GFX_BOTTOM, NULL);
                 printf("GPU STALLED in frame %d\n", frames);
                 if (frames <= STAGES) printf("stage %s\n", STAGE[frames]);
-                printf("fog %s, 3D view %s\n", noFog ? "off (L)" : "on", noView ? "off (R)" : "on");
                 printf("view: %d tris\n", game.drawn);
                 fail("the graphics chip stopped");
                 gfxExit();
@@ -407,7 +405,7 @@ int main(void) {
         C3D_RenderTargetClear(topTarget, C3D_CLEAR_ALL, CLEAR_COLOR, 0);
         C3D_RenderTargetClear(bottomTarget, C3D_CLEAR_ALL, CLEAR_COLOR, 0);
         C3D_FrameDrawOn(topTarget);
-        if (!noView && frames >= 3) draw_view(&game, !noFog && frames >= 5, frames == 3);
+        if (frames >= 3) draw_view(&game, frames >= 5, frames == 3);
         if (frames >= 2) draw_layer(&hudTex, 400, 240);
         C3D_FrameDrawOn(bottomTarget);
         if (frames >= 2) draw_layer(&bottomTex, 320, 240);

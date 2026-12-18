@@ -9,6 +9,6 @@ clang --target=wasm32 -std=c99 -O2 -ffreestanding -nostdlib -fno-builtin-memset 
     -Wall -Wextra -Wno-unused-parameter -isystem pc/libc/include -DBC_WEB \
     -Wl,--no-entry -Wl,--export-memory -Wl,-z,stack-size=1048576 -Wl,--strip-all \
     -o pc/build/black_circuit_3d.wasm \
-    pc/bc_fp_web.c pc/libc/libc.c core/bc_core.c shared/bc_app.c shared/fp/bc_fp.c shared/fp/bc_walk.c shared/fp/bc_soft.c \
+    pc/bc_fp_web.c pc/libc/libc.c core/bc_core.c shared/bc_app.c shared/fp/bc_fp.c shared/fp/bc_life.c shared/fp/bc_walk.c shared/fp/bc_soft.c \
     shared/fp/generated/bc_walk_data.c shared/generated/bc_assets_data.c shared/generated/bc_tex_3ds.c
 node pc/pack_web.mjs pc/build/black_circuit_3d.wasm pc/shell_3d.html web/Black_Circuit_3D.html

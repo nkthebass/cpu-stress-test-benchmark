@@ -1,8 +1,10 @@
 # Black Circuit 3D: first-person 3DS plan
 
-Status: steps 1 (the shared core changes) and 2 (walk an empty Light
-Containment Zone) are done. Step 2 runs on a real 3DS at 29-30 fps
-(`3ds_fp/`, also as an installable .cia) and as a PC preview
+Status: steps 1 to 4 are built: the shared core changes, the walkable site,
+a living site (the whole facility, with the simulation's people and loose
+SCPs walking it) and the security guard with the P90. Step 2 ran on a real
+3DS at 29-30 fps; steps 3 and 4 still need a run on hardware. It builds for
+the 3DS (`3ds_fp/`, also as an installable .cia) and as a PC preview
 (`web/Black_Circuit_3D.html`). The DSi and PC versions stay the site-director game; this is a second,
 first-person game for the 3DS that runs the same site simulation underneath.
 
@@ -88,15 +90,16 @@ the ones we have.
 |-------|--------|
 | Circle Pad | Move and strafe |
 | Stylus drag on the bottom screen | Look |
-| R | Fire / use |
-| L | Aim down sights |
-| A | Interact (doors, terminals, pick up, grab a D-Class) |
-| B | Crouch / sprint toggle (to decide) |
-| X | Radio: call guards, backup, MTF |
-| Y | Reload |
+| R (ZR on a New 3DS) | Fire (built: the guard's P90) |
+| L (ZL on a New 3DS) | Aim down sights (built: zoom, tighter spread, slower turning) |
+| A | Interact (built: doors; to come: terminals, pick up, grab a D-Class) |
+| B | Hold to run (built) |
+| X | Radio (built: up to six free guards respond to your room) |
+| Y | Reload (built) |
 | START | Map menu (pauses the game) |
-| SELECT | Role's task list |
-| D-Pad | Weapon or item |
+| SELECT | Role's task list (for now: the frame counter) |
+| D-Pad | Look (built); weapon or item later |
+| C-Stick (New 3DS) | Look (built) |
 
 The bottom screen splits: most of it is the look pad, and a strip shows
 health, ammo, your current task and a minimap. Opening the map pauses the
@@ -119,8 +122,9 @@ orders.
 Every 3DS model, including the original 3DS and 2DS:
 
 - **Speed:** 30 fps on the original's 268 MHz processor.
-- **Memory:** load one zone (Light, Heavy or Entrance) at a time.
-- **New 3DS:** the C-Stick can look too.
+- **Memory:** the whole site is built at once: 56,736 vertices (about
+  800 KB), so there is no need to load one zone at a time.
+- **New 3DS:** the C-Stick looks too, and ZL/ZR aim and fire (built).
 - **Stereo 3D:** the 3D slider works once the camera is in first person,
   which is cheap to add.
 
@@ -146,7 +150,7 @@ Every 3DS model, including the original 3DS and 2DS:
    minimap, and the simulation ticking underneath every 6 seconds. The
    busiest view is 4,410 triangles with every door open, inside the
    4,000-6,000 budget; the 3DS build has fog from 9 m to 22 m. On hardware
-   it holds 29-30 fps. Not done: the C-Stick and stereo 3D.
+   it holds 29-30 fps. Not done: stereo 3D (the C-Stick came with step 4).
 
    Learned on hardware (the emulator-free way): the GPU froze on the first
    frame that drew anything until the vertex shader became a pass-through.
@@ -158,9 +162,34 @@ Every 3DS model, including the original 3DS and 2DS:
    finish in 3 s, the bottom screen says which startup stage it was in.
 3. **A living site**: simulation people walk the halls, patrols, escorts,
    tests acted out where they happen (the camera choreography we already
-   have, in 3D space).
+   have, in 3D space). **Built; tests acted out are still to do.** All three
+   zones are walkable (40 tiles, 18,718 triangles, 31 doors; the worst view
+   is 3,890 triangles before people). `shared/fp/bc_life.c` gives everyone
+   the simulation has on site a body: they walk from room to room through
+   the doorways (opening doors on the way), stand at a spot of their own
+   when they get there, and catch up out of sight if they fall behind.
+   Hostiles in your room, or close with a clear line, come for you. SCP-173
+   is no longer built into its cell: it stands there while contained and
+   walks once it breaches. The nearest 8 people are drawn (about 300
+   triangles each), lit from their normals.
 4. **Security guard** role with the P90, breaches, backup calls. This is the
-   first full mode.
+   first full mode. **Built.** You start in the Security office. The P90
+   holds 50 rounds (200 spare, restocked at Security or the Barracks), fires
+   14 a second, and is hitscan with spread that tightens while aiming; walls
+   and shut doors stop shots. Three hits take one point of the simulation's
+   health from a Chaos agent, an SCP-008 instance or a rioter, so a CI agent
+   takes nine. SCP-049 and SCP-939 can be knocked out; bullets do nothing to
+   SCP-173 or SCP-106. Chaos agents and armed rioters shoot back, instances
+   and 939 claw, 049 kills at a touch, 106 drags you down. SCP-173 moves only
+   while nobody looks: near it a blink meter runs out every 6.5 s and the
+   screen goes dark for a quarter of a second, and if it reaches you unseen
+   it kills you. Health comes back after 6 s out of harm. If you die (or the
+   site is lost), A starts a new shift on a fresh site. The simulation no
+   longer kills the player off-screen: its SCPs and hostiles pick other
+   victims, and the front end hurts you where you stand.
+   `tests/test_fp.c` plays it: people keep up with the simulation, a CI
+   agent goes down to the P90, reloading, the radio, SCP-173 holds still for
+   two seconds while watched and kills when you look away, and a new shift.
 5. **Researcher**, then **D-Class**, then **MTF**, then **CI**, then
    **Director on foot**.
 6. **Polish**: sound, stereo 3D, saves per role, a performance pass on an

@@ -1,0 +1,203 @@
+/*
+ * First-person game tests: the living site and the guard (steps 3 and 4 of
+ * docs/3DS_FIRST_PERSON_PLAN.md). People get bodies that keep up with the
+ * simulation; the P90 kills a Chaos agent; reloading; SCP-173 holds still while
+ * watched and kills when not; death and a new shift. With an output directory
+ * it writes first-person shots (PPM).
+ * Usage: test_fp [out-dir]
+ */
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include "../shared/fp/bc_fp.h"
+#include "../shared/fp/bc_soft.h"
+
+static bc_vertex pool[BC_FP_POOL];
+static bc_draw draws[BC_FP_MAX_DRAWS];
+static bc_fp g;
+static const char *dir;
+
+static void frame(unsigned down, unsigned held) {
+    bc_fp_input in;
+    bc_camera cam;
+    memset(&in, 0, sizeof in);
+    in.down = down;
+    in.held = held | down;
+    bc_fp_update(&g, &in, 33);
+    bc_fp_view(&g, draws, BC_FP_MAX_DRAWS, &cam, 400.f / 240.f);
+}
+
+static void run(float seconds, unsigned held) {
+    int n = (int)(seconds * 30);
+    while (n-- > 0) frame(0, held);
+}
+
+static void shot(const char *name) {
+    static uint16_t px[400 * 240], over[400 * 240];
+    static float depth[400 * 240];
+    bc_canvas top = {over, 400, 240, 400};
+    bc_camera cam;
+    char path[512];
+    FILE *f;
+    int n, i;
+    if (!dir) return;
+    n = bc_fp_view(&g, draws, BC_FP_MAX_DRAWS, &cam, 400.f / 240.f);
+    bc_soft_render(px, depth, 400, 240, &cam, bc_fp_tan_half_y(&g), draws, n);
+    bc_fp_draw_overlay(&g, &top);
+    snprintf(path, sizeof path, "%s/%s.ppm", dir, name);
+    if (!(f = fopen(path, "wb"))) return;
+    fprintf(f, "P6\n400 240\n255\n");
+    for (i = 0; i < 400 * 240; i++) {
+        uint16_t c = over[i] ? over[i] : px[i];
+        unsigned char rgb[3] = {(unsigned char)((c >> 11) << 3), (unsigned char)(((c >> 5) & 63) << 2), (unsigned char)((c & 31) << 3)};
+        fwrite(rgb, 1, 3, f);
+    }
+    fclose(f);
+    printf("  shot %s: %d items, %d triangles\n", name, n, g.drawn);
+}
+
+static void face(float x, float z) {
+    g.walker.yaw = atan2f(x - g.walker.x, -(z - g.walker.z));
+    g.walker.pitch = -.08f;
+}
+
+/* A unit that is not the player, moved into a room as `type`. */
+static int recruit(int type, int room, int hostile) {
+    int i;
+    for (i = 0; i < BC_MAX_UNITS; i++) {
+        bc_unit *u = &g.sim.unit[i];
+        if (!u->alive || u->you || u->state == BC_ST_ARRIVING) continue;
+        u->type = (uint8_t)type;
+        u->room = u->dest = u->home = (uint8_t)room;
+        u->state = hostile ? BC_ST_HOSTILE : BC_ST_IDLE;
+        u->hp = 3;
+        u->patrol = 0;
+        u->task = -1;
+        u->escort = -1;
+        g.life.unit[i].on = 0;
+        return i;
+    }
+    return -1;
+}
+
+int main(int argc, char **argv) {
+    int i, on = 0, behind = 0, ci, kills;
+    dir = argc > 1 ? argv[1] : 0;
+    setvbuf(stdout, 0, _IONBF, 0);
+    bc_fp_init(&g, pool, BC_FP_POOL, 7);
+    assert(!g.site.full);
+    assert(g.walker.room == BC_R_SECURITY);
+    frame(BC_KEY_START, 0);
+    assert(g.mode == BC_FP_PLAY);
+
+    /* the living site: everyone on site gets a body, and keeps up with the simulation */
+    run(60, 0); /* ten ticks */
+    for (i = 0; i < BC_MAX_UNITS; i++) {
+        const bc_unit *u = &g.sim.unit[i];
+        const bc_body *b = &g.life.unit[i];
+        if (!u->alive || u->you || u->state == BC_ST_ARRIVING) continue;
+        assert(b->on && b->at >= 0);
+        on++;
+        if (b->at != u->room && !bc_is_linked(&g.sim, b->at, u->room)) behind++;
+    }
+    printf("fp: %d people walking, %d more than a room behind the simulation\n", on, behind);
+    assert(on > 10 && behind <= on / 5);
+    shot("fp_people");
+
+    /* the pause map: tapping a room picks that room (drawn and tapped on the same grid) */
+    {
+        int r;
+        frame(BC_KEY_START, 0);
+        assert(g.mode == BC_FP_MAP);
+        for (r = 0; r < BC_ROOMS; r++) {
+            bc_fp_input in;
+            memset(&in, 0, sizeof in);
+            in.touchDown = in.touching = 1;
+            in.tx = 25 + BC_ROOM[r].x * 30 + 15;
+            in.ty = 20 + BC_ROOM[r].y * 24 + 12;
+            bc_fp_update(&g, &in, 33);
+            assert(g.mapPick == r && g.mode == BC_FP_MAP);
+        }
+        frame(BC_KEY_START, 0);
+        assert(g.mode == BC_FP_PLAY);
+        printf("fp: every room on the pause map can be tapped\n");
+    }
+
+    /* the P90: a Chaos agent in the room goes down; we take fire meanwhile */
+    g.hp = 100;
+    {   /* somewhere no guard will get there first */
+        int r, quiet = -1;
+        for (r = 0; r < BC_ROOMS && quiet < 0; r++)
+            if (!bc_armed_at(&g.sim, r) && !bc_hostiles_at(&g.sim, r) && !g.site.tile[r].corridor && r != BC_R_CELL173 &&
+                BC_ROOM[r].kind != BC_K_GATE) quiet = r;
+        assert(quiet >= 0);
+        bc_walker_place(&g.walker, &g.site, quiet);
+        g.sim.unit[bc_player(&g.sim)].room = (uint8_t)quiet;
+        printf("fp: firefight in %s\n", BC_ROOM[quiet].name);
+    }
+    ci = recruit(BC_U_CI, g.walker.room, 1);
+    assert(ci >= 0);
+    run(.2f, 0);
+    assert(g.life.unit[ci].on);
+    face(g.life.unit[ci].x, g.life.unit[ci].z);
+    shot("fp_ci");
+    kills = g.kills;
+    for (i = 0; i < 120 && g.sim.unit[ci].alive; i++) {
+        face(g.life.unit[ci].x, g.life.unit[ci].z);
+        frame(0, BC_KEY_R | BC_KEY_L);
+    }
+    printf("fp: the Chaos agent went down after %.1f s, %d rounds left, HP %d (%s)\n", i / 30.f, g.mag, (int)g.hp, bc_event_at(&g.sim, 0)->message);
+    assert(!g.sim.unit[ci].alive && g.kills == kills + 1 && g.mag < BC_FP_MAG);
+    shot("fp_aim");
+
+    /* reloading */
+    {
+        int mag = g.mag, reserve = g.reserve;
+        frame(BC_KEY_Y, 0);
+        assert(g.reloadLeft > 0);
+        run(2.3f, 0);
+        assert(g.mag == BC_FP_MAG && g.reserve == reserve - (BC_FP_MAG - mag));
+        printf("fp: reload %d -> %d, %d spare\n", mag, g.mag, g.reserve);
+    }
+
+    /* X: backup on the radio */
+    frame(BC_KEY_X, 0);
+    printf("fp: radio: %s\n", g.message);
+
+    /* SCP-173: held while watched, deadly when not */
+    {
+        bc_body *b = &g.life.scp[BC_S173];
+        float d0, d1;
+        g.sim.scp[BC_S173].state = BC_BREACHED;
+        g.sim.scp[BC_S173].room = (uint8_t)g.walker.room;
+        run(.1f, 0);
+        assert(b->on);
+        b->x = g.walker.x + 3.5f;
+        b->z = g.walker.z;
+        face(b->x, b->z);
+        g.blink = 1;
+        run(.1f, 0);
+        shot("fp_173");
+        d0 = hypotf(b->x - g.walker.x, b->z - g.walker.z);
+        for (i = 0; i < 60; i++) { face(b->x, b->z); frame(0, 0); if (g.eyesShut > 0) break; }
+        d1 = hypotf(b->x - g.walker.x, b->z - g.walker.z);
+        printf("fp: SCP-173 watched for %.1f s: %.2f m -> %.2f m\n", i / 30.f, d0, d1);
+        assert(fabsf(d1 - d0) < .05f && !g.dead);
+        g.walker.yaw += 3.14159265f; /* look away */
+        for (i = 0; i < 45 && !g.dead; i++) frame(0, 0);
+        printf("fp: looked away: %s (%s)\n", g.dead ? "dead" : "alive", g.cause);
+        assert(g.dead);
+        shot("fp_dead");
+    }
+
+    /* a new shift */
+    frame(BC_KEY_A, 0); /* too soon */
+    assert(g.dead);
+    run(1.3f, 0);
+    frame(BC_KEY_A, 0);
+    assert(!g.dead && g.hp == 100 && g.mode == BC_FP_PLAY && bc_player(&g.sim) >= 0);
+    printf("fp: A after death starts a new shift on a fresh site\n");
+    printf("all first-person tests passed\n");
+    return 0;
+}

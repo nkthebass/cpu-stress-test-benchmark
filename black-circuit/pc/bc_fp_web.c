@@ -12,8 +12,8 @@
 #define TH 240
 #define BW 320
 #define BH 240
-#define POOL 30000
-#define MAX_DRAWS 64
+#define POOL BC_FP_POOL
+#define MAX_DRAWS BC_FP_MAX_DRAWS
 
 static bc_fp game;
 static bc_vertex pool[POOL];
@@ -52,8 +52,8 @@ EXPORT(web_frame) void web_frame(int elapsedMs, unsigned down, unsigned held, in
     in.tx = tx;
     in.ty = ty;
     bc_fp_update(&game, &in, elapsedMs);
-    n = bc_fp_view(&game, draws, MAX_DRAWS, &cam, BC_FP_TAN_HALF_Y * TW / TH);
-    bc_soft_render(view565, depth, TW, TH, &cam, BC_FP_TAN_HALF_Y, draws, n);
+    n = bc_fp_view(&game, draws, MAX_DRAWS, &cam, (float)TW / TH);
+    bc_soft_render(view565, depth, TW, TH, &cam, bc_fp_tan_half_y(&game), draws, n);
     bc_fp_draw_overlay(&game, &top);
     for (i = 0; i < TW * TH; i++) topRGBA[i] = rgba(overlay[i] ? overlay[i] : view565[i]);
     bc_fp_draw_bottom(&game, &bot);

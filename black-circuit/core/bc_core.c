@@ -386,6 +386,7 @@ static void kill_unit(bc_state *s, bc_unit *u, const char *how) {
 }
 
 /* Pick a victim among the humans in a room; D-Class and researchers first. */
+/* The player is never picked: the first-person game hurts them where they stand (shared/fp). */
 static bc_unit *victim(bc_state *s, int room, int skipMtf) {
     static const int order[] = {BC_U_DCLASS, BC_U_RESEARCHER, BC_U_GUARD, BC_U_CI, BC_U_MTF};
     int k, i, n, pick;
@@ -393,11 +394,11 @@ static bc_unit *victim(bc_state *s, int room, int skipMtf) {
         if (skipMtf && order[k] == BC_U_MTF) continue;
         n = 0;
         for (i = 0; i < BC_MAX_UNITS; i++)
-            if (is_human(&s->unit[i]) && s->unit[i].room == room && s->unit[i].type == order[k]) n++;
+            if (is_human(&s->unit[i]) && !s->unit[i].you && s->unit[i].room == room && s->unit[i].type == order[k]) n++;
         if (!n) continue;
         pick = rnd(s, n);
         for (i = 0; i < BC_MAX_UNITS; i++)
-            if (is_human(&s->unit[i]) && s->unit[i].room == room && s->unit[i].type == order[k] && pick-- == 0)
+            if (is_human(&s->unit[i]) && !s->unit[i].you && s->unit[i].room == room && s->unit[i].type == order[k] && pick-- == 0)
                 return &s->unit[i];
     }
     return 0;
@@ -940,11 +941,11 @@ static void security(bc_state *s) {
 static bc_unit *target_for(bc_state *s, int room) {
     int i, n = 0, pick;
     for (i = 0; i < BC_MAX_UNITS; i++)
-        if (is_armed(&s->unit[i]) && s->unit[i].room == room) n++;
+        if (is_armed(&s->unit[i]) && !s->unit[i].you && s->unit[i].room == room) n++;
     if (!n) return victim(s, room, 0);
     pick = rnd(s, n);
     for (i = 0; i < BC_MAX_UNITS; i++)
-        if (is_armed(&s->unit[i]) && s->unit[i].room == room && pick-- == 0) return &s->unit[i];
+        if (is_armed(&s->unit[i]) && !s->unit[i].you && s->unit[i].room == room && pick-- == 0) return &s->unit[i];
     return 0;
 }
 
@@ -1718,6 +1719,21 @@ int bc_join(bc_state *s, int role) {
 
 int bc_player(const bc_state *s) {
     return s->player >= 0 && s->unit[s->player].alive && s->unit[s->player].you ? s->player : -1;
+}
+
+int bc_shoot_unit(bc_state *s, int unit, int damage) {
+    bc_unit *u;
+    if (unit < 0 || unit >= BC_MAX_UNITS || damage <= 0) return 0;
+    u = &s->unit[unit];
+    if (!is_hostile(u) || u->you) return 0;
+    if (u->hp > damage) { u->hp = (uint8_t)(u->hp - damage); return 0; }
+    kill_unit(s, u, u->type == BC_U_CI ? "was shot down" : u->type == BC_U_INSTANCE ? "was put down" : "was shot");
+    return 1;
+}
+
+void bc_player_die(bc_state *s, const char *how) {
+    int p = bc_player(s);
+    if (p >= 0) kill_unit(s, &s->unit[p], how);
 }
 
 int bc_player_move(bc_state *s, int room) {

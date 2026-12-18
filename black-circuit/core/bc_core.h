@@ -267,5 +267,9 @@ int bc_player_move(bc_state *s, int room);            /* walk into a linked room
 int bc_scp_down(const bc_state *s, int scp);          /* knocked out and waiting to be carried back */
 /* Damage a shootable SCP (049, 939) for the player's shots; returns 1 if that knocked it out. */
 int bc_shoot_scp(bc_state *s, int scp, int damage);
+/* Damage a hostile unit (CI, instance, rioter) for the player's shots; returns 1 if it died. */
+int bc_shoot_unit(bc_state *s, int unit, int damage);
+/* The player died where they stand (`how`: "was killed by SCP-173"). */
+void bc_player_die(bc_state *s, const char *how);
 
 #endif
