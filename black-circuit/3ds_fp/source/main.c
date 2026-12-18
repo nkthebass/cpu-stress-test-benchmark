@@ -52,6 +52,14 @@ static bc_vertex pool[POOL_VERTICES]; /* the site mesh as built */
 static gpu_vertex *gpuPool;            /* the same, padded, in GPU-readable memory */
 static int noFog, noView;              /* test switches: hold L / R while starting */
 
+/* The first frames turn the drawing on one part at a time, so a GPU stall on
+   hardware names the part that caused it. Frame 5 on draws everything. */
+static const char *const STAGE[] = {
+    "", "1: clear the screens only", "2: + the 2D screens", "3: + one 3D batch, no fog",
+    "4: + the whole 3D view, no fog", "5: + fog (everything)",
+};
+#define STAGES 5
+
 /* Startup log on the bottom screen, so a stall on hardware shows where it stopped. */
 static void step(const char *text) {
     printf("%s\n", text);
@@ -157,7 +165,8 @@ static void build_fog(void) {
     FogLut_FromArray(&fogLut, data);
 }
 
-static void draw_view(bc_fp *g) {
+/* limit: draw only the first item's first batch (a test stage). */
+static void draw_view(bc_fp *g, int fog, int limit) {
     C3D_Mtx projection, view, pv, model, mvp;
     bc_camera c;
     int n, i, row, b;
@@ -180,7 +189,7 @@ static void draw_view(bc_fp *g) {
     C3D_FVUnifSet(GPU_VERTEX_SHADER, uScale, 1.f / (BC_UV_ONE * BC_TEX_SIZE), 1.f / (BC_UV_ONE * BC_TEX_SIZE), 1.f / 154.f, 0);
     C3D_DepthTest(true, GPU_GREATER, GPU_WRITE_ALL);
     C3D_AlphaTest(false, GPU_ALWAYS, 0);
-    if (noFog) {
+    if (!fog) {
         C3D_FogGasMode(GPU_NO_FOG, GPU_PLAIN_DENSITY, false);
     } else {
         C3D_FogGasMode(GPU_FOG, GPU_PLAIN_DENSITY, false);
@@ -207,6 +216,7 @@ static void draw_view(bc_fp *g) {
             if (!d->batches[b].count) continue;
             C3D_TexBind(0, &surfaceTex[d->batches[b].surface]);
             C3D_DrawArrays(GPU_TRIANGLES, base + d->batches[b].first, d->batches[b].count * 3);
+            if (limit) return;
         }
     }
 }
@@ -369,7 +379,9 @@ int main(void) {
                 gfxSetScreenFormat(GFX_BOTTOM, GSP_RGB565_OES);
                 gfxSetDoubleBuffering(GFX_BOTTOM, false);
                 consoleInit(GFX_BOTTOM, NULL);
-                printf("GPU STALLED after frame %d\nfog %s, 3D view %s\n", frames, noFog ? "off" : "on", noView ? "off" : "on");
+                printf("GPU STALLED in frame %d\n", frames);
+                if (frames <= STAGES) printf("stage %s\n", STAGE[frames]);
+                printf("fog %s, 3D view %s\n", noFog ? "off (L)" : "on", noView ? "off (R)" : "on");
                 printf("view: %d tris\n", game.drawn);
                 fail("the graphics chip stopped");
                 gfxExit();
@@ -380,10 +392,10 @@ int main(void) {
         C3D_RenderTargetClear(topTarget, C3D_CLEAR_ALL, CLEAR_COLOR, 0);
         C3D_RenderTargetClear(bottomTarget, C3D_CLEAR_ALL, CLEAR_COLOR, 0);
         C3D_FrameDrawOn(topTarget);
-        if (!noView) draw_view(&game);
-        draw_layer(quadVertices, &hudTex, 400, 240);
+        if (!noView && frames >= 3) draw_view(&game, !noFog && frames >= 5, frames == 3);
+        if (frames >= 2) draw_layer(quadVertices, &hudTex, 400, 240);
         C3D_FrameDrawOn(bottomTarget);
-        draw_layer(quadVertices + 6, &bottomTex, 320, 240);
+        if (frames >= 2) draw_layer(quadVertices + 6, &bottomTex, 320, 240);
         C3D_FrameEnd(0);
     }
 
