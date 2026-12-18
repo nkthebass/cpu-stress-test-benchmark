@@ -714,17 +714,98 @@ static void scp008_tests(void) {
     s.nextSpread = 1000;
     s.contaminated[BC_R_PIPES] = 1;
     s.funds = 1000;
-    assert(bc_order(&s, BC_O_BETA7, 0, 0) && bc_beta7(&s) == BC_BETA7_SQUAD && !bc_order_ok(&s, BC_O_BETA7, 0, 0));
+    assert(bc_order(&s, BC_O_BETA7, 0, 0) && bc_force(&s, BC_FORCE_BETA7) == BC_BETA7_SQUAD && !bc_order_ok(&s, BC_O_BETA7, 0, 0));
     deaths = s.totalDeaths;
     for (t = 0; t < 60 && (cleanAt < 0 || gone < 0); t++) {
         bc_tick(&s);
         if (cleanAt < 0 && !s.contaminated[BC_R_PIPES]) cleanAt = t;
-        if (gone < 0 && !bc_beta7(&s)) gone = t;
+        if (gone < 0 && !bc_force(&s, BC_FORCE_BETA7)) gone = t;
         s.nextSpread = 1000;
     }
     assert(cleanAt > 0 && gone > cleanAt && s.totalDeaths == deaths && s.scp[BC_S008].state == BC_CONTAINED);
     printf("scp-008: infected after %d ticks in a hot room, isolated at Medical, died at the turn (%d ticks); D-Class turned at %d; "
            "burn killed %d; Beta-7 cleaned a room by tick %d and left by %d\n", inf + 1, died + 1, turned, toll, cleanAt + 1, gone + 1);
+}
+
+/* Step 8: incident reports and the O5 review; Nu-7 and Alpha-45 */
+static void report_tests(void) {
+    static bc_state s;
+    int i, t, k, g, rep, raid, nuAt = -1, nuGone = -1, alphaAt = -1, alphaGone = -1;
+    char line[64];
+    /* a breach is reported when it starts and closed clean when it is recontained quickly */
+    quiet_site(&s, 801);
+    assert(bc_incident(&s, BC_INC_BREACH, BC_S079, 0) && s.reportCount == 1 && s.report[0].open && s.report[0].kind == BC_REP_BREACH);
+    k = first_unit(&s, BC_U_RESEARCHER);
+    for (t = 0; t < 10 && s.scp[BC_S079].state == BC_BREACHED; t++) {
+        s.unit[k].room = s.unit[k].dest = BC_R_SERVERS;
+        s.unit[k].state = BC_ST_IDLE;
+        bc_tick(&s);
+    }
+    assert(s.scp[BC_S079].state == BC_CONTAINED && !s.report[0].open && s.report[0].flaws == 0);
+    bc_report_line(&s, 0, 0, line, sizeof line);
+    assert(strstr(line, "SCP-079 breach") && strstr(line, ": OK"));
+    /* a raid stays open until the last agent is gone */
+    raid = bc_incident(&s, BC_INC_RAID, BC_R_GATEA, 2);
+    assert(raid && s.reportCount == 2 && s.report[1].kind == BC_REP_RAID && s.report[1].count == 2 && s.report[1].open);
+    for (i = 0; i < BC_MAX_UNITS; i++) if (s.unit[i].type == BC_U_CI) s.unit[i].alive = 0;
+    bc_tick(&s);
+    assert(!s.report[1].open);
+    /* a staff death outside any incident is a bad report of its own */
+    g = first_unit(&s, BC_U_GUARD);
+    s.unit[g].room = s.unit[g].dest = BC_R_PIPES;
+    s.contaminated[BC_R_PIPES] = 1;
+    assert(bc_order(&s, BC_O_DECON, BC_R_PIPES, 0));
+    k = s.reportCount - 1;
+    assert(s.report[k].kind == BC_REP_FATALITY && s.report[k].flaws == BC_FLAW_DEATHS && bc_report_bad(&s) == 1);
+    /* the end of the day: the third bad report of the week brings an O5 review */
+    s.weekBad = BC_REVIEW_BAD - 1;
+    s.tick = s.dayLength - 1;
+    rep = s.reputation;
+    bc_tick(&s);
+    assert(s.status == BC_DAY_OVER && s.reviews == 1 && s.weekBad == 0 && s.reputation == rep - BC_REVIEW_COST);
+    bc_order(&s, BC_O_NEXTDAY, 0, 0);
+    assert(s.reportCount == 0);
+    /* Nu-7: only at RED; eight MTF an hour out, who fight and then leave through Gate A */
+    quiet_site(&s, 802);
+    s.funds = 2000;
+    assert(!bc_order_ok(&s, BC_O_NU7, 0, 0));
+    bc_incident(&s, BC_INC_BREACH, BC_S939, 0);
+    bc_incident(&s, BC_INC_BREACH, BC_S049, 0);
+    bc_incident(&s, BC_INC_BREACH, BC_S106, 0);
+    bc_tick(&s);
+    assert(s.alert == BC_ALERT_RED);
+    rep = s.reputation;
+    assert(bc_order(&s, BC_O_NU7, 0, 0) && bc_force(&s, BC_FORCE_NU7) == BC_NU7_SQUAD && !bc_order_ok(&s, BC_O_NU7, 0, 0));
+    assert(s.reputation == rep - 2);
+    for (t = 0; t < 40 && nuAt < 0; t++) {
+        bc_tick(&s);
+        for (i = 0; i < BC_MAX_UNITS; i++)
+            if (s.unit[i].alive && s.unit[i].force == BC_FORCE_NU7 && s.unit[i].state == BC_ST_RESPOND &&
+                (s.unit[i].dest == s.scp[BC_S939].room || s.unit[i].dest == s.scp[BC_S049].room)) nuAt = t;
+    }
+    assert(nuAt >= BC_NU7_ETA - 2); /* not before they arrive */
+    for (k = 0; k < BC_SCPS; k++) { s.scp[k].state = BC_CONTAINED; s.scp[k].room = BC_SCP[k].cell; s.scp[k].down = 0; }
+    for (t = 0; t < 40 && nuGone < 0; t++) {
+        bc_tick(&s);
+        if (!bc_force(&s, BC_FORCE_NU7)) nuGone = t;
+    }
+    assert(nuGone >= 0);
+    /* Alpha-45: called for a failing cell, they restore it and leave */
+    quiet_site(&s, 803);
+    s.funds = 2000;
+    for (k = 0; k < BC_SCPS; k++) s.scp[k].integrity = 95;
+    assert(!bc_order_ok(&s, BC_O_ALPHA45, 0, 0));
+    s.scp[BC_S049].integrity = 30;
+    assert(bc_order(&s, BC_O_ALPHA45, 0, 0) && bc_force(&s, BC_FORCE_ALPHA45) == BC_ALPHA45_SQUAD);
+    for (t = 0; t < 60 && alphaGone < 0; t++) {
+        bc_tick(&s);
+        if (alphaAt < 0 && s.scp[BC_S049].integrity >= BC_ALPHA45_FIX) alphaAt = t;
+        if (!bc_force(&s, BC_FORCE_ALPHA45)) alphaGone = t;
+    }
+    assert(alphaAt > 0 && alphaGone > alphaAt && s.scp[BC_S049].state == BC_CONTAINED);
+    printf("reports: breach closed clean, raid closed with its last agent, a lone staff death filed bad, review at %d bad; "
+           "Nu-7 engaged at tick %d and left by %d; Alpha-45 fixed SCP-049 30%% -> %d%% by tick %d, gone by %d\n",
+           BC_REVIEW_BAD, nuAt + 1, nuGone + 1, BC_ALPHA45_FIX, alphaAt + 1, alphaGone + 1);
 }
 
 int main(int argc, char **argv) {
@@ -743,6 +824,7 @@ int main(int argc, char **argv) {
     class_e_tests();
     passing_tests();
     scp008_tests();
+    report_tests();
     for (i = 0; i < seeds; i++) {
         static bc_state s;
         wins += play(1000 + i, 0, &s);

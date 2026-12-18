@@ -404,8 +404,8 @@ Each step is playable on its own:
    - 3D game: a coloured chip by the clock, the PA chime on every change
      (SCP:CB's PA sound), an alarm at orange and the siren at red. Sealed
      checkpoint doors slam shut; A opens one with your card.
-   - Not yet: warheads at red, Beta-7 and Nu-7 (step 8), and the 8-hour 008
-     rule (step 7). 939's monitors came with step 3's cell rotation.
+   - Not yet: warheads at red. (Beta-7 came with step 7, Nu-7 with step 8,
+     the 8-hour 008 rule with step 7.) 939's monitors came with step 3's cell rotation.
 3. **Per-object upkeep jobs** in both games. **Done.**
    - Each object has one job on its documents' schedule (`BC_SCP[].upkeep`,
      `bc_scp.due`): 173 cleaning, 049 carcass delivery, 939 cell rotation,
@@ -551,7 +551,37 @@ Each step is playable on its own:
    - Not yet: the four months' quarantine for anyone leaving, Level 4 to read
      the file, and a site-wide warhead.
 8. **More task forces** (Nu-7, Alpha-45) and **incident reports** with the
-   O5 review.
+   O5 review. **Done.**
+   - One `bc_unit.force` field for the called-in task forces (`BC_FORCE_*`),
+     one call of each a day. They take no orders, draw no pay, run
+     themselves (`forces()`), and leave through their gate when their job is
+     done.
+   - **Nu-7 "Hammer Down"**: $500, only at RED alert, eight MTF at Gate A an
+     hour after the call, and reputation -2 (the O5 note that the site needed
+     them). They go for the nearest hostiles or loose SCP and hold it like
+     Epsilon-11 do. With no Director (the 3D game) the site calls them at red.
+   - **Alpha-45 "Janitors"**: $180, from the orders of a cell under 60%
+     integrity (not at orange or red), three specialists at Gate A 20 minutes
+     later. They work cell by cell, weakest first, adding 2% a tick each, and
+     leave once every cell is at 90%.
+   - **Incident reports** (`bc_report`): one for every breach (closed at
+     recontainment), riot and CI raid (closed when the last rioter or agent
+     is gone), exposure, and staff death outside those. Deaths go on the
+     newest open report. A report is bad if two or more staff died, it ran
+     over three hours, it was still open at the end of the day, a D-Class
+     got off the site, or an SCP was lost. One staff death alone is a
+     loss, not a failure, except outside any incident.
+   - **O5 review**: three bad reports in a week (the quota week) cost 4
+     reputation, and the count starts again. A week with no bad report earns
+     a commendation (+3).
+   - Director: NU-7 in every room's orders at red, ALPHA45 in a failing
+     cell's, both on the ALERT tab. The end of the day shows the reports on
+     the top screen and the count and the week's bad ones on the report.
+   - 3D game: the death screen lists the shift's incident reports.
+   - Tests: about half of the bot's campaigns are won (97 of 200; 306 of 600
+     on other seeds), down from 124 of 200: the bot's reports go bad about
+     once a day, mostly guards killed fighting CI.
+   - Not yet: warheads, and reports in the 3D game while alive.
 
 ## Sources
 

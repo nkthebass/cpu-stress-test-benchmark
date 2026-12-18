@@ -834,12 +834,21 @@ void bc_fp_draw_overlay(bc_fp *g, bc_canvas *top) {
         return;
     }
     if (g->dead) {
-        bc_fill(top, 0, 80, top->w, 84, C_BG);
-        centered(top, 90, g->sim.status == BC_LOST ? "SITE LOST" : "YOU DIED", C_RED, 3);
-        centered(top, 122, g->cause, C_TEXT, 1);
+        int k, y, n = g->sim.reportCount, first;
+        bc_fill(top, 0, 20, top->w, top->h - 26, C_BG);
+        centered(top, 30, g->sim.status == BC_LOST ? "SITE LOST" : "YOU DIED", C_RED, 3);
+        centered(top, 62, g->cause, C_TEXT, 1);
         snprintf(buf, sizeof buf, "Day %d  -  %d hostiles down", g->sim.day, g->kills);
-        centered(top, 136, buf, C_MUTED, 1);
-        centered(top, 150, g->deadMs > 1200 ? "A: NEW SHIFT (a fresh site)" : "", C_FOCUS, 1);
+        centered(top, 76, buf, C_MUTED, 1);
+        centered(top, 90, g->deadMs > 1200 ? "A: NEW SHIFT (a fresh site)" : "", C_FOCUS, 1);
+        /* the shift's incident reports, as filed for the O5 (the last nine) */
+        snprintf(buf, sizeof buf, "INCIDENT REPORTS: %d filed, %d bad", n, bc_report_bad(&g->sim));
+        centered(top, 112, n ? buf : "INCIDENT REPORTS: none filed", C_GREEN, 1);
+        first = n > 9 ? n - 9 : 0;
+        for (k = first, y = 126; k < n; k++, y += 11) {
+            bc_report_line(&g->sim, k, 0, buf, sizeof buf);
+            bc_text(top, 16, y, buf, g->sim.report[k].flaws || g->sim.report[k].open ? C_ORANGE : C_MUTED, 1);
+        }
         return;
     }
     if (g->eyesShut > 0) { /* blinking: everything goes dark (colour 0 is see-through, so not quite black) */

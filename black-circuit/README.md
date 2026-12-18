@@ -117,6 +117,25 @@ aren't screened; the ALERT tab counts down to their turn.
 - If the power is out for eight hours, the lab burns by itself.
 - In the 3D game the HUD shows "INFECTED (SCP-008): N min".
 
+## Task forces and incident reports
+
+The O5 send three task forces on call, one call of each a day. They take no
+orders and draw no pay, and leave when their job is done:
+
+- **Beta-7** "Maz Hatters" ($150): SCP-008 (above).
+- **Nu-7** "Hammer Down" ($500, RED alert only): eight MTF an hour out. They
+  fight every hostile and hold every loose SCP. Calling them costs 2
+  reputation.
+- **Alpha-45** "Janitors" ($180, from a cell under 60% integrity): three
+  specialists who rebuild the weakest cells to 90%, cell by cell.
+
+Every breach, riot, CI raid, exposure, and staff death outside those gets an
+incident report. A report is bad if two or more staff died, it ran over
+three hours, it was still open at the end of the day, a D-Class escaped, or
+an SCP was lost. Three bad reports in a week bring an O5 review (reputation
+-4); a week with none brings a commendation (+3). The end of the day lists
+the reports on the top screen; in the 3D game the death screen does.
+
 ## Security and recontainment
 
 - D-Class never walk anywhere alone. When a test needs them, or you send one
@@ -338,7 +357,7 @@ python3 tools/import_models.py /path/to/SCP-Containment-Breach
 
 ## Verification
 
-- A scripted director wins 124 of 200 thirty-day campaigns; an idle director
+- A scripted director wins about half of its thirty-day campaigns (97 of 200); an idle director
   loses every one. Replays of the same seed and orders are identical.
 - The UI fuzzer drives both screen sizes through 300,000 random frames
   under AddressSanitizer and UBSan without errors.

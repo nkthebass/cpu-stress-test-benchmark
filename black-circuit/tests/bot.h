@@ -10,18 +10,26 @@ static int bot_unit_room(const bc_state *s, int type) {
     return -1;
 }
 
+/* The site's own people of a type (task forces are the O5's, not the payroll's). */
+static int bot_staff(const bc_state *s, int type) {
+    int i, n = 0;
+    for (i = 0; i < BC_MAX_UNITS; i++)
+        if (s->unit[i].alive && s->unit[i].type == type && !s->unit[i].force) n++;
+    return n;
+}
+
 /* One decision step; call before every bc_tick(). */
 static void bot_step(bc_state *s) {
     int i, scp;
     if (s->status == BC_DAY_OVER) { bc_order(s, BC_O_NEXTDAY, 0, 0); return; }
     if (s->status != BC_RUNNING) return;
     /* staffing */
-    if (bc_count(s, BC_U_DCLASS, -1) < 8 && s->funds > 120) bc_order(s, BC_O_HIRE, BC_U_DCLASS, 0);
-    if (bc_count(s, BC_U_RESEARCHER, -1) < 4 && s->funds > 160) bc_order(s, BC_O_HIRE, BC_U_RESEARCHER, 0);
+    if (bot_staff(s, BC_U_DCLASS) < 8 && s->funds > 120) bc_order(s, BC_O_HIRE, BC_U_DCLASS, 0);
+    if (bot_staff(s, BC_U_RESEARCHER) < 4 && s->funds > 160) bc_order(s, BC_O_HIRE, BC_U_RESEARCHER, 0);
     /* escorts and patrols keep guards busy: staff eight */
-    if (bc_count(s, BC_U_GUARD, -1) < 8 && s->funds > 150) bc_order(s, BC_O_HIRE, BC_U_GUARD, 0);
-    if (bc_count(s, BC_U_MTF, -1) < 4 && s->funds > 600) bc_order(s, BC_O_HIRE, BC_U_MTF, 0);
-    if (bc_count(s, BC_U_SPECIALIST, -1) < 3 && s->funds > 170) bc_order(s, BC_O_HIRE, BC_U_SPECIALIST, 0);
+    if (bot_staff(s, BC_U_GUARD) < 8 && s->funds > 150) bc_order(s, BC_O_HIRE, BC_U_GUARD, 0);
+    if (bot_staff(s, BC_U_MTF) < 4 && s->funds > 600) bc_order(s, BC_O_HIRE, BC_U_MTF, 0);
+    if (bot_staff(s, BC_U_SPECIALIST) < 3 && s->funds > 170) bc_order(s, BC_O_HIRE, BC_U_SPECIALIST, 0);
     if (s->tick == 2 && bc_count(s, BC_U_GUARD, BC_R_DCELLS) < 2) bc_order(s, BC_O_SEND, BC_U_GUARD, BC_R_DCELLS);
     /* task board: maintenance first thing, research spread through the day */
     /* upkeep goes ahead through a breach elsewhere; research waits for quiet */
@@ -47,6 +55,14 @@ static void bot_step(bc_state *s) {
     }
     /* incidents */
     if (!s->power) bc_order(s, BC_O_SEND, BC_U_RESEARCHER, BC_R_ELEC);
+    /* task forces: Nu-7 at RED when it can be afforded, Alpha-45 for a cell that is giving way */
+    if (s->funds > 700) bc_order(s, BC_O_NU7, 0, 0);
+    if (s->funds > 500) {
+        int weak = 0;
+        for (scp = 0; scp < BC_SCPS; scp++)
+            weak |= s->scp[scp].state == BC_CONTAINED && scp != BC_S914 && scp != BC_S012 && s->scp[scp].integrity < 40;
+        if (weak) bc_order(s, BC_O_ALPHA45, 0, 0);
+    }
     for (scp = 0; scp < BC_SCPS; scp++) {
         const bc_scp *c = &s->scp[scp];
         if (c->state != BC_BREACHED) continue;

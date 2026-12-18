@@ -242,8 +242,8 @@ static void unit_label(const bc_unit *u, char *out, size_t size) {
     case BC_U_DCLASS: snprintf(out, size, "D-%d", u->number); break;
     case BC_U_RESEARCHER: snprintf(out, size, "Dr. %c%d", 'A' + u->number % 26, u->number); break;
     case BC_U_GUARD: snprintf(out, size, "Guard %d", u->number); break;
-    case BC_U_MTF: snprintf(out, size, u->beta ? "B-7 #%d" : "E-11 #%d", u->number); break;
-    case BC_U_SPECIALIST: snprintf(out, size, "CS-%d", u->number); break;
+    case BC_U_MTF: snprintf(out, size, u->force == BC_FORCE_BETA7 ? "B-7 #%d" : u->force == BC_FORCE_NU7 ? "N-7 #%d" : "E-11 #%d", u->number); break;
+    case BC_U_SPECIALIST: snprintf(out, size, u->force == BC_FORCE_ALPHA45 ? "A-45 #%d" : "CS-%d", u->number); break;
     case BC_U_CI: snprintf(out, size, "CI agent"); break;
     default: snprintf(out, size, "Instance"); break;
     }
@@ -286,7 +286,7 @@ int bc_count(const bc_state *s, int type, int room) {
 
 /* Free for orders and tasks. Idle patrols count: they leave the route and pick it up after. */
 static int available(const bc_unit *u) {
-    return u->alive && u->state == BC_ST_IDLE && !(u->mole == 2) && !u->you && !u->classE && !u->beta;
+    return u->alive && u->state == BC_ST_IDLE && !(u->mole == 2) && !u->you && !u->classE && !u->force;
 }
 
 int bc_count_free(const bc_state *s, int type) {
@@ -427,6 +427,73 @@ static bc_unit *spawn(bc_state *s, int type, int room) {
     return 0;
 }
 
+/* ------------------------------------------------------------------ incident reports */
+/* Open a report (or return the open one of that kind: a riot that flares up again is the same riot). */
+static int file_report(bc_state *s, int kind, int scp, int room) {
+    int i;
+    bc_report *r;
+    for (i = 0; i < s->reportCount; i++)
+        if (s->report[i].open && s->report[i].kind == kind && s->report[i].scp == scp) return i;
+    if (s->reportCount >= BC_REPORTS) return -1;
+    r = &s->report[s->reportCount];
+    memset(r, 0, sizeof *r);
+    r->kind = (uint8_t)kind;
+    r->scp = (int8_t)scp;
+    r->room = (uint8_t)room;
+    r->start = r->end = (int16_t)s->tick;
+    r->open = 1;
+    return s->reportCount++;
+}
+
+static void close_report(bc_state *s, int i, int flaws) {
+    bc_report *r;
+    if (i < 0 || i >= s->reportCount || !s->report[i].open) return;
+    r = &s->report[i];
+    r->open = 0;
+    r->end = (int16_t)s->tick;
+    r->flaws |= (uint8_t)flaws;
+    if (r->staff >= BC_REPORT_STAFF) r->flaws |= BC_FLAW_DEATHS;
+    if (r->end - r->start > BC_REPORT_SLOW) r->flaws |= BC_FLAW_SLOW;
+}
+
+static int open_report(const bc_state *s, int kind, int scp) {
+    int i;
+    for (i = s->reportCount - 1; i >= 0; i--)
+        if (s->report[i].open && s->report[i].kind == kind && (scp < -1 || s->report[i].scp == scp)) return i;
+    return -1;
+}
+
+int bc_report_bad(const bc_state *s) {
+    int i, n = 0;
+    for (i = 0; i < s->reportCount; i++) n += !s->report[i].open && s->report[i].flaws != 0;
+    return n;
+}
+
+void bc_report_line(const bc_state *s, int index, int narrow, char *out, int size) {
+    static const char *const kinds[] = {"breach", "riot", "CI raid", "exposure", "staff death"};
+    const bc_report *r;
+    char clock[6], what[32], took[16], dead[16];
+    const char *verdict;
+    int mins;
+    if (index < 0 || index >= s->reportCount) { out[0] = 0; return; }
+    r = &s->report[index];
+    bc_clock(r->start, clock);
+    if (r->kind == BC_REP_BREACH || r->kind == BC_REP_EXPOSURE)
+        snprintf(what, sizeof what, "%s %s", BC_SCP[(int)r->scp].name + (narrow ? 4 : 0), kinds[r->kind]);
+    else if (r->kind == BC_REP_FATALITY) snprintf(what, sizeof what, "staff death, %s", BC_ROOM[r->room].name);
+    else snprintf(what, sizeof what, "%s", kinds[r->kind]);
+    mins = ((r->open ? s->tick : r->end) - r->start) * 10;
+    if (r->kind == BC_REP_EXPOSURE || r->kind == BC_REP_FATALITY) took[0] = 0;
+    else if (mins >= 60) snprintf(took, sizeof took, " %dh%02d", mins / 60, mins % 60);
+    else snprintf(took, sizeof took, " %dm", mins);
+    dead[0] = 0;
+    if (r->kind == BC_REP_EXPOSURE) snprintf(dead, sizeof dead, ", %d staff", r->count);
+    else if (r->deaths && r->kind != BC_REP_FATALITY) snprintf(dead, sizeof dead, ", %d dead", r->deaths);
+    verdict = r->open ? "OPEN" : r->flaws & BC_FLAW_LOST ? "SCP LOST" : r->flaws & BC_FLAW_ESCAPE ? "ESCAPE" : r->flaws & BC_FLAW_DEATHS ? "KILLED"
+            : r->flaws & BC_FLAW_OPEN ? "UNRESOLVED" : r->flaws & BC_FLAW_SLOW ? "TOO SLOW" : "OK";
+    snprintf(out, (size_t)size, "%s %s%s%s: %s", clock, what, took, dead, verdict);
+}
+
 static void kill_unit(bc_state *s, bc_unit *u, const char *how) {
     char name[24];
     if (!u->alive) return;
@@ -438,6 +505,19 @@ static void kill_unit(bc_state *s, bc_unit *u, const char *how) {
     }
     s->dayDeaths++;
     s->totalDeaths++;
+    {   /* the death goes on the newest open incident; staff dying outside one get their own report */
+        int i, k = -1;
+        for (i = s->reportCount - 1; i >= 0 && k < 0; i--)
+            if (s->report[i].open) k = i;
+        if (k >= 0) {
+            if (s->report[k].deaths < 255) s->report[k].deaths++;
+            if (is_staff(u->type) && s->report[k].staff < 255) s->report[k].staff++;
+        } else if (is_staff(u->type) && (k = file_report(s, BC_REP_FATALITY, -1, u->room)) >= 0) {
+            s->report[k].deaths = s->report[k].staff = 1;
+            s->report[k].open = 0; /* closed at once: a staff death is a bad report */
+            s->report[k].flaws = BC_FLAW_DEATHS;
+        }
+    }
     if (is_staff(u->type)) {
         s->reputation -= 1;
         s->dayStaffDeaths++;
@@ -499,6 +579,7 @@ static void breach(bc_state *s, int scp, const char *cause) {
     s->totalBreaches++;
     s->reputation -= 4;
     say(s, BC_TONE_ALERT, BC_CUE_ALARM, "BREACH: %s %s.", BC_SCP[scp].name, cause);
+    file_report(s, BC_REP_BREACH, scp, c->room);
     if (scp != BC_S035) say(s, BC_TONE_INFO, BC_CUE_NONE, "%s %s", BC_SCP[scp].name + 4, bc_recontain_hint(scp));
     if (scp == BC_S008) {
         /* a breach is the agent getting out of the lab: the next room is hit too, and the lab's incinerators arm */
@@ -542,11 +623,13 @@ static void recontain(bc_state *s, int scp, const char *how) {
             if (s->locked[r] == BC_LOCK_079) s->locked[r] = BC_LOCK_OPEN;
     }
     s->reputation += 2;
+    close_report(s, open_report(s, BC_REP_BREACH, scp), 0);
     say(s, BC_TONE_OK, BC_CUE_SUCCESS, "%s recontained%s.", BC_SCP[scp].name, how);
 }
 
 static void escape_surface(bc_state *s, int scp) {
     s->scp[scp].state = BC_MISSING;
+    close_report(s, open_report(s, BC_REP_BREACH, scp), BC_FLAW_LOST);
     s->reputation -= 30;
     say(s, BC_TONE_ALERT, BC_CUE_ALARM, "%s escaped to the surface!", BC_SCP[scp].name);
 }
@@ -934,6 +1017,7 @@ static void hostile_ai(bc_state *s) {
                     else {
                         s->scp[scp].state = BC_MISSING;
                         s->reputation -= 15;
+                        if (open_report(s, BC_REP_RAID, -1) >= 0) s->report[open_report(s, BC_REP_RAID, -1)].flaws |= BC_FLAW_LOST;
                         say(s, BC_TONE_ALERT, BC_CUE_ALARM, "The Chaos Insurgency stole %s!", BC_SCP[scp].name);
                     }
                 } else if (u->goal == BC_R_SERVERS) {
@@ -960,6 +1044,7 @@ static void hostile_ai(bc_state *s) {
                 u->alive = 0;
                 s->reputation -= 6;
                 say(s, BC_TONE_ALERT, BC_CUE_ALARM, "D-%d escaped through %s.", u->number, BC_ROOM[u->room].name);
+                if (open_report(s, BC_REP_RIOT, -1) >= 0) s->report[open_report(s, BC_REP_RIOT, -1)].flaws |= BC_FLAW_ESCAPE;
             }
         }
     }
@@ -1031,7 +1116,7 @@ static void security(bc_state *s) {
     }
     for (i = 0; i < BC_MAX_UNITS; i++) {
         bc_unit *u = &s->unit[i];
-        if (!u->alive || u->state != BC_ST_RESPOND || u->beta) continue; /* Beta-7 run themselves (beta7) */
+        if (!u->alive || u->state != BC_ST_RESPOND || u->force) continue; /* task forces run themselves (forces) */
         if (u->hunt >= 0) {
             const bc_scp *c = &s->scp[(int)u->hunt];
             if (c->state != BC_BREACHED) stand_down(u);
@@ -1164,10 +1249,10 @@ int bc_isolated(const bc_state *s) {
     return n;
 }
 
-int bc_beta7(const bc_state *s) {
+int bc_force(const bc_state *s, int force) {
     int i, n = 0;
     for (i = 0; i < BC_MAX_UNITS; i++)
-        if (s->unit[i].alive && s->unit[i].beta) n++;
+        if (s->unit[i].alive && s->unit[i].force == force) n++;
     return n;
 }
 
@@ -1237,6 +1322,7 @@ static void outbreak(bc_state *s) {
     }
     /* with no Director (the first-person roles), the site calls Beta-7 itself for contamination the lab didn't burn */
     if (s->role != BC_ROLE_DIRECTOR && any_contamination(s) && !s->burnAt) bc_order(s, BC_O_BETA7, 0, 0);
+    if (s->role != BC_ROLE_DIRECTOR && s->alert == BC_ALERT_RED) bc_order(s, BC_O_NU7, 0, 0);
     if (s->scp[BC_S008].state != BC_BREACHED) return;
     if (s->tick >= s->nextSpread) {
         int frontier[BC_ROOMS * BC_MAX_LINKS], n = 0;
@@ -1268,53 +1354,133 @@ static void outbreak(bc_state *s) {
     }
 }
 
-/* MTF Beta-7: walk to the nearest instance or contaminated room, fight, burn the room clean in a few ticks
-   (contaminated[] counts their work), and leave through Gate B when nothing is left. */
-static void beta7(bc_state *s) {
-    int i, r, left = 0, work;
-    for (r = 0; r < BC_ROOMS; r++) {
-        int here = 0;
-        if (!s->contaminated[r] || bc_hostiles_at(s, r)) continue;
+/* ------------------------------------------------------------------ task forces */
+/* A contained cell Alpha-45 should work on: the weakest below BC_ALPHA45_FIX, or -1. */
+static int weakest_cell(const bc_state *s, int below) {
+    int scp, best = -1;
+    for (scp = 0; scp < BC_SCPS; scp++) {
+        const bc_scp *c = &s->scp[scp];
+        if (c->state != BC_CONTAINED || scp == BC_S914 || scp == BC_S012 || c->integrity >= below) continue;
+        if (best < 0 || c->integrity < s->scp[best].integrity) best = scp;
+    }
+    return best;
+}
+
+/* Is there anything for a task force to do in this room? */
+static int force_target(const bc_state *s, int force, int room) {
+    int i, k;
+    switch (force) {
+    case BC_FORCE_BETA7:
+        if (s->contaminated[room]) return 1;
         for (i = 0; i < BC_MAX_UNITS; i++)
-            if (s->unit[i].alive && s->unit[i].beta && s->unit[i].state != BC_ST_ARRIVING && s->unit[i].room == r) here++;
-        if (!here) continue;
-        if (++s->contaminated[r] > BC_BETA7_WORK) {
+            if (s->unit[i].alive && s->unit[i].type == BC_U_INSTANCE && s->unit[i].goal != 35 && s->unit[i].room == room) return 1;
+        return 0;
+    case BC_FORCE_NU7:
+        if (bc_hostiles_at(s, room)) return 1;
+        for (k = 0; k < BC_SCPS; k++)
+            if (s->scp[k].state == BC_BREACHED && BC_SCP[k].mobile && k != BC_S106 && s->scp[k].room == room) return 1;
+        return 0;
+    default: {
+        int scp = weakest_cell(s, BC_ALPHA45_FIX);
+        return scp >= 0 && BC_SCP[scp].cell == room;
+    }
+    }
+}
+
+static int force_work(const bc_state *s, int force) {
+    int r;
+    for (r = 0; r < BC_ROOMS; r++)
+        if (force_target(s, force, r)) return 1;
+    return 0;
+}
+
+int bc_force_ok(const bc_state *s, int force) {
+    static const int cost[BC_FORCES] = {0, BC_COST_BETA7, BC_COST_NU7, BC_COST_ALPHA45};
+    if (force <= BC_FORCE_NONE || force >= BC_FORCES || !s->forceCalls[force] || bc_force(s, force) || s->funds < cost[force]) return 0;
+    switch (force) {
+    case BC_FORCE_BETA7: return s->scp[BC_S008].state == BC_BREACHED || any_contamination(s) || instances(s);
+    case BC_FORCE_NU7: return s->alert == BC_ALERT_RED;
+    default: return weakest_cell(s, BC_ALPHA45_CALL) >= 0 && s->alert < BC_ALERT_ORANGE;
+    }
+}
+
+static void call_force(bc_state *s, int force) {
+    static const struct { uint8_t type, gate, squad, eta; uint16_t cost; const char *line; } F[BC_FORCES] = {
+        {0, 0, 0, 0, 0, ""},
+        {BC_U_MTF, BC_R_GATEB, BC_BETA7_SQUAD, 3, BC_COST_BETA7, "MTF Beta-7 (biohazard) inbound to Gate B in 30 min."},
+        {BC_U_MTF, BC_R_GATEA, BC_NU7_SQUAD, BC_NU7_ETA, BC_COST_NU7, "MTF Nu-7 \"Hammer Down\" inbound to Gate A in 1 hour."},
+        {BC_U_SPECIALIST, BC_R_GATEA, BC_ALPHA45_SQUAD, 2, BC_COST_ALPHA45, "MTF Alpha-45 (repair) inbound to Gate A in 20 min."},
+    };
+    int i;
+    s->funds -= F[force].cost;
+    s->forceCalls[force]--;
+    for (i = 0; i < F[force].squad; i++) {
+        bc_unit *u = spawn(s, F[force].type, F[force].gate);
+        if (!u) break;
+        u->force = (uint8_t)force;
+        u->home = F[force].gate;
+        u->state = BC_ST_ARRIVING;
+        u->arrive = (int16_t)(s->tick + F[force].eta);
+    }
+    if (force == BC_FORCE_NU7) s->reputation -= 2; /* the O5 note that the site needed them */
+    say(s, BC_TONE_INFO, BC_CUE_ANNOUNCE, "%s", F[force].line);
+}
+
+/* Task forces run themselves: each member goes for the nearest job of its force, works it, and leaves through
+   its gate when there is none left. Beta-7 clean a contaminated room in a few ticks (contaminated[] counts
+   their work); Alpha-45 add integrity to the cell they stand in; Nu-7 just fight (combat and MTF holds). */
+static void forces(bc_state *s) {
+    static const char *const name[BC_FORCES] = {"", "Beta-7", "Nu-7", "Alpha-45"};
+    int i, r, f, left[BC_FORCES] = {0}, work[BC_FORCES] = {0};
+    for (r = 0; r < BC_ROOMS; r++) {
+        int beta = 0, alpha = 0;
+        for (i = 0; i < BC_MAX_UNITS; i++) {
+            const bc_unit *u = &s->unit[i];
+            if (!u->alive || u->state == BC_ST_ARRIVING || u->room != r) continue;
+            beta += u->force == BC_FORCE_BETA7;
+            alpha += u->force == BC_FORCE_ALPHA45;
+        }
+        if (beta && s->contaminated[r] && !bc_hostiles_at(s, r) && ++s->contaminated[r] > BC_BETA7_WORK) {
             s->contaminated[r] = 0;
             say(s, BC_TONE_OK, BC_CUE_SUCCESS, "Beta-7 decontaminated %s.", BC_ROOM[r].name);
         }
+        if (alpha && BC_ROOM[r].scp >= 0) {
+            bc_scp *c = &s->scp[(int)BC_ROOM[r].scp];
+            if (c->state == BC_CONTAINED && c->integrity < 100) {
+                c->integrity = (uint8_t)clamp(c->integrity + 2 * alpha, 0, 100);
+                if (c->integrity >= BC_ALPHA45_FIX && c->integrity - 2 * alpha < BC_ALPHA45_FIX)
+                    say(s, BC_TONE_OK, BC_CUE_SUCCESS, "Alpha-45 restored %s containment (%d%%).", BC_SCP[(int)BC_ROOM[r].scp].name, c->integrity);
+            }
+        }
     }
-    work = instances(s) || any_contamination(s);
+    for (f = 1; f < BC_FORCES; f++) work[f] = force_work(s, f);
     for (i = 0; i < BC_MAX_UNITS; i++) {
         bc_unit *u = &s->unit[i];
-        int dist[BC_ROOMS], best = -1, k;
-        if (!u->alive || !u->beta || u->state == BC_ST_ARRIVING || u->you) continue;
-        if (!work) {
-            if (u->room == BC_R_GATEB) { u->alive = 0; left++; continue; }
+        int dist[BC_ROOMS], best = -1;
+        f = u->force;
+        if (!u->alive || !f || u->state == BC_ST_ARRIVING || u->you) continue;
+        if (!work[f]) { /* done: out through their gate */
+            if (u->room == u->home) { u->alive = 0; left[f]++; continue; }
             u->state = BC_ST_MOVING;
-            u->dest = BC_R_GATEB;
+            u->dest = u->home;
             u->hunt = -1;
             continue;
         }
-        if (bc_hostiles_at(s, u->room) || (s->contaminated[u->room] && u->room == u->dest)) {
-            u->state = BC_ST_RESPOND;
-            u->dest = u->room;
-            u->post = BC_R_GATEB;
-            continue;
+        if (f != BC_FORCE_ALPHA45 && bc_hostiles_at(s, u->room)) best = u->room; /* fight where they stand */
+        else if (force_target(s, f, u->room)) best = u->room;
+        else {
+            reach(s, u->room, dist, 1);
+            for (r = 0; r < BC_ROOMS; r++)
+                if (dist[r] >= 0 && force_target(s, f, r) && (best < 0 || dist[r] < dist[best])) best = r;
         }
-        reach(s, u->room, dist, 1);
-        for (r = 0; r < BC_ROOMS; r++) {
-            int target = s->contaminated[r] != 0;
-            if (dist[r] < 0) continue;
-            for (k = 0; !target && k < BC_MAX_UNITS; k++)
-                target = s->unit[k].alive && s->unit[k].type == BC_U_INSTANCE && s->unit[k].goal != 35 && s->unit[k].room == r;
-            if (target && (best < 0 || dist[r] < dist[best])) best = r;
-        }
-        u->state = BC_ST_RESPOND;
+        u->state = f == BC_FORCE_ALPHA45 ? BC_ST_MOVING : BC_ST_RESPOND;
         u->dest = (uint8_t)(best >= 0 ? best : u->room);
-        u->post = BC_R_GATEB;
+        u->post = u->home;
         u->hunt = -1;
+        if (f == BC_FORCE_ALPHA45 && u->room == u->dest) u->state = BC_ST_IDLE;
     }
-    if (left) say(s, BC_TONE_OK, BC_CUE_NONE, "MTF Beta-7 has left the site.");
+    for (f = 1; f < BC_FORCES; f++)
+        if (left[f]) say(s, BC_TONE_OK, BC_CUE_NONE, "MTF %s has left the site.", name[f]);
 }
 
 /* ------------------------------------------------------------------ tests */
@@ -1397,6 +1563,11 @@ static int expose_room(bc_state *s, int room, int scp) {
         n++;
     }
     if (n) {
+        int k = file_report(s, BC_REP_EXPOSURE, scp, room);
+        if (k >= 0) {
+            s->report[k].count = (uint8_t)n;
+            close_report(s, k, 0);
+        }
         s->dayExposed += n;
         say(s, BC_TONE_ALERT, BC_CUE_NONE, "%d staff exposed to %s: Class E, to Medical.", n, BC_SCP[scp].name);
     }
@@ -1584,11 +1755,28 @@ static int raid_at(bc_state *s, int gate, int n) {
         u->goal = u->dest = (uint8_t)goal;
         made++;
     }
-    if (made) say(s, BC_TONE_CI, BC_CUE_ALARM, "CHAOS INSURGENCY: %d agents at %s, heading for %s!", made, BC_ROOM[gate].name, BC_ROOM[goal].name);
+    if (made) {
+        int k = file_report(s, BC_REP_RAID, -1, gate);
+        if (k >= 0) s->report[k].count = (uint8_t)(s->report[k].count + made);
+        say(s, BC_TONE_CI, BC_CUE_ALARM, "CHAOS INSURGENCY: %d agents at %s, heading for %s!", made, BC_ROOM[gate].name, BC_ROOM[goal].name);
+    }
     return made;
 }
 
 static void raid(bc_state *s) { raid_at(s, -1, 0); }
+
+/* Riots and raids are over when the last rioter or agent is gone. */
+static void reports(bc_state *s) {
+    int i, riot = 0, ci = 0;
+    for (i = 0; i < BC_MAX_UNITS; i++) {
+        const bc_unit *u = &s->unit[i];
+        if (!u->alive) continue;
+        riot += u->type == BC_U_DCLASS && u->state == BC_ST_HOSTILE;
+        ci += u->type == BC_U_CI;
+    }
+    if (!riot) close_report(s, open_report(s, BC_REP_RIOT, -1), 0);
+    if (!ci) close_report(s, open_report(s, BC_REP_RAID, -1), 0);
+}
 
 static void moles(bc_state *s) {
     int i;
@@ -1644,6 +1832,10 @@ static int riot(bc_state *s) {
     }
     if (away) say(s, BC_TONE_ALERT, BC_CUE_NONE, "%d escorted D-Class broke away.", away);
     if (n) say(s, BC_TONE_ALERT, BC_CUE_ALARM, "RIOT: %d D-Class broke out of their cells!", n);
+    if (n + away) {
+        int k = file_report(s, BC_REP_RIOT, -1, BC_R_DCELLS);
+        if (k >= 0) s->report[k].count = (uint8_t)(s->report[k].count + n + away);
+    }
     return n + away;
 }
 
@@ -1790,7 +1982,8 @@ static void start_day(bc_state *s) {
     }
     s->deconReady = s->femurReady = s->recallNext = 0;
     s->mtfCalls = BC_MTF_CALLS;
-    s->beta7Calls = 1;
+    for (i = 1; i < BC_FORCES; i++) s->forceCalls[i] = 1;
+    s->reportCount = 0;
     refresh_board(s);
     plan_raid(s);
     say(s, BC_TONE_INFO, BC_CUE_ANNOUNCE, "Day %d. Good morning, Director.", s->day);
@@ -1800,7 +1993,7 @@ static void start_day(bc_state *s) {
 static void end_day(bc_state *s) {
     int i, scp, payroll = 0, grant;
     for (i = 0; i < BC_MAX_UNITS; i++)
-        if (s->unit[i].alive) payroll += PAY[s->unit[i].type];
+        if (s->unit[i].alive && !s->unit[i].force) payroll += PAY[s->unit[i].type]; /* task forces are the O5's */
     grant = 140 + s->reputation * 2;
     s->dayPayroll = payroll;
     s->dayGrant = grant;
@@ -1815,7 +2008,27 @@ static void end_day(bc_state *s) {
         }
         c->integrity = (uint8_t)clamp(c->integrity - loss, 0, 100);
     }
+    {   /* incident reports: whatever is still open is filed unresolved, and the O5 read them */
+        int bad;
+        for (i = 0; i < s->reportCount; i++) close_report(s, i, BC_FLAW_OPEN);
+        bad = bc_report_bad(s);
+        s->weekBad += bad;
+        s->weekFlawed += bad;
+        if (s->reportCount)
+            say(s, bad ? BC_TONE_ALERT : BC_TONE_OK, BC_CUE_NONE, "%d incident report%s filed, %d bad.", s->reportCount, s->reportCount == 1 ? "" : "s", bad);
+        while (s->weekBad >= BC_REVIEW_BAD) {
+            s->weekBad -= BC_REVIEW_BAD;
+            s->reviews++;
+            s->reputation -= BC_REVIEW_COST;
+            say(s, BC_TONE_ALERT, BC_CUE_ALARM, "O5 REVIEW: %d bad incident reports this week. Rep -%d.", BC_REVIEW_BAD, BC_REVIEW_COST);
+        }
+    }
     if (s->day % 7 == 0) {
+        if (!s->weekFlawed) {
+            s->reputation += BC_COMMENDATION;
+            say(s, BC_TONE_OK, BC_CUE_SUCCESS, "O5 commendation: a week of clean incident reports.");
+        }
+        s->weekBad = s->weekFlawed = 0;
         if (s->weekResearch >= s->quota) {
             s->reputation += 8;
             s->funds += 150;
@@ -1853,7 +2066,7 @@ static int busy(const bc_state *s) {
 
 static void recall_protocol(bc_state *s);
 static void alert_levels(bc_state *s);
-static void beta7(bc_state *s);
+static void forces(bc_state *s);
 
 void bc_tick(bc_state *s) {
     int scp, i;
@@ -1868,7 +2081,7 @@ void bc_tick(bc_state *s) {
     patrols(s);
     hostile_ai(s);
     security(s);
-    beta7(s);
+    forces(s);
     recall_protocol(s);
     for (scp = 0; scp < BC_SCPS; scp++) scp_act(s, scp);
     combat(s);
@@ -1878,6 +2091,7 @@ void bc_tick(bc_state *s) {
     power_repair(s);
     moles(s);
     if (s->tick == s->raidAt) raid(s);
+    reports(s);
     if (s->tick % 6 == 5) hourly(s);
     s->reputation = clamp(s->reputation, -50, 100);
     if (bc_count(s, BC_U_RESEARCHER, -1) + bc_count(s, BC_U_GUARD, -1) + bc_count(s, BC_U_MTF, -1) + bc_count(s, BC_U_SPECIALIST, -1) == 0) {
@@ -2103,6 +2317,8 @@ int bc_order_cost(const bc_state *s, int order, int a) {
     case BC_O_ARMORY: return BC_COST_ARMORY * (s->armory + 1);
     case BC_O_CHECK: return BC_COST_CHECK;
     case BC_O_BETA7: return BC_COST_BETA7;
+    case BC_O_NU7: return BC_COST_NU7;
+    case BC_O_ALPHA45: return BC_COST_ALPHA45;
     default: return 0;
     }
 }
@@ -2130,7 +2346,7 @@ int bc_order_ok(const bc_state *s, int order, int a, int b) {
         if (a < 0 || a >= BC_ROOMS) return 0;
         for (i = 0; i < BC_MAX_UNITS; i++) {
             const bc_unit *u = &s->unit[i];
-            if (u->alive && u->type <= BC_U_SPECIALIST && u->room == a && u->room != u->home && u->state == BC_ST_IDLE && !u->patrol && !u->you && !u->classE)
+            if (u->alive && u->type <= BC_U_SPECIALIST && u->room == a && u->room != u->home && u->state == BC_ST_IDLE && !u->patrol && !u->you && !u->classE && !u->force)
                 return 1;
         }
         return 0;
@@ -2167,9 +2383,9 @@ int bc_order_ok(const bc_state *s, int order, int a, int b) {
                bc_count_free(s, BC_U_MTF) > 0;
     case BC_O_ARMORY:
         return s->armory < BC_ARMORY_MAX && s->funds >= bc_order_cost(s, order, 0);
-    case BC_O_BETA7:
-        return s->beta7Calls > 0 && !bc_beta7(s) && s->funds >= BC_COST_BETA7 &&
-               (s->scp[BC_S008].state == BC_BREACHED || any_contamination(s) || instances(s));
+    case BC_O_BETA7: return bc_force_ok(s, BC_FORCE_BETA7);
+    case BC_O_NU7: return bc_force_ok(s, BC_FORCE_NU7);
+    case BC_O_ALPHA45: return bc_force_ok(s, BC_FORCE_ALPHA45);
     case BC_O_REQUEST:
         return a >= 0 && a < BC_BOARD && !s->board[a].used && s->board[a].o5 == BC_O5_NONE &&
                bc_test_approval(s->board[a].test) >= BC_APPROVE_O5 && s->tick <= BC_O5_EVENING &&
@@ -2196,7 +2412,7 @@ int bc_order(bc_state *s, int order, int a, int b) {
     case BC_O_RECALL:
         for (i = 0; i < BC_MAX_UNITS; i++) {
             bc_unit *u = &s->unit[i];
-            if (u->alive && u->type <= BC_U_SPECIALIST && u->room == a && u->room != u->home && u->state == BC_ST_IDLE && !u->patrol && !u->you && !u->classE)
+            if (u->alive && u->type <= BC_U_SPECIALIST && u->room == a && u->room != u->home && u->state == BC_ST_IDLE && !u->patrol && !u->you && !u->classE && !u->force)
                 send_home(u);
         }
         say(s, BC_TONE_INFO, BC_CUE_CLICK, "Staff in %s recalled.", BC_ROOM[a].name);
@@ -2288,19 +2504,9 @@ int bc_order(bc_state *s, int order, int a, int b) {
         s->deconReady = (int16_t)(s->tick + 3);
         incinerate(s, a, "Incineration");
         break;
-    case BC_O_BETA7:
-        s->funds -= BC_COST_BETA7;
-        s->beta7Calls--;
-        for (i = 0; i < BC_BETA7_SQUAD; i++) {
-            bc_unit *u = spawn(s, BC_U_MTF, BC_R_GATEB);
-            if (!u) break;
-            u->beta = 1;
-            u->home = BC_R_GATEB;
-            u->state = BC_ST_ARRIVING;
-            u->arrive = (int16_t)(s->tick + 3);
-        }
-        say(s, BC_TONE_INFO, BC_CUE_ANNOUNCE, "MTF Beta-7 (biohazard) inbound to Gate B in 30 min.");
-        break;
+    case BC_O_BETA7: call_force(s, BC_FORCE_BETA7); break;
+    case BC_O_NU7: call_force(s, BC_FORCE_NU7); break;
+    case BC_O_ALPHA45: call_force(s, BC_FORCE_ALPHA45); break;
     case BC_O_CHECK: {
         int found = 0;
         s->funds -= BC_COST_CHECK;

@@ -122,8 +122,13 @@ typedef struct {
     uint8_t classE;   /* exposed to an anomaly: the SCP + 1 (0: no). Off duty until the Medical Bay clears them. */
     uint8_t screen;   /* Class E: ticks of screening done at the Medical Bay (BC_ISOLATED: held in isolation) */
     uint8_t infected; /* SCP-008: ticks since infection, from 1 (0: clean). Turns at BC_008_TURN. */
-    uint8_t beta;     /* MTF Beta-7 ("Maz Hatters"): called in for SCP-008, leaves when the site is clean */
+    uint8_t force;    /* BC_FORCE_*: a task force called in from outside; leaves through its gate when its job is done */
 } bc_unit;
+/* Task forces the O5 send on call (docs/SITE_OPERATIONS.md, section 6), one call of each a day. They take no
+   orders and draw no pay: Beta-7 "Maz Hatters" (4 hazmat MTF) clean SCP-008 contamination and hunt instances;
+   Nu-7 "Hammer Down" (8 MTF, an hour out, only at RED alert) fight every hostile and hold every loose SCP;
+   Alpha-45 "Janitors" (3 specialists) rebuild the weakest cells' containment after breaches. */
+enum { BC_FORCE_NONE = 0, BC_FORCE_BETA7, BC_FORCE_NU7, BC_FORCE_ALPHA45, BC_FORCES };
 #define BC_PATROLS 2  /* guards and researchers on patrol at once (each) */
 
 /* ------------------------------------------------------------------ tests and tasks */
@@ -201,7 +206,9 @@ enum {
     BC_O_RECONTAIN,  /* a: SCP. Every free MTF hunts it down (they follow it) and holds it until recontained. */
     BC_O_ARMORY,     /* upgrade guard weapons (two tiers) */
     BC_O_REQUEST,    /* a: board slot. File a Keter or forbidden test with the O5 Council; answered at its next sitting. */
-    BC_O_BETA7,      /* call MTF Beta-7 for SCP-008: four hazmat MTF who burn out contamination and hunt instances */
+    BC_O_BETA7,      /* call MTF Beta-7 for SCP-008: four hazmat MTF who clean out contamination and hunt instances */
+    BC_O_NU7,        /* call MTF Nu-7 at RED alert: eight MTF, an hour out; they fight everything and leave when it is over */
+    BC_O_ALPHA45,    /* call MTF Alpha-45: three specialists who restore the weakest cells' integrity */
     BC_ORDERS
 };
 
@@ -220,7 +227,8 @@ extern const char *const BC_ALERT_NAME[4];
 enum { BC_LOCK_OPEN = 0, BC_LOCK_SEALED, BC_LOCK_ALERT, BC_LOCK_079 };
 
 enum { BC_COST_D = 40, BC_COST_RESEARCHER = 60, BC_COST_GUARD = 50, BC_COST_MTF = 260, BC_COST_SPECIALIST = 80,
-       BC_COST_DECON = 35, BC_COST_CHECK = 15, BC_COST_FEMUR = 0, BC_COST_ARMORY = 200, BC_COST_BETA7 = 150 };
+       BC_COST_DECON = 35, BC_COST_CHECK = 15, BC_COST_FEMUR = 0, BC_COST_ARMORY = 200, BC_COST_BETA7 = 150,
+       BC_COST_NU7 = 500, BC_COST_ALPHA45 = 180 };
 #define BC_ARMORY_MAX 2
 #define BC_MTF_CALLS 2  /* MTF squads the O5 Council will send per day */
 
@@ -275,6 +283,32 @@ int bc_psych_fail(int scp);             /* percent who fail the psychological ev
 #define BC_008_BLACKOUT 48   /* eight hours without power */
 #define BC_BETA7_SQUAD 4
 #define BC_BETA7_WORK 3      /* ticks a Beta-7 team takes to clean a room (no instances in it) */
+#define BC_NU7_SQUAD 8
+#define BC_NU7_ETA 6         /* an hour: they come from outside the site */
+#define BC_ALPHA45_SQUAD 3
+#define BC_ALPHA45_FIX 90    /* they work on cells below this integrity */
+#define BC_ALPHA45_CALL 60   /* and can be called when a cell is below this */
+
+/* ------------------------------------------------------------------ incident reports */
+/* docs/SITE_OPERATIONS.md, section 5: a report for every breach, riot, raid, exposure and staff death outside
+   them. One is bad if staff died, it ran over three hours, it was still open at the end of the day, a D-Class
+   got off the site or an SCP was lost. BC_REVIEW_BAD bad reports in a week bring an O5 review. */
+enum { BC_REP_BREACH = 0, BC_REP_RIOT, BC_REP_RAID, BC_REP_EXPOSURE, BC_REP_FATALITY };
+enum { BC_FLAW_DEATHS = 1, BC_FLAW_SLOW = 2, BC_FLAW_OPEN = 4, BC_FLAW_ESCAPE = 8, BC_FLAW_LOST = 16 };
+#define BC_REPORTS 16
+#define BC_REPORT_SLOW 18
+#define BC_REPORT_STAFF 2  /* staff deaths that make a report bad (one is a loss; two is a failure) */
+#define BC_REVIEW_BAD 3
+#define BC_REVIEW_COST 4
+#define BC_COMMENDATION 3 /* reputation for a week with no bad report */
+typedef struct {
+    uint8_t kind, open, flaws;  /* BC_REP_*; still running; BC_FLAW_* once closed (0: a clean report) */
+    int8_t scp;                 /* the SCP (breach, exposure), or -1 */
+    uint8_t room;               /* where it started */
+    uint8_t deaths, staff;      /* everyone killed while it was open; of those, staff */
+    uint8_t count;              /* agents, rioters or staff exposed */
+    int16_t start, end;         /* ticks */
+} bc_report;
 
 /* ------------------------------------------------------------------ state */
 enum { BC_RUNNING = 0, BC_DAY_OVER, BC_WON, BC_LOST };
@@ -311,7 +345,10 @@ typedef struct {
     int dayExposed, dayReassigned;  /* staff made Class E today; failed a psych evaluation and left the site */
     int16_t burnAt;               /* SCP-008 lab: tick its incinerators fire (0: none due) */
     int16_t powerOut;             /* ticks since the power failed */
-    uint8_t beta7Calls;           /* Beta-7 call-ins left today (one) */
+    uint8_t forceCalls[BC_FORCES]; /* task force calls left today (one each) */
+    bc_report report[BC_REPORTS]; /* today's incident reports */
+    int reportCount, weekBad, reviews; /* bad reports this week (towards a review); O5 reviews so far */
+    int weekFlawed;               /* bad reports this week in all (none: a commendation) */
     char reason[96];
     uint8_t links[BC_ROOMS][BC_MAX_LINKS];
     uint8_t linkCount[BC_ROOMS];
@@ -333,7 +370,11 @@ int bc_count_free(const bc_state *s, int type);        /* idle at home, availabl
 int bc_class_e(const bc_state *s, int room);           /* Class E staff (room -1: whole site); see BC_MEDBAY_BEDS */
 int bc_burn_toll(const bc_state *s, int room);         /* people an incineration there would kill (not the infected) */
 int bc_isolated(const bc_state *s);                    /* staff in SCP-008 isolation at the Medical Bay */
-int bc_beta7(const bc_state *s);                       /* Beta-7 on site (or inbound) */
+int bc_force(const bc_state *s, int force);            /* that task force's people on site (or inbound) */
+int bc_force_ok(const bc_state *s, int force);         /* whether it can be called now (BC_O_BETA7 / NU7 / ALPHA45) */
+int bc_report_bad(const bc_state *s);                  /* today's bad incident reports */
+/* One line for a report: "14:40 SCP-939 breach 3h40, 3 dead: KILLED" (narrow: "939 breach", for 40 columns). */
+void bc_report_line(const bc_state *s, int index, int narrow, char *out, int size);
 int bc_hostiles_at(const bc_state *s, int room);
 int bc_scp_at(const bc_state *s, int room, int scp);   /* breached SCP present */
 int bc_breaches(const bc_state *s);

@@ -375,6 +375,41 @@ int main(int argc, char **argv) {
     cam(&app, dir, BC_R_LCZHALL2, "cam_939");
     app.top = BC_TOP_MAP;
     shot(&app, dir, "map", 256, 192);
+    { /* RED alert: Nu-7 on the loose 939's room; SCP-049's cell failing: Alpha-45 */
+        app.game.alert = BC_ALERT_RED;
+        app.game.funds = 900;
+        app.game.forceCalls[BC_FORCE_NU7] = app.game.forceCalls[BC_FORCE_ALPHA45] = 1;
+        app.game.scp[BC_S049].integrity = 32;
+        app.room = BC_R_LCZHALL2;
+        tab(&app, BC_TAB_SITE);
+        shot(&app, dir, "red_nu7", 256, 192);
+        app.game.alert = BC_ALERT_GREEN;
+        app.room = BC_R_CELL049;
+        shot(&app, dir, "alpha45", 256, 192);
+        tab(&app, BC_TAB_ALERT);
+        app.game.alert = BC_ALERT_RED;
+        shot(&app, dir, "alert_red", 256, 192);
+        app.game.alert = BC_ALERT_GREEN;
+    }
+    { /* the day's incident reports */
+        static const struct { int kind, scp, start, len, deaths, staff, count, flaws; } R[] = {
+            {BC_REP_RAID, -1, 14, 5, 1, 1, 4, 0},
+            {BC_REP_BREACH, BC_S173, 31, 4, 0, 0, 0, 0},
+            {BC_REP_EXPOSURE, BC_S012, 40, 0, 0, 0, 3, 0},
+            {BC_REP_BREACH, BC_S939, 52, 22, 3, 2, 0, BC_FLAW_DEATHS | BC_FLAW_SLOW},
+            {BC_REP_RIOT, -1, 66, 3, 0, 0, 5, BC_FLAW_ESCAPE},
+            {BC_REP_FATALITY, -1, 80, 0, 1, 1, 0, BC_FLAW_DEATHS},
+        };
+        int k;
+        app.game.reportCount = 6;
+        for (k = 0; k < 6; k++) {
+            bc_report *r = &app.game.report[k];
+            memset(r, 0, sizeof *r);
+            r->kind = (uint8_t)R[k].kind; r->scp = (int8_t)R[k].scp; r->start = (int16_t)R[k].start; r->end = (int16_t)(R[k].start + R[k].len);
+            r->deaths = (uint8_t)R[k].deaths; r->staff = (uint8_t)R[k].staff; r->count = (uint8_t)R[k].count; r->flaws = (uint8_t)R[k].flaws;
+        }
+        app.game.weekBad = 2;
+    }
     /* end of day */
     app.game.status = BC_DAY_OVER;
     bc_app_update(&app, &none, 16);

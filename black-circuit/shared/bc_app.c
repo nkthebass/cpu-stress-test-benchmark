@@ -160,6 +160,21 @@ static const char *const HELP[] = {
     "SCP-173: keep 2+ people in sight.",
     "SCP-106: LURE (Recall Protocol):",
     " a D-Class on the PA draws it in.",
+    "TASK FORCES (one call a day each):",
+    " BETA-7 $150 for SCP-008; NU-7",
+    " $500, RED alert only, 8 MTF an",
+    " hour out (the O5 take note);",
+    " ALPHA-45 $180, from a cell's",
+    " orders when its integrity is",
+    " under 60%: they rebuild it.",
+    "INCIDENT REPORTS: every breach,",
+    " riot, raid, exposure and staff",
+    " death gets one. Bad: 2+ staff",
+    " killed, over 3 hours, still open",
+    " at day's end, an escape or a",
+    " loss. 3 bad in a week: an O5",
+    " review (rep -4). None in a week:",
+    " a commendation (rep +3).",
     "SCP-008: BURN contaminated rooms",
     " (incineration kills anyone still",
     " inside: clear them first), or",
@@ -303,6 +318,10 @@ static int room_actions(const bc_state *s, int room, int *out) {
     if (BC_ROOM[room].kind == BC_K_TESLA) out[n++] = BC_ACT_TESLA;
     if (s->contaminated[room] || room == BC_R_LAB008) out[n++] = BC_ACT_DECON;
     if (s->contaminated[room] || room == BC_R_LAB008) out[n++] = BC_ACT_BETA7;
+    if (s->alert == BC_ALERT_RED || bc_force(s, BC_FORCE_NU7)) out[n++] = BC_ACT_NU7;
+    if (BC_ROOM[room].kind == BC_K_CELL && BC_ROOM[room].scp != BC_S914 && BC_ROOM[room].scp != BC_S012 &&
+        (s->scp[(int)BC_ROOM[room].scp].integrity < BC_ALPHA45_CALL || bc_force(s, BC_FORCE_ALPHA45)))
+        out[n++] = BC_ACT_ALPHA45;
     if (room == BC_R_CELL106 || (s->scp[BC_S106].state == BC_BREACHED && s->scp[BC_S106].room == room)) out[n++] = BC_ACT_FEMUR;
     return n;
 }
@@ -365,6 +384,11 @@ static int threats(const bc_state *s, threat *out) {
         if (riot) { snprintf(buf, sizeof buf, "Riot: D-Class x%d in %s", riot, BC_ROOM[r].name); add_threat(t, &n, 1, r, buf); }
     }
     if (!s->power) add_threat(t, &n, 1, BC_R_ELEC, "Power failure: researcher to Electrical");
+    if (bc_force_ok(s, BC_FORCE_NU7)) { /* the last-chance call, on the worst loose SCP's room */
+        int room = BC_R_GATEA;
+        for (k = 0; k < BC_SCPS; k++) if (s->scp[k].state == BC_BREACHED) { room = s->scp[k].room; if (BC_SCP[k].objectClass == BC_KETER) break; }
+        add_threat(t, &n, 2, room, "RED: call MTF Nu-7 ($500)");
+    }
     if (bc_class_e(s, -1) > bc_isolated(s)) {
         snprintf(buf, sizeof buf, "Class E x%d: quarantine at Medical", bc_class_e(s, -1) - bc_isolated(s));
         add_threat(t, &n, 1, BC_R_MEDBAY, buf);
@@ -379,7 +403,7 @@ static int threats(const bc_state *s, threat *out) {
             if (bc_upkeep_days(s, k) < 0)
                 snprintf(buf, sizeof buf, "%s upkeep LATE: %s", BC_SCP[k].name, BC_TEST[bc_upkeep_job(k)].name);
             else if (s->scp[k].integrity < 40)
-                snprintf(buf, sizeof buf, "%s integrity %d%%: book upkeep", BC_SCP[k].name, s->scp[k].integrity);
+                snprintf(buf, sizeof buf, "%s at %d%%: upkeep or ALPHA45", BC_SCP[k].name, s->scp[k].integrity);
             else
                 continue;
             add_threat(t, &n, 1, BC_SCP[k].cell, buf);
@@ -668,6 +692,8 @@ static int act_order(int act, int *type) {
     case BC_ACT_DECON: return BC_O_DECON;
     case BC_ACT_CHECK: return BC_O_CHECK;
     case BC_ACT_BETA7: return BC_O_BETA7;
+    case BC_ACT_NU7: return BC_O_NU7;
+    case BC_ACT_ALPHA45: return BC_O_ALPHA45;
     default: return BC_O_FEMUR;
     }
 }
@@ -1517,12 +1543,24 @@ void bc_draw_top(bc_app *app, bc_canvas *c, int strips, int feedY, int feedH) {
         draw_map(app, c);
     }
     if (app->mode == BC_MODE_PAUSE) text_center_shadow(c, W / 2, H / 2 - 7, "PAUSED", C_GREEN, 2);
-    if (app->mode == BC_MODE_REPORT) {
-        char buf[32];
-        snprintf(buf, sizeof buf, "END OF DAY %d", app->game.day);
-        bc_fill(c, W / 2 - 90, H / 2 - 14, 180, 28, C_BLACK);
-        bc_frame(c, W / 2 - 90, H / 2 - 14, 180, 28, C_GREEN, 1);
-        text_center(c, W / 2, H / 2 - 7, buf, C_GREEN, 2);
+    if (app->mode == BC_MODE_REPORT) { /* the day's incident reports, as the O5 will read them */
+        const bc_state *s = &app->game;
+        char buf[64];
+        int i, y, rows = s->reportCount ? s->reportCount : 1, max = (H - 40) / 10, h;
+        if (rows > max) rows = max;
+        h = 32 + rows * 10;
+        y = (H - h) / 2;
+        bc_fill(c, 4, y, W - 8, h, C_BLACK);
+        bc_frame(c, 4, y, W - 8, h, bc_report_bad(s) ? C_ORANGE : C_GREEN, 1);
+        snprintf(buf, sizeof buf, "DAY %d: INCIDENT REPORTS", s->day);
+        text_center(c, W / 2, y + 6, buf, C_GREEN, 1);
+        y += 20;
+        if (!s->reportCount) text_center(c, W / 2, y, "None filed. A quiet day.", C_MUTED, 1);
+        for (i = 0; s->reportCount && i < rows; i++, y += 10) {
+            int k = s->reportCount - rows + i; /* the latest, if they don't all fit */
+            bc_report_line(s, k, W < 300, buf, sizeof buf);
+            text_fit(c, 10, y, W - 20, buf, s->report[k].flaws ? C_ORANGE : C_TEXT);
+        }
     }
     if (app->mode == BC_MODE_END) {
         const char *t = app->game.status == BC_WON ? "APPOINTMENT CONFIRMED" : "RELIEVED OF COMMAND";
@@ -1560,9 +1598,14 @@ static void act_label(const bc_app *app, int act, const char **title, char *sub,
         else snprintf(sub, size, "$%d", BC_COST_DECON);
         break;
     case BC_ACT_BETA7:
-        *title = "BETA-7";
-        snprintf(sub, size, "%s", bc_beta7(s) ? "on site" : s->beta7Calls ? "$150" : "used");
+    case BC_ACT_NU7:
+    case BC_ACT_ALPHA45: { /* task forces: one call a day each */
+        int f = act == BC_ACT_BETA7 ? BC_FORCE_BETA7 : act == BC_ACT_NU7 ? BC_FORCE_NU7 : BC_FORCE_ALPHA45;
+        *title = act == BC_ACT_BETA7 ? "BETA-7" : act == BC_ACT_NU7 ? "NU-7" : "ALPHA45";
+        snprintf(sub, size, "%s", bc_force(s, f) ? "on site" : !s->forceCalls[f] ? "used" : act == BC_ACT_BETA7 ? "$150"
+                                  : act == BC_ACT_NU7 ? "$500" : "$180");
         break;
+    }
     default: /* SCP-106 Recall Protocol */
         *title = "LURE";
         snprintf(sub, size, "%s", s->recall == BC_RECALL_GATHER ? "on way" : s->recall == BC_RECALL_LURE ? "on PA"
@@ -2104,7 +2147,10 @@ static void draw_report(bc_app *app, bc_canvas *c) {
     LINE(s->dayDeaths ? C_ORANGE : C_TEXT, "Deaths              %d (%d staff)", s->dayDeaths, s->dayStaffDeaths);
     LINE(s->dayBreaches ? C_RED : C_TEXT, "Breaches            %d", s->dayBreaches);
     if (s->dayExposed) LINE(C_ORANGE, "Class E             %d (%d reassigned)", s->dayExposed, s->dayReassigned);
+    if (s->reportCount) LINE(bc_report_bad(s) ? C_ORANGE : C_TEXT, "Incident reports    %d (%d bad)", s->reportCount, bc_report_bad(s));
     LINE(s->reputation < 25 ? C_RED : C_TEXT, "Reputation          %d", s->reputation);
+    if (y + 8 < app->screenH - 34 && s->weekBad)
+        LINE(C_ORANGE, "Bad reports this week: %d (review at %d)", s->weekBad, BC_REVIEW_BAD);
     if (y + 8 < app->screenH - 34) LINE(C_MUTED, "O5 review on day %d.", ((s->day) / 7 + 1) * 7);
 #undef LINE
     draw_buttons(app, c);
