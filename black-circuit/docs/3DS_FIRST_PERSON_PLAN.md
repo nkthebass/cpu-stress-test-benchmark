@@ -1,8 +1,9 @@
 # Black Circuit 3D: first-person 3DS plan
 
 Status: steps 1 (the shared core changes) and 2 (walk an empty Light
-Containment Zone) are done. Step 2 builds for the 3DS (`3ds_fp/`) and as a PC
-preview (`web/Black_Circuit_3D.html`); it has not been run on a 3DS yet. The DSi and PC versions stay the site-director game; this is a second,
+Containment Zone) are done. Step 2 runs on a real 3DS at 29-30 fps
+(`3ds_fp/`, also as an installable .cia) and as a PC preview
+(`web/Black_Circuit_3D.html`). The DSi and PC versions stay the site-director game; this is a second,
 first-person game for the 3DS that runs the same site simulation underneath.
 
 ## The idea in one paragraph
@@ -144,8 +145,16 @@ Every 3DS model, including the original 3DS and 2DS:
    (B runs), stylus or D-Pad look, A for doors, START for the pause map, a
    minimap, and the simulation ticking underneath every 6 seconds. The
    busiest view is 4,410 triangles with every door open, inside the
-   4,000-6,000 budget; the 3DS build has fog from 9 m to 22 m. Not done:
-   30 fps measured on an original 3DS, the C-Stick, and stereo 3D.
+   4,000-6,000 budget; the 3DS build has fog from 9 m to 22 m. On hardware
+   it holds 29-30 fps. Not done: the C-Stick and stereo 3D.
+
+   Learned on hardware (the emulator-free way): the GPU froze on the first
+   frame that drew anything until the vertex shader became a pass-through.
+   The CPU now transforms every vertex into clip space each frame and sends
+   floats only (integer attributes also hung), as another 3DS port found.
+   The 2D layers also needed their texture t turned (t = 0 is the bottom of
+   a texture). The 3DS build keeps a stall detector: if a frame does not
+   finish in 3 s, the bottom screen says which startup stage it was in.
 3. **A living site**: simulation people walk the halls, patrols, escorts,
    tests acted out where they happen (the camera choreography we already
    have, in 3D space).

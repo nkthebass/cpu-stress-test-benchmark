@@ -57,13 +57,6 @@ static bc_draw draws[MAX_DRAWS];
 static bc_vertex pool[POOL_VERTICES]; /* the site mesh as built */
 static int noFog, noView;             /* test switches: hold L / R while starting */
 
-/* Orientation test switches, changed live while playing (press X, Y, R):
-   layerMode  2D screens:   0 as drawn, 1 turned 180, 2 mirrored left-right, 3 upside down
-   texMode    3D textures:  0 as drawn, 1 upside down, 2 mirrored, 3 turned 180
-   viewMode   3D view:      0 as drawn, 1 turned 180, 2 upside down, 3 mirrored
-   The current numbers are printed on both screens; once a mode is right the
-   text reads normally. */
-static int layerMode = 1, texMode, viewMode;
 
 /* The first frames turn the drawing on one part at a time, so a GPU stall on
    hardware names the part that caused it. Frame 5 on draws everything. */
@@ -152,10 +145,10 @@ static void draw_layer(C3D_Tex *tex, int w, int h) {
     for (i = 0; i < 6; i++) {
         float x = (float)(corner[i][0] * w), y = (float)(corner[i][1] * h);
         transform(&ortho, x, y, 0, v[i].pos);
-        /* Sampled turned 180 degrees: read straight across, the canvas showed
-           upside down and mirrored on hardware (the 3D view was right). */
-        v[i].tc[0] = (layerMode == 1 || layerMode == 2 ? w - x : x) / tex->width;
-        v[i].tc[1] = (layerMode == 1 || layerMode == 3 ? h - y : y) / tex->height;
+        /* t runs bottom to top on the GPU: canvas row 0 (stored first) is at the
+           bottom of the texture, so the screen's top reads t = h. Found on hardware. */
+        v[i].tc[0] = x / tex->width;
+        v[i].tc[1] = (h - y) / tex->height;
         /* colour 0.5 x texture x 2 = the texture as it is */
         v[i].clr[0] = v[i].clr[1] = v[i].clr[2] = .5f;
         v[i].clr[3] = 1;
@@ -235,10 +228,8 @@ static void draw_view(bc_fp *g, int fog, int limit) {
                 const bc_vertex *in = &d->vertices[batch->first + k];
                 float l = in->light * lightScale;
                 transform(&mvp, in->x, in->y, in->z, out[k].pos);
-                if (viewMode == 1 || viewMode == 3) out[k].pos[0] = -out[k].pos[0]; /* clip x, y: turned/mirrored view */
-                if (viewMode == 1 || viewMode == 2) out[k].pos[1] = -out[k].pos[1];
-                out[k].tc[0] = in->u * uvScale * (texMode >= 2 ? -1 : 1);
-                out[k].tc[1] = in->v * uvScale * (texMode & 1 ? -1 : 1);
+                out[k].tc[0] = in->u * uvScale;
+                out[k].tc[1] = in->v * uvScale;
                 out[k].clr[0] = out[k].clr[1] = out[k].clr[2] = l;
                 out[k].clr[3] = 1;
             }
@@ -380,25 +371,10 @@ int main(void) {
         last = now;
         read_input(&in);
         if (game.mode == BC_FP_TITLE && (in.down & BC_KEY_SELECT)) break; /* SELECT on the title exits */
-        if (in.down & BC_KEY_X) layerMode = (layerMode + 1) & 3;
-        if (in.down & BC_KEY_Y) texMode = (texMode + 1) & 3;
-        if (in.down & BC_KEY_R) viewMode = (viewMode + 1) & 3;
         bc_fp_update(&game, &in, elapsed);
 
         bc_fp_draw_overlay(&game, &hud);
-        {
-            char modes[48];
-            snprintf(modes, sizeof modes, "X 2D:%d  Y TEX:%d  R VIEW:%d", layerMode, texMode, viewMode);
-            bc_fill(&hud, 96, 56, 208, 14, BC_RGB(16, 20, 18));
-            bc_text(&hud, 100, 59, modes, BC_RGB(255, 214, 90), 1);
-        }
         bc_fp_draw_bottom(&game, &bottom);
-        {
-            char modes[48];
-            snprintf(modes, sizeof modes, "X 2D:%d  Y TEX:%d  R VIEW:%d", layerMode, texMode, viewMode);
-            bc_fill(&bottom, 56, 112, 208, 14, BC_RGB(16, 20, 18));
-            bc_text(&bottom, 60, 115, modes, BC_RGB(255, 214, 90), 1);
-        }
         swizzle(hudPixels, 400, 240, &hudTex, 1);
         swizzle(bottomPixels, 320, 240, &bottomTex, 0);
 
