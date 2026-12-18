@@ -1,63 +1,91 @@
-# Black Circuit: Lockdown
+# Black Circuit: Site Director
 
-An original SCP security-console survival game for Nintendo 3DS, Nintendo DS/DSi
-and the PC browser, built from *Black Circuit*. You run the camera booth of
-Annex 19-B through six nights. Extract D-Class personnel past roaming anomalies
-using doors, a Tesla gate, a security team, audio lures, the SCP-106 recall
-protocol and decontamination purges, while keeping the power grid alive.
+An SCP Foundation site-management game for Nintendo 3DS, Nintendo DS/DSi and
+the PC (browser). You are the Site Director. Day by day you staff the site,
+take in D-Class, book research tests and containment upkeep from a task board,
+schedule them through the day, move guards, MTF and researchers around, and
+answer containment breaches, SCP-008 outbreaks, power cuts, D-Class riots,
+Chaos Insurgency raids and CI moles among your own hires. Hold the site for 30
+days and keep the O5 Council's weekly research quota.
 
 | Build | File | Status |
 |-------|------|--------|
-| 3DS (homebrew) | `3ds/BlackCircuitLockdown.3dsx` | Builds clean; not yet run on an emulator or hardware |
-| DS / DSi (homebrew, DSi-enhanced) | `dsi/BlackCircuitLockdown.nds` | Builds clean; tested in DeSmuME |
-| PC reference | `web/Black_Circuit_Lockdown.html` | Open in any browser |
+| PC | `web/Black_Circuit_Director.html` | One self-contained file: open it in any modern browser |
+| DS / DSi (homebrew, DSi-enhanced) | `dsi/BlackCircuitDirector.nds` | Builds clean; tested in DeSmuME |
+| 3DS (homebrew) | `3ds/BlackCircuitDirector.3dsx` | Builds clean; not yet run on an emulator or hardware |
 
-## The facility
+## The site
 
-12 cameras: Cell 173, West Hall, Relay, Tesla Junction, D-Class Intake,
-Evac Lift, Cell 049, Medical, East Hall, Chamber 106, Vents and Lab 008. They
-connect through corridors, ducts and the booth's own door and vent.
+40 rooms in three zones, laid out after the Light Containment, Heavy
+Containment and Entrance zones of *SCP - Containment Breach* (CC BY-SA 3.0):
+Gate A and B, offices, the Director's office, cafeteria, medical bay, MTF
+barracks, server farm, electrical, security, three tesla gates, two
+checkpoints, warheads, testing rooms, the D-Class cells, storage and the
+containment cells of SCP-173, 049, 106, 939, 008, 914, 079, 012 and 035.
 
-| Anomaly | Behaviour | Counter |
-|---------|-----------|---------|
-| SCP-173 | Moves when nobody watches and hunts D-Class on the extraction route | Security team on station, Tesla gate, west/exit doors |
-| SCP-049 | Walks Cell 049 → Medical → Relay/East Hall, kills D-Class it reaches, knocks three times at the booth | Seal the booth door during the knock window; guards hold it |
-| SCP-939 | Prowls the ducts, mimics voices on the radio ("VENT: ...") | Seal the booth vent; audio lure into Intake/Medical/Lab/Vents |
-| SCP-106 | Emerges in random rooms, then corrodes into the booth | RECALL (femur-breaker protocol) before stage 3 |
-| SCP-008 event | Breach in Lab 008 spreads room by room; infected D-Class become instances that walk to the booth | Doors block spread; guards, Tesla and PURGE kill instances; keep booth air sealed |
+| SCP | When it breaches | How to handle it |
+|-----|------------------|------------------|
+| SCP-173 | Moves between rooms; kills a lone person, freezes while two or more are watching | Keep people in pairs; 2+ MTF for three ticks recontain it |
+| SCP-049 | Walks the halls and "cures" people | MTF recontain; guards slow it |
+| SCP-106 | Teleports, takes a victim, rests | Put a D-Class in its chamber, then FEMUR (the femur breaker) |
+| SCP-939 | Hunts, and mimics staff on the radio | Guards and MTF can kill it |
+| SCP-008 | Contaminates rooms; the infected rise as hostile instances | DECON infected rooms; guards and teslas stop instances |
+| SCP-079 | Locks and unlocks checkpoints, disables teslas | A researcher in the Server Farm reboots it |
+| SCP-035 | Possesses a host who wanders the site | Guards and MTF |
 
-Nights 1–6 add threats in turn: Black Circuit, House Call, Voices,
-Corrosion, Outbreak, and Endurance (a 6:00 total lockdown with every anomaly
-loose). Winning a night unlocks the next; progress is saved.
+Tests earn research points and funding but wear containment integrity down;
+upkeep jobs restore it. Low integrity makes breaches likely. Every death and
+breach costs reputation; at zero the O5 Council relieves you.
 
-## Controls (3DS and DS)
+## Screens
 
-| Input | Action |
-|-------|--------|
-| L / R | Previous / next camera (pan left/right in the booth) |
-| D-pad + A | Move focus, activate (every touch button has a D-pad route) |
-| Touch | Tap cameras and commands on the bottom screen |
-| X | Toggle booth / monitor |
-| START | Pause / resume (closing the lid or opening HOME also pauses) |
-| B | Back / resume |
-| SELECT on the title (3DS) | Exit to the Homebrew Launcher |
+- **Top screen:** the site map, with every person as a moving dot (D-Class
+  orange, researchers white, guards blue, MTF yellow, CI pink, infected green),
+  loose SCPs, sealed checkpoints, tesla gates, contamination and running tests.
+  Press X (or the CCTV button) for the selected room's 3D camera feed.
+- **Bottom screen**, five tabs:
+  - SITE: a minimap to pick a room, its occupants and status, and orders:
+    send D-Class, researchers, guards or MTF; recall; background check; lock a
+    checkpoint; arm a tesla; decontaminate; femur breaker; site lockdown.
+  - TESTS: the task board. Pick a test, set its start time, book it.
+  - PLAN: today's schedule, with staff gathering and running tests; stop a test.
+  - STAFF: hire staff (MTF Epsilon-11 come in squads of four), payroll, the
+    integrity of every SCP, research against the quota, reputation.
+  - LOG: the site radio.
+
+## Controls
+
+| 3DS / DS | PC | Action |
+|----------|----|--------|
+| Touch | Mouse on the bottom screen | Everything on the console |
+| D-pad, A | Arrow keys, Z or Space | Move the cursor, select |
+| B | X or Esc | Back (clears a task board pick) |
+| L / R | Q / W | Previous / next tab |
+| X | C or M | Site map / CCTV |
+| Y | V or Tab | Speed: paused, 1x, 2x, 4x |
+| START | Enter or P | Pause menu (closing the lid or HOME also pauses) |
+| SELECT on the title (3DS) | | Exit to the Homebrew Launcher |
+
+Orders still work while the game is paused.
 
 ## Layout
 
 ```
-core/        C99 rules: bc_init / bc_select / bc_command / bc_tick (shared by all builds)
-shared/      Handheld front end: screen flow, input, 2D UI, actor placement, feed geometry, sound
-shared/generated/  Meshes, textures and font exported from the HTML (do not edit)
+core/        C99 rules: bc_init / bc_tick / bc_order (shared by every build)
+shared/      Front end: screens and input (bc_app), room actors (bc_scene),
+             feed geometry (bc_render), sound cues (bc_sound)
+shared/generated/  Meshes, textures and font made by tools/export_assets.mjs (do not edit)
 3ds/         libctru + Citro3D adapter
 dsi/         BlocksDS + libnds adapter
-web/         PC build; its GAME CORE mirrors core/ line for line
-tools/       export_assets.mjs (HTML model builders -> C data)
-tests/       core tests, C/JS parity harness, host preview renderer
+pc/          WebAssembly adapter, software 3D renderer, tiny libc, page shell
+web/         The packed PC build
+tools/       models.js (model builders), export_assets.mjs, import_models.py + b3d.py
+             (SCP:CB model import), imported/ (converted SCP-173, SCP:CB credits)
+tests/       core tests with a scripted director, UI fuzzer, host screen preview
 ```
 
-The core uses only integers (charge in tenths of a percent, whole seconds) and
-a fixed LCG, so every build plays the same game for the same seed and inputs.
-One core tick runs per elapsed real second of play; pausing freezes the clock.
+The core uses only integers and a fixed LCG, so every build plays the same
+game for the same seed and orders. One tick is ten game minutes.
 
 ## Building
 
@@ -73,46 +101,66 @@ DS / DSi (BlocksDS; set the path to your install):
 make -C dsi BLOCKSDS=/opt/blocksds/core
 ```
 
-Tests (any C99 compiler and Node.js):
+PC (clang 15+ with wasm-ld, and Node.js):
+
+```bash
+pc/build_web.sh
+```
+
+Tests:
 
 ```bash
 cc -std=c99 -O2 tests/test_core.c core/bc_core.c -o test_core && ./test_core
 ```
 
 ```bash
-cc -std=c99 -O2 tests/replay.c core/bc_core.c -o replay && node tests/parity.mjs ./replay
+cc -std=c99 -g -fsanitize=address,undefined tests/fuzz_app.c shared/bc_app.c core/bc_core.c -lm -o fuzz_app && ./fuzz_app
 ```
 
-After changing models in `web/Black_Circuit_Lockdown.html`, regenerate the data:
+Screen previews (writes PPM images of every screen):
+
+```bash
+cc -std=c99 -O1 tests/preview.c shared/bc_app.c shared/bc_scene.c shared/bc_render.c core/bc_core.c shared/generated/*.c -lm -o preview && ./preview out
+```
+
+After changing `tools/models.js`, regenerate the data:
 
 ```bash
 node tools/export_assets.mjs
 ```
 
+To re-import SCP-173 from an SCP:CB install (needs numpy, pillow and pyfqmr):
+
+```bash
+python3 tools/import_models.py /path/to/SCP-Containment-Breach
+```
+
 ## Verification
 
-- Night 1 matches the brief's parity trace (checkpoints 883 / 668 / 551 / 506 / 141 / 72).
-- C and JS cores agree on 241 fuzzed input scripts (13,868 trace lines).
-- A scripted operator wins every night over 400 seeds (Night 6 about 70%); idle play loses every night.
-- The DS ROM was driven in DeSmuME through splash, title, touch start, touch and
-  L/R camera selection, 40 rapid camera switches, booth panning, pause/resume
-  and a lost shift. It runs at about 47 fps during play, and the 3D feed stays
-  under the DS's 2048-triangle limit.
+- A scripted director wins 163 of 200 thirty-day campaigns; an idle director
+  loses every one. Replays of the same seed and orders are identical.
+- The UI fuzzer drives both screen sizes through 300,000 random frames
+  under AddressSanitizer and UBSan without errors.
+- The DS ROM was driven in DeSmuME: title, new campaign, site map, CCTV,
+  minimap taps, task board, plan, staff, log, speed and pause. It runs at
+  36-49 fps, and the 3D feed stays under the DS's 2048-triangle limit.
+- The PC page was driven in headless Chromium: 60 fps, saving and loading
+  work, no console errors.
 - The 3DS build has not been run: no 3DS emulator was available here. Please
-  test it on hardware or in Azahar/Citra, especially texture orientation and
-  touch.
+  test it on hardware or in Azahar, especially texture orientation and touch.
 
 ## Notes on hardware
 
-- DS: the main engine draws the 256x144 feed (BG0) under a 16-bit bitmap HUD
-  (BG3). The sub engine shows the console as a bitmap. VRAM A holds textures,
-  F the texture palettes, and B and C the bitmaps. Actors are posed by the
-  geometry engine and lit with integer math, because the ARM9 has no FPU. The
-  2D screens are redrawn only when they change, at up to 10 Hz, and DMA-copied.
-- 3DS: the GPU draws the feed straight from the shared int16 vertex data
-  through one vertex shader. The HUD and the bottom screen are software canvases
-  uploaded as textures each frame.
-- Saves: `sdmc:/3ds/BlackCircuitLockdown.sav` (3DS); on DS, a `.sav` next to
-  the `.nds` file.
+- DS: the site map and the CCTV strips are a 16-bit bitmap (BG3) over the 3D
+  feed (BG0). Actors are posed by the geometry engine and lit with integer
+  math, because the ARM9 has no FPU. The 2D screens are redrawn only when they
+  change, at up to 10 Hz, and DMA-copied.
+- 3DS: the GPU draws the feed from the shared int16 vertex data through one
+  vertex shader; the 2D screens are uploaded as textures each frame.
+- PC: the same C code compiled to WebAssembly; the feed is drawn by a small
+  software rasterizer from the 3DS textures.
+- Saves hold the whole campaign: `sdmc:/3ds/BlackCircuitDirector.sav` (3DS),
+  a `.sav` next to the `.nds` file (DS), browser local storage (PC). The game
+  saves at the end of each day and on SAVE AND QUIT.
 
 See [CREDITS.md](CREDITS.md) for attribution and licence.

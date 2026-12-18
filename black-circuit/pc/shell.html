@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Black Circuit: Site Director</title>
+<style>
+:root{--bg:#0b0f0d;--panel:#141b17;--edge:#2c3a33;--text:#e6ebe0;--muted:#93a297;--accent:#f0b477}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+main{display:flex;gap:24px;justify-content:center;align-items:flex-start;padding:18px;flex-wrap:wrap}
+.device{display:flex;flex-direction:column;align-items:center;gap:10px;background:#050706;border:1px solid var(--edge);border-radius:14px;padding:14px}
+canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges;background:#000;border:1px solid #222}
+#top{width:min(800px,92vw);aspect-ratio:400/240}
+#bottom{width:min(640px,73.6vw);aspect-ratio:320/240;cursor:pointer;touch-action:none}
+aside{max-width:300px;background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:14px 16px}
+h1{font-size:16px;margin:0 0 2px}
+h2{font-size:12px;color:var(--accent);margin:14px 0 4px;letter-spacing:.06em}
+p{margin:4px 0;color:var(--muted)}
+kbd{display:inline-block;min-width:22px;text-align:center;border:1px solid var(--edge);border-bottom-width:2px;border-radius:4px;padding:0 4px;margin:1px 2px;color:var(--text);background:#0e1411}
+table{border-collapse:collapse}td{padding:1px 6px 1px 0;vertical-align:top;color:var(--muted)}
+button{font:inherit;color:var(--text);background:#1b2520;border:1px solid var(--edge);border-radius:6px;padding:4px 10px;cursor:pointer}
+#status{color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+  <div class="device">
+    <canvas id="top" width="400" height="240" aria-label="Top screen: site map or CCTV"></canvas>
+    <canvas id="bottom" width="320" height="240" aria-label="Bottom screen: director console (click to use)"></canvas>
+  </div>
+  <aside>
+    <h1>Black Circuit: Site Director</h1>
+    <p>Run an SCP Foundation site for 30 days. The bottom screen is a touch screen: click it.</p>
+    <h2>KEYS</h2>
+    <table>
+      <tr><td><kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd></td><td>move the cursor</td></tr>
+      <tr><td><kbd>Z</kbd> / <kbd>Space</kbd></td><td>select (A)</td></tr>
+      <tr><td><kbd>X</kbd> / <kbd>Esc</kbd></td><td>back (B)</td></tr>
+      <tr><td><kbd>C</kbd> / <kbd>M</kbd></td><td>site map / CCTV</td></tr>
+      <tr><td><kbd>V</kbd> / <kbd>Tab</kbd></td><td>game speed</td></tr>
+      <tr><td><kbd>Q</kbd> <kbd>W</kbd></td><td>previous / next tab</td></tr>
+      <tr><td><kbd>Enter</kbd> / <kbd>P</kbd></td><td>pause (START)</td></tr>
+    </table>
+    <h2>SAVE</h2>
+    <p>The campaign saves in this browser at the end of each day and when you quit from the pause menu.</p>
+    <p><button id="wipe">Delete save</button> <span id="status"></span></p>
+    <h2>CREDITS</h2>
+    <p>Site layout and the SCP-173 model: SCP - Containment Breach (Regalis and contributors), CC BY-SA 3.0. SCP content from the SCP Wiki, CC BY-SA 3.0. Full list under CREDITS in the game.</p>
+  </aside>
+</main>
+<script>
+"use strict";
+const WASM = "%WASM_BASE64%";
+const KEY = {A:1,B:2,X:4,Y:8,L:16,R:32,START:64,SELECT:128,UP:256,DOWN:512,LEFT:1024,RIGHT:2048};
+const KEYMAP = {
+  ArrowUp:KEY.UP, ArrowDown:KEY.DOWN, ArrowLeft:KEY.LEFT, ArrowRight:KEY.RIGHT,
+  KeyZ:KEY.A, Space:KEY.A, KeyX:KEY.B, Escape:KEY.B, KeyC:KEY.X, KeyM:KEY.X, KeyV:KEY.Y, Tab:KEY.Y,
+  KeyQ:KEY.L, KeyW:KEY.R, Enter:KEY.START, KeyP:KEY.START, ShiftLeft:KEY.SELECT, ShiftRight:KEY.SELECT
+};
+const SAVE_KEY = "black-circuit-director-save";
+const statusEl = document.getElementById("status");
+
+function fromBase64(text) {
+  const raw = atob(text), bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+function toBase64(bytes) {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+(async function start() {
+  const {instance} = await WebAssembly.instantiate(fromBase64(WASM), {env: {}});
+  const w = instance.exports, memory = w.memory;
+  const topCtx = document.getElementById("top").getContext("2d");
+  const bottomCanvas = document.getElementById("bottom"), bottomCtx = bottomCanvas.getContext("2d");
+  const topImage = topCtx.createImageData(400, 240), bottomImage = bottomCtx.createImageData(320, 240);
+
+  // load the save
+  let haveSave = 0;
+  try {
+    const text = localStorage.getItem(SAVE_KEY);
+    if (text) {
+      const bytes = fromBase64(text);
+      if (bytes.length === w.web_save_size()) {
+        new Uint8Array(memory.buffer, w.web_save_buffer(), bytes.length).set(bytes);
+        haveSave = 1;
+      }
+    }
+  } catch (e) { statusEl.textContent = "Saving is not available here."; }
+  w.web_init((Math.random() * 4294967295) >>> 0, haveSave);
+  document.getElementById("wipe").onclick = () => {
+    localStorage.removeItem(SAVE_KEY);
+    statusEl.textContent = "Save deleted. Reload to start fresh.";
+  };
+
+  // input
+  let held = 0, down = 0, touch = null;
+  addEventListener("keydown", e => {
+    const k = KEYMAP[e.code];
+    if (!k) return;
+    e.preventDefault();
+    if (!(held & k)) down |= k;
+    held |= k;
+    audio();
+  });
+  addEventListener("keyup", e => { const k = KEYMAP[e.code]; if (k) held &= ~k; });
+  addEventListener("blur", () => { held = 0; });
+  bottomCanvas.addEventListener("pointerdown", e => {
+    const r = bottomCanvas.getBoundingClientRect();
+    touch = [Math.floor((e.clientX - r.left) * 320 / r.width), Math.floor((e.clientY - r.top) * 240 / r.height)];
+    e.preventDefault();
+    audio();
+  });
+
+  // audio: cues are rendered by the shared C code
+  let ctx = null;
+  function audio() {
+    if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ctx = null; } }
+    if (ctx && ctx.state === "suspended") ctx.resume();
+  }
+  function play(cue) {
+    if (!ctx || !cue) return;
+    const rate = 22050, n = w.web_sound(cue, rate);
+    if (n <= 0) return;
+    const samples = new Int16Array(memory.buffer, w.web_sound_buffer(), n);
+    const buffer = ctx.createBuffer(1, n, rate), data = buffer.getChannelData(0);
+    for (let i = 0; i < n; i++) data[i] = samples[i] / 32768;
+    const node = ctx.createBufferSource();
+    node.buffer = buffer;
+    node.connect(ctx.destination);
+    node.start();
+  }
+
+  let last = performance.now(), hidden = 0;
+  document.addEventListener("visibilitychange", () => { if (document.hidden) hidden = 1; });
+  function frame(now) {
+    const elapsed = Math.min(250, Math.max(0, Math.round(now - last)));
+    last = now;
+    const t = touch || [0, 0];
+    const result = w.web_frame(elapsed, down, held, touch ? 1 : 0, t[0], t[1], hidden);
+    down = 0; touch = null; hidden = 0;
+    play(result & 255);
+    if (result & 256) {
+      try {
+        localStorage.setItem(SAVE_KEY, toBase64(new Uint8Array(memory.buffer, w.web_save_data(), w.web_save_size())));
+        statusEl.textContent = "Saved.";
+      } catch (e) { statusEl.textContent = "Could not save."; }
+    }
+    topImage.data.set(new Uint8Array(memory.buffer, w.web_top(), 400 * 240 * 4));
+    bottomImage.data.set(new Uint8Array(memory.buffer, w.web_bottom(), 320 * 240 * 4));
+    topCtx.putImageData(topImage, 0, 0);
+    bottomCtx.putImageData(bottomImage, 0, 0);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})().catch(e => { document.body.insertAdjacentHTML("afterbegin", "<p style='color:#f77;padding:12px'>Could not start: " + e + "</p>"); });
+</script>
+</body>
+</html>

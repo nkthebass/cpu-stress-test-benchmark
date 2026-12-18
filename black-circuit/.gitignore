@@ -3,3 +3,4 @@
 3ds/*.smdh
 dsi/build/
 tools/__pycache__/
+pc/build/

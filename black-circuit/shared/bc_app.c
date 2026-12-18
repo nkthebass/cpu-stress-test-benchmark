@@ -74,8 +74,8 @@ const char *const BC_CREDITS[] = {
     "SCP-008 by Unknown Author",
     "SCP-914 by Dr Gears",
     "SCP-079 by Unknown Author",
-    "SCP-012 by Aelanna",
-    "SCP-035 by Unknown Author",
+    "SCP-012, SCP-035: see each",
+    " article's licensing box",
     "Mobile Task Forces, Chaos",
     " Insurgency, D-Class: SCP Wiki",
     " community. scpwiki.com",
@@ -85,8 +85,10 @@ const char *const BC_CREDITS[] = {
     "are licensed CC BY-SA 3.0.",
     "creativecommons.org/licenses/",
     " by-sa/3.0/",
-    "The SCP-173 figure derives from",
-    "Untitled 2004 by Izumi Kato.",
+    "The SCP-173 model's design",
+    "derives from Untitled 2004 by",
+    "Izumi Kato, which is not CC",
+    "licensed. Private use only.",
     "",
     "Built with devkitARM, libctru",
     "and Citro3D (3DS), BlocksDS and",
@@ -1038,8 +1040,9 @@ static void draw_cctv(bc_app *app, bc_canvas *c, int strips, int feedY, int feed
     }
     noise(c, feedY, feedH, app->frame, 0);
     if ((app->frame / 5) % 2) {
-        bc_fill(c, W - (strips ? 30 : 40), feedY + 6, 5, 5, C_RED);
-        bc_text(c, W - (strips ? 22 : 32), feedY + 5, "REC", C_RED, 1);
+        int ry = strips ? feedY + 6 : 30;
+        bc_fill(c, W - (strips ? 30 : 34), ry, 5, 5, C_RED);
+        bc_text(c, W - (strips ? 22 : 26), ry - 1, "REC", C_RED, 1);
     }
     k = strips ? feedY + 5 : 30;
     if (s->contaminated[room]) text_shadow(c, 8, k, "BIOHAZARD", C_RED, 1);
