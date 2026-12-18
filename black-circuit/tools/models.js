@@ -101,7 +101,10 @@ const mat={
   mtfWhite:material(0xd9dcd6,"cloth",.06,1.6), mtfBlack:material(0x1b1d1e,"cloth",0,1.8), mtfVisor:material(0xf0c020,"glass",.42),
   gun:material(0x26292a,"metal",0,2.2), coat:material(0xdedfd8,"cloth",.08,1.5), slacks:material(0x3e4247,"cloth",0,1.6),
   olive:material(0x56603e,"cloth",0,1.7), tan:material(0x8a7a55,"cloth",0,1.8), mask035:material(0xd9c49a,"paint",.12,1.6),
-  monitor:signage(["ANNEX 19-B","CCTV","LOCKDOWN"],"#a3d7ab","#17382e")
+  monitor:signage(["ANNEX 19-B","CCTV","LOCKDOWN"],"#a3d7ab","#17382e"),
+  /* contained SCPs' props: SCP-079's face on its CRT, SCP-012's score in red */
+  face079:signage(["O    O","","\\____/"],"#ff4a32","#140605"),
+  score012:signage(["-o--o-","--o-o-","o---o-","-oo---"],"#9a1a12","#d8d0b8")
 };
 const roomSigns=[
   signage(["SECURE","CELL"],"#d7d5bb","#263638"),
@@ -577,6 +580,70 @@ function model(type){
     for(const arm of arms){arm.y=1.33;arm.z=.12;}
     return {body,legs,arms};
   }
+  if(type==="vessel106"){
+    /* SCP-106's sealed container (its article: a sealed, lead-lined vessel), tar seeping from the base */
+    box(body,mat.lead,0,.1,0,1.5,.2,1.5);
+    solid(body,mat.lead,[[.2,0,0,1.2,1.2],[2.3,0,0,1.2,1.2]],12);
+    for(const y of [.7,1.9]) solid(body,mat.hazard,[[y,0,0,1.24,1.24],[y+.12,0,0,1.24,1.24]],12);
+    solid(body,mat.dark,[[2.3,0,0,1.3,1.3],[2.45,0,0,1.3,1.3],[2.55,0,0,.5,.5]],12);
+    box(body,mat.dark,0,1.45,.6,.42,.42,.06);
+    box(body,mat.tar,0,1.45,.635,.3,.3,.02);
+    box(body,mat.tar,.2,.012,.95,.9,.02,.55);
+    box(body,mat.tar,-.35,.6,.6,.08,.8,.02);
+    return {body,legs:[],arms:[]};
+  }
+  if(type==="sample008"){
+    /* the SCP-008 sample: a sealed vial in a steel cage on a pedestal, biohazard band */
+    box(body,mat.steel,0,.5,0,.7,1.0,.7);
+    box(body,mat.hazard,0,.78,.355,.7,.14,.01);
+    box(body,mat.dark,0,1.03,0,.6,.06,.6);
+    for(const x of [-.24,.24]) for(const z of [-.24,.24]) box(body,mat.edge,x,1.33,z,.04,.56,.04);
+    box(body,mat.dark,0,1.63,0,.56,.06,.56);
+    solid(body,mat.toxic,[[1.06,0,0,.14,.14],[1.38,0,0,.14,.14],[1.44,0,0,.08,.08],[1.5,0,0,.08,.08]],8);
+    solid(body,mat.red,[[1.5,0,0,.1,.1],[1.56,0,0,.1,.1]],8);
+    return {body,legs:[],arms:[]};
+  }
+  if(type==="computer079"){
+    /* SCP-079: an old microcomputer on a desk, its face on the CRT, cables to the wall */
+    box(body,mat.desk,0,.74,0,1.3,.06,.7);
+    for(const x of [-.58,.58]) for(const z of [-.28,.28]) box(body,mat.dark,x,.36,z,.06,.72,.06);
+    box(body,mat.document,0,1.0,-.05,.56,.46,.46);
+    box(body,mat.dark,0,1.0,.185,.46,.36,.02);
+    panel(body,mat.face079,0,1.0,.197,.4,.3);
+    box(body,mat.document,0,.81,.24,.62,.08,.22);
+    for(let i=0;i<6;i++) box(body,mat.dark,-.22+i*.088,.86,.24,.06,.02,.14);
+    box(body,mat.dark,.3,.4,-.33,.05,.8,.05);
+    box(body,mat.dark,-.3,.4,-.33,.05,.8,.05);
+    return {body,legs:[],arms:[]};
+  }
+  if(type==="score012"){
+    /* SCP-012: the score in its iron-shielded box, hung on chains away from every surface */
+    for(const x of [-.32,.32]) box(body,mat.dark,x,2.75,0,.04,1.3,.04);
+    box(body,mat.lead,0,1.62,-.18,.8,1.0,.05);
+    box(body,mat.lead,-.38,1.62,0,.05,1.0,.4);
+    box(body,mat.lead,.38,1.62,0,.05,1.0,.4);
+    box(body,mat.lead,0,2.1,0,.8,.05,.4);
+    box(body,mat.lead,0,1.14,0,.8,.05,.4);
+    panel(body,mat.score012,0,1.62,-.15,.5,.66);
+    box(body,mat.red,.1,1.24,-.14,.03,.14,.01);
+    return {body,legs:[],arms:[]};
+  }
+  if(type==="mask035"){
+    /* SCP-035: the porcelain mask in its sealed glass case (frame and lid), on a lead pedestal */
+    box(body,mat.lead,0,.5,0,.7,1.0,.7);
+    box(body,mat.dark,0,1.02,0,.64,.04,.64);
+    for(const x of [-.3,.3]) for(const z of [-.3,.3]) box(body,mat.edge,x,1.34,z,.03,.6,.03);
+    box(body,mat.edge,0,1.65,0,.64,.03,.64);
+    solid(body,mat.blue,[[1.64,0,0,.6,.6],[1.66,0,0,.6,.6]],4);
+    const start=body.length;
+    solid(body,mat.mask035,[[1.08,0,0,.16,.07],[1.18,0,.005,.26,.09],[1.34,0,.0,.27,.09],[1.46,0,-.01,.2,.08],[1.5,0,-.01,.1,.06]],10);
+    reshape(body,start,(x,y,z)=>[x,y,z+(y-1.08)*.12]);
+    for(const x of [-.065,.065]) box(body,mat.dark,x,1.33,.06,.06,.035,.02);
+    box(body,mat.dark,0,1.19,.05,.11,.025,.02);
+    for(const x of [-.05,.05]) box(body,mat.dark,x,1.205,.05,.03,.02,.02);
+    for(const x of [-.07,.07]) box(body,mat.tar,x,1.25,.055,.015,.11,.01);
+    return {body,legs:[],arms:[]};
+  }
   return human(type,body);
 }
 /* A rifle held at low ready across the right hip, muzzle forward. */
@@ -667,7 +734,8 @@ function human(type,body){
   const {legs,arms}=limbs(uniform,guard?mat.dark:skin,mat.rubber,guard);
   return {body,legs,arms};
 }
-const MODEL_ORDER=["scp","person","guard","doctor","hound","old","instance","researcher","mtf","ci","host","machine914","specialist"];
+const MODEL_ORDER=["scp","person","guard","doctor","hound","old","instance","researcher","mtf","ci","host","machine914","specialist",
+  "vessel106","sample008","computer079","score012","mask035"];
 const models=Object.fromEntries(MODEL_ORDER.map(type=>[type,model(type)]));
 function puddle(){
   const mesh=[];

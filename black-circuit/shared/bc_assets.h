@@ -61,11 +61,26 @@ typedef struct {
 } bc_surface_info;
 
 enum { BC_MODEL_SCP173 = 0, BC_MODEL_PERSON, BC_MODEL_GUARD, BC_MODEL_DOCTOR, BC_MODEL_HOUND, BC_MODEL_OLD,
-       BC_MODEL_INSTANCE, BC_MODEL_RESEARCHER, BC_MODEL_MTF, BC_MODEL_CI, BC_MODEL_HOST, BC_MODEL_SCP914, BC_MODEL_SPECIALIST, BC_MODEL_COUNT };
+       BC_MODEL_INSTANCE, BC_MODEL_RESEARCHER, BC_MODEL_MTF, BC_MODEL_CI, BC_MODEL_HOST, BC_MODEL_SCP914, BC_MODEL_SPECIALIST,
+       /* contained SCPs' props: 106's sealed vessel, the 008 sample, 079's computer, 012's score, 035's mask in its case */
+       BC_MODEL_VESSEL106, BC_MODEL_SAMPLE008, BC_MODEL_COMPUTER079, BC_MODEL_SCORE012, BC_MODEL_MASK035, BC_MODEL_COUNT };
 
 extern const bc_scene BC_SCENE[12];
 extern const bc_mesh BC_TAR_POOL;
 extern const bc_model BC_MODEL[BC_MODEL_COUNT];
+/* The model an SCP's cell shows whatever happens (it doesn't walk out): the 914 machine, 106's vessel,
+   the 008 sample, 079's computer, 012's score, 035's mask in its case (gone while it has a host). -1: none. */
+static inline int bc_scp_prop(int scp) {
+    switch (scp) {
+    case 2: return BC_MODEL_VESSEL106;   /* BC_S106 */
+    case 4: return BC_MODEL_SAMPLE008;   /* BC_S008 */
+    case 5: return BC_MODEL_SCP914;      /* BC_S914 */
+    case 6: return BC_MODEL_COMPUTER079; /* BC_S079 */
+    case 7: return BC_MODEL_SCORE012;    /* BC_S012 */
+    case 8: return BC_MODEL_MASK035;     /* BC_S035 */
+    default: return -1;
+    }
+}
 extern const bc_surface_info BC_SURFACE[];
 extern const int BC_SURFACE_COUNT;
 extern const uint8_t BC_SHUT_ROOM[12];

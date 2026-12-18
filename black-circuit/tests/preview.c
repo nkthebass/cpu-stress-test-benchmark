@@ -291,6 +291,15 @@ int main(int argc, char **argv) {
     tab(&app, BC_TAB_LOG);
     shot(&app, dir, "log", 256, 192);
     tab(&app, BC_TAB_SITE);
+    { /* every SCP in its cell, contained */
+        static const char *const names[BC_SCPS] = {"cell_173", "cell_049", "cell_106", "cell_939", "cell_008", "cell_914", "cell_079", "cell_012", "cell_035"};
+        bc_scp keep[BC_SCPS];
+        int k;
+        memcpy(keep, app.game.scp, sizeof keep);
+        for (k = 0; k < BC_SCPS; k++) { app.game.scp[k].state = BC_CONTAINED; app.game.scp[k].room = BC_SCP[k].cell; app.game.scp[k].down = 0; }
+        for (k = 0; k < BC_SCPS; k++) cam(&app, dir, BC_SCP[k].cell, names[k]);
+        memcpy(app.game.scp, keep, sizeof keep);
+    }
     cam(&app, dir, BC_R_LCZHALL, "cam_lczhall");
     cam(&app, dir, BC_R_HCZHALL, "cam_hczhall");
     cam(&app, dir, BC_R_DCELLS, "cam_dcells");

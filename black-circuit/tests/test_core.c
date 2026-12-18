@@ -593,6 +593,38 @@ static void class_e_tests(void) {
            exposed, cleared, reassigned, maxScreened);
 }
 
+/* Staff on the move don't walk past a fight: a guard sent through the LCZ meets a rioter coming the other way. */
+static void passing_tests(void) {
+    static bc_state s;
+    int i, t, g = -1, d = -1, met = -1, arrived = 0;
+    bc_init(&s, 77);
+    for (i = 0; i < BC_MAX_UNITS; i++) { /* a quiet zone: everyone else to the Entrance Zone */
+        bc_unit *u = &s.unit[i];
+        if (!u->alive) continue;
+        if (g < 0 && u->type == BC_U_GUARD) { g = i; continue; }
+        if (d < 0 && u->type == BC_U_DCLASS) { d = i; continue; }
+        u->room = u->dest = u->home = u->post = BC_R_CAFE;
+        u->state = BC_ST_IDLE;
+        u->patrol = 0;
+    }
+    s.raidAt = -1;
+    for (i = 0; i < BC_ROOMS; i++) s.tesla[i] = 0; /* no tesla gate doing the guard's job */
+    s.unit[g].room = BC_R_LCZJUNC; s.unit[g].state = BC_ST_MOVING; s.unit[g].dest = BC_R_CHECKLCZ; s.unit[g].patrol = 0;
+    s.unit[d].room = BC_R_LCZHALL2; s.unit[d].state = BC_ST_HOSTILE; s.unit[d].dest = s.unit[d].goal = BC_R_DCELLS; s.unit[d].escort = -1;
+    for (t = 0; t < 30 && s.unit[d].alive && s.unit[d].state == BC_ST_HOSTILE; t++) {
+        bc_tick(&s);
+        if (met < 0 && s.unit[g].room == s.unit[d].room) met = t;
+    }
+    assert(met >= 0 && met <= 3);                                   /* they met, not passed */
+    assert(!s.unit[d].alive || s.unit[d].state != BC_ST_HOSTILE);   /* subdued (or shot) */
+    for (t = 0; t < 20 && s.unit[g].alive && !arrived; t++) {
+        bc_tick(&s);
+        arrived = s.unit[g].room == BC_R_CHECKLCZ;
+    }
+    assert(!s.unit[g].alive || arrived);                            /* and the guard went on where it was sent */
+    printf("passing: a guard on its way met a rioter coming the other way after %d tick%s, stopped it, and carried on\n", met + 1, met ? "s" : "");
+}
+
 int main(int argc, char **argv) {
     int seeds = argc > 1 ? atoi(argv[1]) : 100, i, wins = 0, idleWins = 0, days = 0, deaths = 0, breaches = 0, tests = 0;
     int lostDay[BC_CAMPAIGN_DAYS + 2] = {0};
@@ -607,6 +639,7 @@ int main(int argc, char **argv) {
     approval_tests();
     keycard_tests();
     class_e_tests();
+    passing_tests();
     for (i = 0; i < seeds; i++) {
         static bc_state s;
         wins += play(1000 + i, 0, &s);

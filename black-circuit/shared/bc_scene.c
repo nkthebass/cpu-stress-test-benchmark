@@ -160,13 +160,15 @@ int bc_scene_actors(const bc_state *s, int room, const uint8_t *prevRoom, int fr
         const bc_scp *c = &s->scp[scp];
         int model = scp == BC_S173 ? BC_MODEL_SCP173 : scp == BC_S049 ? BC_MODEL_DOCTOR : scp == BC_S106 ? BC_MODEL_OLD :
                     scp == BC_S939 ? BC_MODEL_HOUND : scp == BC_S914 ? BC_MODEL_SCP914 : -1;
+        int prop = bc_scp_prop(scp);
         bc_actor *a;
-        if (model < 0 || c->room != room || c->state == BC_MISSING) continue;
-        if (scp == BC_S914) { /* the machine fills the back of its chamber, panel toward the camera */
-            add(&l, model, 0, -.8f, 0);
-            continue;
+        /* the objects that stay put: 914's machine, 106's vessel, the 008 sample, 079's computer, 012's score, 035's mask */
+        if (prop >= 0 && room == BC_SCP[scp].cell && c->state != BC_MISSING && !(scp == BC_S035 && c->state == BC_BREACHED)) {
+            if (scp == BC_S914) add(&l, prop, 0, -.8f, 0); /* the machine fills the back of its chamber, panel toward the camera */
+            else add(&l, prop, spot[0] - .2f, spot[1] - .9f, 0);
         }
-        if (c->state == BC_CONTAINED && scp == BC_S106) continue; /* sealed inside the chamber cylinder: only seen once loose */
+        if (model < 0 || c->room != room || c->state == BC_MISSING || scp == BC_S914) continue;
+        if (c->state != BC_BREACHED && scp == BC_S106) continue; /* sealed in its vessel: only seen once loose */
         a = add(&l, model, spot[0] + (l.n ? .9f : 0), spot[1] - (l.n ? .6f : 0), -.2f);
         if (!a) break;
         if (c->state == BC_BREACHED && c->down) { a->y = -.25f; a->reach = 0; continue; } /* knocked out, slumped */

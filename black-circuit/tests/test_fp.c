@@ -141,6 +141,27 @@ int main(int argc, char **argv) {
     printf("fp: %d people walking, %d more than a room behind the simulation\n", on, behind);
     assert(on > 10 && behind <= on / 5);
     shot("fp_people");
+    /* every SCP in its cell (contained): what the guard sees from the middle, facing away from the door */
+    {
+        bc_walker keepW = g.walker;
+        bc_scp keepS[BC_SCPS];
+        int k, drawn = 0;
+        memcpy(keepS, g.sim.scp, sizeof keepS);
+        for (k = 0; k < BC_SCPS; k++) {
+            char name[32];
+            g.sim.scp[k].state = BC_CONTAINED;
+            g.sim.scp[k].room = BC_SCP[k].cell;
+            bc_walker_place(&g.walker, &g.site, BC_SCP[k].cell);
+            g.walker.yaw += 3.14159265f;
+            g.walker.pitch = -.12f;
+            if (g.site.tile[BC_SCP[k].cell].spot) drawn++;
+            snprintf(name, sizeof name, "fp_cell_%s", BC_SCP[k].name + 4);
+            shot(name);
+        }
+        assert(drawn == 4); /* 173, 049, 939 and 035's mask stand at a spot; the rest are built in */
+        memcpy(g.sim.scp, keepS, sizeof keepS);
+        g.walker = keepW;
+    }
 
     /* the pause map: tapping a room picks that room (drawn and tapped on the same grid) */
     {

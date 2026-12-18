@@ -61,7 +61,8 @@ typedef struct {
     int8_t side[4];        /* room linked on each side, or -1 */
     int8_t door[4];        /* door index on each side, or -1 (open arch) */
     float cx, cz;          /* centre, world metres */
-    int spot;              /* SCP-173's cell: where it stands while contained */
+    int spot;              /* an SCP's cell: where it stands while contained (173, 049, 939, 035's mask) */
+    int spotModel;         /* the model drawn there */
     float spotX, spotZ, spotYaw;
     /* mesh in the caller's vertex pool */
     bc_vertex *vertices;

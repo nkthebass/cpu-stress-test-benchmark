@@ -754,8 +754,31 @@ static void move_units(bc_state *s) {
             continue;
         }
         if (u->state == BC_ST_IDLE) continue;
+        /* armed staff on their way somewhere stop for a fight they walk into, then carry on (their post: where they were going) */
+        if (is_armed(u) && u->state == BC_ST_MOVING && !u->mole &&
+            (bc_hostiles_at(s, u->room) || shootable(s, BC_S049, u->room) || shootable(s, BC_S939, u->room))) {
+            uint8_t to = u->dest;
+            respond(u, u->room, -1);
+            u->post = to;
+            continue;
+        }
+        /* rioters and the infected are held where armed staff stand over them (CI are pinned in move_unit) */
+        if (u->state == BC_ST_HOSTILE && u->type != BC_U_CI && bc_armed_at(s, u->room)) continue;
         move_unit(s, u);
         if (u->state == BC_ST_MOVING && u->room == u->dest) u->state = BC_ST_IDLE;
+    }
+    /* a hostile and armed staff walking at each other meet in the doorway instead of swapping rooms */
+    for (i = 0; i < BC_MAX_UNITS; i++) {
+        bc_unit *h = &s->unit[i];
+        int j;
+        if (!is_hostile(h) || h->you || h->room == h->from) continue;
+        for (j = 0; j < BC_MAX_UNITS; j++) {
+            const bc_unit *e = &s->unit[j];
+            if (is_armed(e) && e->from == h->room && e->room == h->from) {
+                h->room = h->from;
+                break;
+            }
+        }
     }
     /* escorted D-Class keep step with their guard; they are handed over at the door */
     for (i = 0; i < BC_MAX_UNITS; i++) {

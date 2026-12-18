@@ -394,11 +394,13 @@ int bc_life_view(const bc_life *l, const bc_site *site, const bc_state *s, const
         c.model = k->model; c.x = k->x; c.z = k->z; c.yaw = k->yaw; c.lying = 1;
         consider(list, &count, cap, w, seen, site, tanHalfX, &c);
     }
-    /* SCP-173 in its cell while contained (or under test) */
-    if (s->scp[BC_S173].state != BC_BREACHED && s->scp[BC_S173].state != BC_MISSING && site->tile[BC_R_CELL173].spot) {
-        const bc_tile *t = &site->tile[BC_R_CELL173];
+    /* SCPs in their cells while contained (or under test): 173, 049, 939, 035's mask */
+    for (i = 0; i < BC_SCPS; i++) {
+        const bc_tile *t = &site->tile[BC_SCP[i].cell];
+        if (s->scp[i].state == BC_BREACHED || s->scp[i].state == BC_MISSING || !t->built || !t->spot) continue;
         memset(&c, 0, sizeof c);
-        c.model = BC_MODEL_SCP173; c.x = t->spotX; c.z = t->spotZ; c.yaw = t->spotYaw;
+        c.model = t->spotModel; c.x = t->spotX; c.z = t->spotZ; c.yaw = t->spotYaw;
+        c.idle = i == BC_S173 ? 0 : sinf(l->time * .9f + i);
         consider(list, &count, cap, w, seen, site, tanHalfX, &c);
     }
     for (i = 0; i < count; i++) n = add_actor(&list[i], w, site, out, n, max);

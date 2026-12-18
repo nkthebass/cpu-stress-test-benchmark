@@ -364,11 +364,16 @@ static void build_tile(bc_site *site, int room) {
         const int16_t *sb = BC_WALK_INTERIOR[interior].solids[i];
         add_box(t, quarter, ox, oz, sb[0] / 100.f, sb[1] / 100.f, sb[2] / 100.f, sb[3] / 100.f);
     }
-    /* contained SCPs that stand in their rooms: against a wall with no doorway, facing in.
-       The 914 machine is built into the tile; SCP-173 is drawn as an actor (it moves). */
-    if (room == BC_R_CELL173 || room == BC_R_CELL914) {
-        int model = room == BC_R_CELL173 ? BC_MODEL_SCP173 : BC_MODEL_SCP914, wall = -1;
+    /* contained SCPs in their cells: against a wall with no doorway, facing in. The objects that never
+       leave (914's machine, 106's vessel, the 008 sample, 079's computer, 012's score) are built into the
+       tile; the ones that can walk out (173, 049, 939, and 035's mask, which leaves on a host) are drawn
+       at the tile's spot while contained (bc_life_view). */
+    if (BC_ROOM[room].scp >= 0 && BC_SCP[(int)BC_ROOM[room].scp].cell == room) {
+        int scp = BC_ROOM[room].scp, prop = bc_scp_prop(scp), wall = -1, model;
         float minX, maxX, minZ, maxZ, depth, dist, x, z, yaw;
+        if (scp == BC_S035) prop = -1;
+        model = prop >= 0 ? prop : scp == BC_S173 ? BC_MODEL_SCP173 : scp == BC_S049 ? BC_MODEL_DOCTOR : scp == BC_S939 ? BC_MODEL_HOUND
+              : BC_MODEL_MASK035;
         for (s = 0; s < 4 && wall < 0; s++) {
             int opposite = (s + 2) & 3;
             if (t->side[opposite] >= 0 && t->side[s] < 0) wall = s;
@@ -388,8 +393,9 @@ static void build_tile(bc_site *site, int room) {
             x -= cosf(yaw) * cxm + sinf(yaw) * czm;
             z -= -sinf(yaw) * cxm + cosf(yaw) * czm;
         }
-        if (model == BC_MODEL_SCP173) {
+        if (prop < 0) {
             t->spot = 1;
+            t->spotModel = model;
             t->spotX = t->cx + x;
             t->spotZ = t->cz + z;
             t->spotYaw = yaw;
