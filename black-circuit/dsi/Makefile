@@ -1,9 +1,9 @@
-# Black Circuit: Lockdown - DS / DSi build (BlocksDS).
+# Black Circuit: Site Director - DS / DSi build (BlocksDS).
 # make BLOCKSDS=/opt/blocksds/core   (or the Wonderful toolchain path)
 
-NAME		:= BlackCircuitLockdown
-GAME_TITLE	:= Black Circuit: Lockdown
-GAME_SUBTITLE	:= SCP security console
+NAME		:= BlackCircuitDirector
+GAME_TITLE	:= Black Circuit: Director
+GAME_SUBTITLE	:= SCP site management
 GAME_AUTHOR	:= Black Circuit contributors
 GAME_ICON	:= icon.bmp
 

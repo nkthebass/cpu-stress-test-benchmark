@@ -2,3 +2,4 @@
 3ds/*.elf
 3ds/*.smdh
 dsi/build/
+tools/__pycache__/

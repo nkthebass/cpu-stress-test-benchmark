@@ -1,7 +1,7 @@
 /*
  * Mesh and texture data shared by the handheld builds. The data files in
- * shared/generated/ are written by tools/export_assets.mjs from the MODEL
- * BUILDERS section of web/Black_Circuit_Lockdown.html. Do not edit them by hand.
+ * shared/generated/ are written by tools/export_assets.mjs from tools/models.js
+ * and tools/imported/. Do not edit them by hand.
  *
  * Units: positions are 1/1024 world units (x right, y up, z toward the camera).
  * Texture coordinates are 1/16 texel on a 64x64 texture and repeat.
@@ -52,7 +52,7 @@ typedef struct {
     float sun[3], point[3];
     bc_mesh mesh;   /* static geometry, culled for this camera, light baked */
     bc_mesh shut;   /* door slab, drawn while the door is closed */
-    float marks[4][2]; /* SCP-173, D-Class track, security station, other anomalies */
+    float marks[4][2]; /* SCP spot, entry track, security station, far spot */
 } bc_scene;
 
 typedef struct {
@@ -61,12 +61,10 @@ typedef struct {
 } bc_surface_info;
 
 enum { BC_MODEL_SCP173 = 0, BC_MODEL_PERSON, BC_MODEL_GUARD, BC_MODEL_DOCTOR, BC_MODEL_HOUND, BC_MODEL_OLD,
-       BC_MODEL_INSTANCE, BC_MODEL_COUNT };
+       BC_MODEL_INSTANCE, BC_MODEL_RESEARCHER, BC_MODEL_MTF, BC_MODEL_CI, BC_MODEL_HOST, BC_MODEL_COUNT };
 
 extern const bc_scene BC_SCENE[12];
-extern const bc_scene BC_BOOTH_SCENE;
-extern const bc_mesh BC_BOOTH_DOOR_SHUT, BC_BOOTH_VENT_SHUT, BC_BOOTH_VENT_GRILLE, BC_TAR_POOL;
-extern const float BC_BOOTH_DOOR_POS[3], BC_BOOTH_VENT_POS[3];
+extern const bc_mesh BC_TAR_POOL;
 extern const bc_model BC_MODEL[BC_MODEL_COUNT];
 extern const bc_surface_info BC_SURFACE[];
 extern const int BC_SURFACE_COUNT;

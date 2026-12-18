@@ -54,37 +54,33 @@ static void add_mesh(bc_feed *f, const bc_mesh *m, const bc_mat34 *xf, float fla
 
 void bc_feed_build(bc_feed *f, const bc_app *app, float aspect) {
     const bc_state *s = &app->game;
-    bc_actor actors[BC_MAX_ACTORS];
     bc_mat34 m[8];
     const bc_mesh *meshes[8];
-    float flash = 0;
-    int n, i, p, parts;
+    int i, p, parts;
     f->view = bc_app_top_view(app);
     f->staticCount = 0;
     f->vertexCount = 0;
     f->batchCount = 0;
+    f->actorCount = 0;
+    f->flash = 0;
     f->scene = 0;
-    if (f->view == -2) return;
-    f->scene = f->view == -1 ? &BC_BOOTH_SCENE : &BC_SCENE[f->view];
-    bc_camera_from(&f->camera, f->scene, f->view == -1 ? app->look : 0);
+    if (f->view < 0) return;
+    f->scene = &BC_SCENE[BC_ROOM[f->view].visual];
+    bc_camera_from(&f->camera, f->scene, 0);
     /* the feed is focal x width pixels per unit; vertical half-extent is height / 2 */
     f->tanHalfY = .5f / (f->scene->focal * aspect);
     f->statics[f->staticCount++] = &f->scene->mesh;
-    if (f->view == -1) {
-        if (s->doors[BC_DOOR_BOOTH]) f->statics[f->staticCount++] = &BC_BOOTH_DOOR_SHUT;
-        f->statics[f->staticCount++] = s->doors[BC_DOOR_VENT] ? &BC_BOOTH_VENT_SHUT : &BC_BOOTH_VENT_GRILLE;
-        n = bc_booth_actors(s, app->frame, actors);
-    } else {
-        if (bc_room_door_shut(s, f->view)) f->statics[f->staticCount++] = &f->scene->shut;
-        n = bc_scene_actors(s, f->view, app->frame, bc_app_fraction(app), actors);
-        if (f->view == BC_JUNCTION && s->tick < s->flashUntil) flash = 1 - bc_app_fraction(app) * .64f;
-    }
-    for (i = 0; i < n; i++) {
-        if (actors[i].pool == 1) {
-            bc_pose(&m[0], actors[i].x, 0, actors[i].z, 0, 0, 0, 0, 0);
-            add_mesh(f, &BC_TAR_POOL, &m[0], 0);
+    if (bc_room_door_shut(s, f->view)) f->statics[f->staticCount++] = &f->scene->shut;
+    f->actorCount = bc_scene_actors(s, f->view, app->prevRoom, app->frame, bc_app_fraction(app), f->actors);
+    if (!s->power) f->flash = -.35f;
+    if (!f->maxVertices) return;
+    for (i = 0; i < f->actorCount; i++) {
+        const bc_actor *a = &f->actors[i];
+        if (a->pool == 1) {
+            bc_pose(&m[0], a->x, 0, a->z, 0, 0, 0, 0, 0);
+            add_mesh(f, &BC_TAR_POOL, &m[0], f->flash);
         }
-        parts = bc_actor_parts(&actors[i], m, meshes);
-        for (p = 0; p < parts; p++) add_mesh(f, meshes[p], &m[p], flash);
+        parts = bc_actor_parts(a, m, meshes);
+        for (p = 0; p < parts; p++) add_mesh(f, meshes[p], &m[p], f->flash);
     }
 }

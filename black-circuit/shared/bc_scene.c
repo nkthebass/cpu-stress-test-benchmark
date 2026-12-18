@@ -1,83 +1,122 @@
+/* Actor placement for a CCTV view. See bc_scene.h. */
 #include "bc_scene.h"
 
 #include <math.h>
 
-static void put(bc_actor *a, int model, float x, float z, float yaw, float walk, float idle, float reach) {
+typedef struct {
+    bc_actor *out;
+    int n;
+} actor_list;
+
+static bc_actor *add(actor_list *l, int model, float x, float z, float yaw) {
+    bc_actor *a;
+    if (l->n >= BC_MAX_ACTORS) return 0;
+    a = &l->out[l->n++];
     a->model = model;
     a->x = x;
     a->y = 0;
     a->z = z;
     a->yaw = yaw;
-    a->walk = walk;
-    a->idle = idle;
-    a->reach = reach;
+    a->walk = a->idle = a->reach = 0;
     a->pool = 0;
+    return a;
 }
 
-int bc_scene_actors(const bc_state *s, int room, int frame, float fraction, bc_actor *out) {
-    const bc_scene *scene = &BC_SCENE[room];
-    const float *mark = scene->marks[0], *track = scene->marks[1], *station = scene->marks[2], *extra = scene->marks[3];
-    int n = 0, i, slot = 0, people[BC_MAX_PEOPLE], count;
-    if (s->scp[BC_SCP173].room == room) put(&out[n++], BC_MODEL_SCP173, mark[0], mark[1], -.22f, 0, 0, 0);
-    count = bc_people_at(s, room, people);
-    for (i = 0; i < count && n < BC_MAX_ACTORS; i++) {
-        const bc_person *p = &s->people[people[i]];
-        int arrival = p->next - (p->stage == 2 ? 5 : 4);
-        float age = s->tick + fraction - arrival;
-        int waiting = p->stage == 2 && s->doors[BC_DOOR_EXIT] && s->tick >= p->next;
-        int walking = !waiting && age < 1.25f && age >= 0;
-        float travel = walking ? fmaxf(0, 1 - age / 1.25f) : 0;
-        put(&out[n++], BC_MODEL_PERSON, track[0] - i * .42f + travel * .78f, track[1] - i * .48f - travel * 1.25f,
-            walking ? -.48f : .29f, walking ? sinf(age * 19) * .58f : 0, sinf(frame * .27f + i), 0);
+static float face(float x, float z, const float *target) { return atan2f(target[0] - x, target[1] - z); }
+
+static int model_for(const bc_unit *u) {
+    switch (u->type) {
+    case BC_U_DCLASS: return BC_MODEL_PERSON;
+    case BC_U_RESEARCHER: return BC_MODEL_RESEARCHER;
+    case BC_U_GUARD: return BC_MODEL_GUARD;
+    case BC_U_MTF: return BC_MODEL_MTF;
+    case BC_U_CI: return BC_MODEL_CI;
+    default: return u->goal == 35 ? BC_MODEL_HOST : BC_MODEL_INSTANCE;
     }
-#define PLACE(model, yaw, walk, reach)                                                                       \
-    do {                                                                                                     \
-        if (n < BC_MAX_ACTORS) {                                                                             \
-            put(&out[n], model, extra[0] + slot * .9f, extra[1] + slot * .5f, yaw, walk, sinf(frame * .2f + slot), \
-                reach);                                                                                      \
-            n++;                                                                                             \
-        }                                                                                                    \
-        slot++;                                                                                              \
-    } while (0)
-    if (bc_has(s, BC_SCP049) && s->scp[BC_SCP049].room == room) PLACE(BC_MODEL_DOCTOR, -.15f, 0, -.35f);
-    if (bc_has(s, BC_SCP939) && s->scp[BC_SCP939].room == room)
-        PLACE(BC_MODEL_HOUND, -.6f + sinf(frame * .05f) * .2f, 0, 0);
-    if (bc_has(s, BC_SCP106) && s->stage106 && s->stage106 < 3 && s->scp[BC_SCP106].room == room) {
-        PLACE(BC_MODEL_OLD, .1f, 0, -.6f);
-        if (n) out[n - 1].pool = 1;
+}
+
+/* Groups, most important first: 0 hostiles, 1 MTF, 2 guards, 3 researchers, 4 D-Class. */
+static int group_of(const bc_unit *u) {
+    if (u->state == BC_ST_HOSTILE || u->type == BC_U_CI || u->type == BC_U_INSTANCE) return 0;
+    if (u->type == BC_U_MTF) return 1;
+    if (u->type == BC_U_GUARD) return 2;
+    if (u->type == BC_U_RESEARCHER) return 3;
+    return 4;
+}
+
+int bc_scene_actors(const bc_state *s, int room, const uint8_t *prevRoom, int frame, float fraction, bc_actor *out) {
+    const bc_scene *scene = &BC_SCENE[BC_ROOM[room].visual];
+    const float *spot = scene->marks[0], *track = scene->marks[1], *station = scene->marks[2], *far = scene->marks[3];
+    actor_list l = {out, 0};
+    float threat[2] = {0, 0};
+    int hasThreat = 0, scp, group, i;
+
+    /* SCPs: breached ones where they are, contained ones in their own cell */
+    for (scp = 0; scp < BC_SCPS; scp++) {
+        const bc_scp *c = &s->scp[scp];
+        int model = scp == BC_S173 ? BC_MODEL_SCP173 : scp == BC_S049 ? BC_MODEL_DOCTOR : scp == BC_S106 ? BC_MODEL_OLD :
+                    scp == BC_S939 ? BC_MODEL_HOUND : -1;
+        bc_actor *a;
+        if (model < 0 || c->room != room || c->state == BC_MISSING) continue;
+        if (c->state == BC_CONTAINED && scp == BC_S106 && (frame / 40) % 3) continue; /* rarely seen in its chamber */
+        a = add(&l, model, spot[0] + (l.n ? .9f : 0), spot[1] - (l.n ? .6f : 0), -.2f);
+        if (!a) break;
+        if (c->state == BC_BREACHED) {
+            hasThreat = 1;
+            threat[0] = a->x;
+            threat[1] = a->z;
+        }
+        if (model == BC_MODEL_DOCTOR) a->reach = -.35f, a->idle = sinf(frame * .2f);
+        if (model == BC_MODEL_HOUND) a->yaw = -.6f + sinf(frame * .05f) * .3f;
+        if (model == BC_MODEL_OLD) { a->reach = -.6f; a->pool = 1; }
     }
-    for (i = 0; i < BC_MAX_PEOPLE; i++)
-        if (s->instance[i].alive && s->instance[i].room == room) PLACE(BC_MODEL_INSTANCE, .4f, sinf(frame * .4f + i) * .35f, -1.1f);
-#undef PLACE
-    if (bc_guard_at(s, room)) {
-        for (i = 0; i < 2 && n < BC_MAX_ACTORS; i++) {
-            float age = s->tick + fraction - s->guard.arrive;
-            int walking = age < .81f;
-            float travel = walking ? fmaxf(0, 1 - age / .81f) : 0;
-            int threat = s->scp[BC_SCP173].room == room || (bc_has(s, BC_SCP049) && s->scp[BC_SCP049].room == room);
-            put(&out[n++], BC_MODEL_GUARD, station[0] + i * .59f + travel * .42f, station[1] + i * .53f - travel * .75f,
-                threat ? -1.34f : -.42f, walking ? sinf(age * 19) * .45f : 0, sinf(frame * .23f + i), threat ? -1.2f : 0);
+    for (i = 0; i < BC_MAX_UNITS && !hasThreat; i++) {
+        const bc_unit *u = &s->unit[i];
+        if (u->alive && u->room == room && u->state != BC_ST_ARRIVING && group_of(u) == 0) {
+            hasThreat = 1;
+            threat[0] = far[0];
+            threat[1] = far[1];
         }
     }
-    return n;
-}
 
-int bc_booth_actors(const bc_state *s, int frame, bc_actor *out) {
-    int n = 0;
-    if (!s->doors[BC_DOOR_BOOTH] && bc_has(s, BC_SCP049) && s->scp[BC_SCP049].room == BC_BOOTH)
-        put(&out[n++], BC_MODEL_DOCTOR, 3.95f, BC_BOOTH_DOOR_POS[2] - .3f, -1.57f, 0, sinf(frame * .2f), -.5f);
-    if (!s->doors[BC_DOOR_VENT] && bc_has(s, BC_SCP939) && s->scp[BC_SCP939].room == BC_BOOTH) {
-        put(&out[n], BC_MODEL_HOUND, -5.25f, BC_BOOTH_VENT_POS[2], 1.57f, 0, 0, 0);
-        out[n].y = BC_BOOTH_VENT_POS[1] - .95f;
-        out[n].pool = 2; /* body only */
-        n++;
+    for (group = 0; group < 5; group++) {
+        const float *base = group == 0 ? far : group <= 2 ? station : track;
+        float dz = group == 3 ? 1.0f : group == 2 ? .8f : 0;
+        int k = 0;
+        for (i = 0; i < BC_MAX_UNITS; i++) {
+            const bc_unit *u = &s->unit[i];
+            bc_actor *a;
+            float x, z, yaw;
+            int walking;
+            if (!u->alive || u->room != room || u->state == BC_ST_ARRIVING || group_of(u) != group) continue;
+            if (k >= 6) break;
+            /* rows of three, staggered, spreading toward the middle of the room */
+            x = base[0] * .6f + (float)(k % 3 - 1) * 1.0f + (k / 3 % 2) * .5f;
+            z = base[1] + dz - (float)(k / 3) * 1.2f;
+            if (x > 2.2f) x = 2.2f;
+            if (x < -2.2f) x = -2.2f;
+            walking = prevRoom && prevRoom[i] != room && fraction < .7f;
+            if (walking) z += (1 - fraction / .7f) * 1.6f;
+            if (group == 0) yaw = face(x, z, station);
+            else if (hasThreat && (group == 1 || group == 2)) yaw = face(x, z, threat);
+            else yaw = group == 4 ? .29f : -.2f;
+            a = add(&l, model_for(u), x, z, yaw);
+            if (!a) return l.n;
+            a->idle = sinf(frame * .23f + i);
+            if (walking) a->walk = sinf(fraction * 30 + i) * .55f;
+            else if (u->state == BC_ST_MOVING) a->walk = sinf(frame * .9f + i) * .3f;
+            if (hasThreat && (group == 1 || group == 2) && !walking) a->reach = -1.2f;
+            if (group == 0 && u->type == BC_U_INSTANCE) { a->walk = sinf(frame * .4f + i) * .35f; a->reach = -1.1f; }
+            if (group == 0 && u->type == BC_U_CI) a->reach = -1.2f;
+            if (group == 0 && u->type == BC_U_DCLASS) a->reach = -.8f, a->walk = sinf(frame * .6f + i) * .4f; /* rioting */
+            k++;
+        }
     }
-    return n;
+    return l.n;
 }
 
 int bc_room_door_shut(const bc_state *s, int room) {
-    if (room == BC_WEST_HALL) return s->doors[BC_DOOR_WEST];
-    if (room == BC_JUNCTION) return s->doors[BC_DOOR_EXIT];
-    if (room == BC_EAST_HALL) return s->doors[BC_DOOR_BOOTH];
-    return BC_SHUT_ROOM[room];
+    if (BC_ROOM[room].kind == BC_K_CHECK) return s->locked[room];
+    if (BC_ROOM[room].kind == BC_K_CELL) return BC_SHUT_ROOM[BC_ROOM[room].visual];
+    return 0;
 }

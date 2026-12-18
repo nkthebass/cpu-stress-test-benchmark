@@ -13,6 +13,8 @@
 #include "../shared/bc_assets.h"
 #include "../shared/bc_pose.h"
 #include "../shared/bc_scene.h"
+#include "../shared/bc_render.h"
+#include "bot.h"
 
 #define TW 400
 #define TH 240
@@ -122,33 +124,23 @@ static void draw_mesh(const bc_mesh *m, const bc_camera *cam, float focal, const
 }
 
 static void render_top(bc_app *app, int strips) {
-    const bc_state *s = &app->game;
-    int view = bc_app_top_view(app), i, n, p, parts;
-    const bc_scene *scene;
-    bc_camera cam;
-    bc_actor actors[BC_MAX_ACTORS];
+    static bc_feed feed;
     bc_mat34 m[8];
     const bc_mesh *meshes[8];
     float focal;
+    int i, p, parts;
     for (i = 0; i < TW * TH; i++) { top[i] = 0x0882; depth[i] = 0; }
     VW = strips ? 256 : 400; VH = strips ? 144 : 240; VY = strips ? 24 : 0;
-    if (view == -2) return;
-    scene = view == -1 ? &BC_BOOTH_SCENE : &BC_SCENE[view];
-    bc_camera_from(&cam, scene, view == -1 ? app->look : 0);
-    focal = VW * scene->focal;
-    draw_mesh(&scene->mesh, &cam, focal, 0, scene);
-    if (view == -1) {
-        if (s->doors[BC_DOOR_BOOTH]) draw_mesh(&BC_BOOTH_DOOR_SHUT, &cam, focal, 0, scene);
-        draw_mesh(s->doors[BC_DOOR_VENT] ? &BC_BOOTH_VENT_SHUT : &BC_BOOTH_VENT_GRILLE, &cam, focal, 0, scene);
-        n = bc_booth_actors(s, app->frame, actors);
-    } else {
-        if (bc_room_door_shut(s, view)) draw_mesh(&scene->shut, &cam, focal, 0, scene);
-        n = bc_scene_actors(s, view, app->frame, bc_app_fraction(app), actors);
-    }
-    for (i = 0; i < n; i++) {
-        if (actors[i].pool == 1) { bc_pose(&m[0], actors[i].x, 0, actors[i].z, 0, 0, 0, 0, 0); draw_mesh(&BC_TAR_POOL, &cam, focal, &m[0], scene); }
-        parts = bc_actor_parts(&actors[i], m, meshes);
-        for (p = 0; p < parts; p++) draw_mesh(meshes[p], &cam, focal, &m[p], scene);
+    feed.maxVertices = 0;
+    bc_feed_build(&feed, app, (float)VW / VH);
+    if (!feed.scene) return;
+    focal = VW * feed.scene->focal;
+    for (i = 0; i < feed.staticCount; i++) draw_mesh(feed.statics[i], &feed.camera, focal, 0, feed.scene);
+    for (i = 0; i < feed.actorCount; i++) {
+        const bc_actor *a = &feed.actors[i];
+        if (a->pool == 1) { bc_pose(&m[0], a->x, 0, a->z, 0, 0, 0, 0, 0); draw_mesh(&BC_TAR_POOL, &feed.camera, focal, &m[0], feed.scene); }
+        parts = bc_actor_parts(a, m, meshes);
+        for (p = 0; p < parts; p++) draw_mesh(meshes[p], &feed.camera, focal, &m[p], feed.scene);
     }
 }
 
@@ -171,13 +163,13 @@ static void shot(bc_app *app, const char *dir, const char *name, int bw, int bh)
     /* 3DS top */
     render_top(app, 0);
     memset(hud, 0, sizeof hud);
-    bc_draw_hud(app, &hc, 0, 0, 240);
+    bc_draw_top(app, &hc, 0, 0, 240);
     snprintf(path, sizeof path, "%s/%s_3ds_top.ppm", dir, name);
     save(path, top, 400, 240, TW, hud);
     /* DS top */
     render_top(app, 1);
     memset(hud, 0, sizeof hud);
-    bc_draw_hud(app, &hs, 1, 24, 144);
+    bc_draw_top(app, &hs, 1, 24, 144);
     snprintf(path, sizeof path, "%s/%s_nds_top.ppm", dir, name);
     save(path, top, 256, 192, TW, hud);
     /* bottom */
@@ -187,47 +179,107 @@ static void shot(bc_app *app, const char *dir, const char *name, int bw, int bh)
     save(path, bottom, bw, bh, bw, 0);
 }
 
+static void press(bc_app *app, unsigned key) {
+    bc_input in = {0};
+    in.down = key;
+    bc_app_update(app, &in, 16);
+}
+
+static void tab(bc_app *app, int t) {
+    bc_input in = {0};
+    app->tab = t;
+    bc_app_update(app, &in, 16);
+}
+
+static void cam(bc_app *app, const char *dir, int room, const char *name) {
+    app->room = room;
+    app->top = BC_TOP_CCTV;
+    shot(app, dir, name, 256, 192);
+}
+
 int main(int argc, char **argv) {
     const char *dir = argc > 1 ? argv[1] : ".";
     static bc_app app;
     bc_input none = {0};
     int i;
-    bc_app_init(&app, 256, 192, 6, 99);
+    bc_app_init(&app, 256, 192, 0, 0, 99);
     shot(&app, dir, "splash", 256, 192);
     for (i = 0; i < 12; i++) bc_app_update(&app, &none, 250);
     shot(&app, dir, "title", 256, 192);
     shot(&app, dir, "title", 320, 240);
-    app.chosen = 6;
-    { bc_input s = {0}; s.down = BC_KEY_START; bc_app_update(&app, &s, 16); }
+    press(&app, BC_KEY_START);
+    /* let the scripted director run the site for a few days */
+    while (app.game.day < 4 || app.game.tick < 50) {
+        if (app.game.status == BC_DAY_OVER) bc_order(&app.game, BC_O_NEXTDAY, 0, 0);
+        if (app.game.status != BC_RUNNING) break;
+        bot_step(&app.game);
+        for (i = 0; i < BC_MAX_UNITS; i++) app.prevRoom[i] = app.game.unit[i].room;
+        bc_tick(&app.game);
+    }
     /* stage an eventful moment */
-    for (i = 0; i < 70; i++) bc_tick(&app.game);
-    app.game.status = BC_RUNNING;
-    app.game.scp[BC_SCP049].room = BC_MEDICAL;
-    app.game.scp[BC_SCP939].room = BC_VENTS;
-    app.game.stage106 = 1; app.game.scp[BC_SCP106].room = BC_LAB008;
-    app.game.outbreak = 1; app.game.contaminated[BC_LAB008] = 1; app.game.contaminated[BC_INTAKE] = 1;
-    app.game.instance[0].alive = 1; app.game.instance[0].room = BC_INTAKE;
-    app.game.people[2].status = BC_ACTIVE; app.game.people[2].stage = 0;
-    app.game.guard.room = BC_INTAKE; app.game.guard.arrive = 0; app.game.guard.leave = 999;
-    app.game.scp[BC_SCP173].room = BC_JUNCTION;
-    app.game.doors[BC_DOOR_EXIT] = 1;
-    { static const int rooms[] = {0, 2, 3, 4, 6, 7, 8, 9, 10, 11};
-      for (i = 0; i < 10; i++) { char name[32]; bc_select(&app.game, rooms[i]); snprintf(name, sizeof name, "cam%02d", rooms[i] + 1); shot(&app, dir, name, 256, 192); } }
-    bc_select(&app.game, BC_JUNCTION);
-    shot(&app, dir, "play", 320, 240);
-    app.view = BC_VIEW_BOOTH;
-    app.game.scp[BC_SCP049].room = BC_BOOTH; app.game.scp[BC_SCP939].room = BC_BOOTH;
-    app.look = .9f; shot(&app, dir, "booth_right", 256, 192);
-    app.look = -.9f; shot(&app, dir, "booth_left", 256, 192);
-    app.look = 0; shot(&app, dir, "booth", 256, 192);
-    app.view = BC_VIEW_MONITOR;
-    bc_select(&app.game, BC_RELAY); app.game.jam.room = BC_RELAY; app.game.jam.until = app.game.tick + 3;
-    shot(&app, dir, "jam", 256, 192);
-    app.game.status = BC_LOST; strcpy(app.game.reason, "SCP-049 entered the booth. \"You are not well.\"");
-    { bc_input s = {0}; bc_app_update(&app, &s, 16); }
+    app.game.scp[BC_S173].state = BC_BREACHED; app.game.scp[BC_S173].room = BC_R_LCZHALL;
+    app.game.scp[BC_S049].state = BC_BREACHED; app.game.scp[BC_S049].room = BC_R_HCZHALL;
+    app.game.contaminated[BC_R_HCZJUNC] = 1;
+    app.game.locked[BC_R_CHECKEZ] = 1;
+    for (i = 0; i < 3; i++) { bc_order(&app.game, BC_O_SEND, BC_U_MTF, BC_R_LCZHALL); bc_order(&app.game, BC_O_SEND, BC_U_GUARD, BC_R_HCZHALL); }
+    for (i = 0; i < 3; i++) { bc_tick(&app.game); }
+    for (i = 0; i < BC_MAX_UNITS; i++) app.prevRoom[i] = app.game.unit[i].room;
+    bc_tick(&app.game);
+    app.clockMs = 900;
+    app.room = BC_R_LCZHALL;
+    tab(&app, BC_TAB_SITE);
+    shot(&app, dir, "site", 256, 192);
+    shot(&app, dir, "site", 320, 240);
+    app.boardPick = 1; app.startTick = app.game.tick + 3;
+    tab(&app, BC_TAB_TESTS);
+    shot(&app, dir, "tests", 256, 192);
+    shot(&app, dir, "tests", 320, 240);
+    tab(&app, BC_TAB_PLAN);
+    shot(&app, dir, "plan", 256, 192);
+    tab(&app, BC_TAB_STAFF);
+    shot(&app, dir, "staff", 256, 192);
+    shot(&app, dir, "staff", 320, 240);
+    tab(&app, BC_TAB_LOG);
+    shot(&app, dir, "log", 256, 192);
+    tab(&app, BC_TAB_SITE);
+    cam(&app, dir, BC_R_LCZHALL, "cam_lczhall");
+    cam(&app, dir, BC_R_HCZHALL, "cam_hczhall");
+    cam(&app, dir, BC_R_DCELLS, "cam_dcells");
+    cam(&app, dir, BC_R_BARRACKS, "cam_barracks");
+    cam(&app, dir, BC_R_SECURITY, "cam_security");
+    cam(&app, dir, BC_R_OFFICES, "cam_offices");
+    /* a CI raid and an infected room */
+    {
+        bc_unit *u = &app.game.unit[BC_MAX_UNITS - 1];
+        int k;
+        for (k = 0; k < 3; k++) {
+            u = &app.game.unit[BC_MAX_UNITS - 1 - k];
+            memset(u, 0, sizeof *u);
+            u->alive = 1; u->type = BC_U_CI; u->state = BC_ST_HOSTILE; u->room = BC_R_EZHALL; u->dest = BC_R_EZHALL; u->hp = 3; u->task = -1;
+            u->goal = BC_R_SERVERS;
+            u = &app.game.unit[BC_MAX_UNITS - 4 - k];
+            memset(u, 0, sizeof *u);
+            u->alive = 1; u->type = k == 2 ? BC_U_INSTANCE : BC_U_INSTANCE; u->state = BC_ST_HOSTILE; u->room = BC_R_HCZJUNC; u->dest = BC_R_HCZJUNC; u->hp = 2; u->task = -1;
+            u->goal = k == 0 ? 35 : 0;
+        }
+        for (k = 0; k < BC_MAX_UNITS; k++) app.prevRoom[k] = app.game.unit[k].room;
+    }
+    cam(&app, dir, BC_R_EZHALL, "cam_ci");
+    cam(&app, dir, BC_R_HCZJUNC, "cam_infected");
+    cam(&app, dir, BC_R_CELL106, "cam_106");
+    app.game.scp[BC_S939].state = BC_BREACHED; app.game.scp[BC_S939].room = BC_R_LCZHALL2;
+    cam(&app, dir, BC_R_LCZHALL2, "cam_939");
+    app.top = BC_TOP_MAP;
+    shot(&app, dir, "map", 256, 192);
+    /* end of day */
+    app.game.status = BC_DAY_OVER;
+    bc_app_update(&app, &none, 16);
+    shot(&app, dir, "report", 256, 192);
+    app.game.status = BC_LOST; strcpy(app.game.reason, "The O5 Council has relieved you of command.");
+    app.mode = BC_MODE_PLAY;
+    bc_app_update(&app, &none, 16);
     shot(&app, dir, "end", 256, 192);
-    { bc_input s = {0}; s.down = BC_KEY_B; bc_app_update(&app, &s, 16); s.down = BC_KEY_RIGHT; bc_app_update(&app, &s, 16); s.down = BC_KEY_A; bc_app_update(&app, &s, 16); }
-    shot(&app, dir, "credits", 256, 192);
-    printf("mode after credits navigation: %d\n", app.mode);
+    press(&app, BC_KEY_B);
+    printf("mode after end: %d (title %d)\n", app.mode, BC_MODE_TITLE);
     return 0;
 }

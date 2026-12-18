@@ -31,8 +31,9 @@ int bc_sound_render(int cue, int16_t *out, int max, int rate) {
     int i, length = 0;
     float seconds = 0;
     switch (cue) {
-    case BC_CUE_KNOCK: seconds = 2 * .42f + .1f; break;
-    case BC_CUE_MIMIC: seconds = 4 * .07f + .07f; break;
+    case BC_CUE_GUNFIRE: seconds = 5 * .09f + .08f; break;
+    case BC_CUE_ANNOUNCE: seconds = .62f; break;
+    case BC_CUE_ALARM: seconds = .9f; break;
     case BC_CUE_NONE: return 0;
     default: seconds = .19f; break;
     }
@@ -40,15 +41,18 @@ int bc_sound_render(int cue, int16_t *out, int max, int rate) {
     if (length > max) length = max;
     memset(out, 0, (size_t)length * sizeof *out);
     switch (cue) {
-    case BC_CUE_KNOCK:
-        for (i = 0; i < 3; i++) tone(out, length, rate, WAVE_SQUARE, 90, 60, i * .42f, .09f, .1f);
+    case BC_CUE_GUNFIRE: /* a short burst */
+        for (i = 0; i < 5; i++) tone(out, length, rate, WAVE_SQUARE, 120, 40, i * .09f, .07f, .12f);
         break;
-    case BC_CUE_MIMIC:
-        for (i = 0; i < 5; i++) tone(out, length, rate, WAVE_SAW, 180.f + (i * 73) % 90, 140, i * .07f, .06f, .04f);
+    case BC_CUE_ANNOUNCE: /* two-tone public address chime */
+        tone(out, length, rate, WAVE_SINE, 660, 650, 0, .3f, .07f);
+        tone(out, length, rate, WAVE_SINE, 520, 510, .3f, .3f, .07f);
         break;
     case BC_CUE_CLICK: tone(out, length, rate, WAVE_SINE, 260, 260 * .65f, 0, .18f, .07f); break;
     case BC_CUE_TESLA: tone(out, length, rate, WAVE_SAW, 79, 79 * .65f, 0, .18f, .07f); break;
-    case BC_CUE_ALARM: tone(out, length, rate, WAVE_TRIANGLE, 137, 137 * .65f, 0, .18f, .07f); break;
+    case BC_CUE_ALARM: /* breach klaxon */
+        for (i = 0; i < 3; i++) tone(out, length, rate, WAVE_TRIANGLE, 440, 300, i * .3f, .28f, .08f);
+        break;
     case BC_CUE_SUCCESS: tone(out, length, rate, WAVE_SINE, 410, 410 * 1.5f, 0, .18f, .07f); break;
     default: break;
     }

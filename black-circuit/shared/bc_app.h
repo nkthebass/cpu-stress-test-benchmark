@@ -1,8 +1,9 @@
 /*
- * Handheld front end shared by the 3DS and DS adapters: screen flow, input
- * mapping, clock accumulation and software-drawn 2D screens (bottom screen UI,
- * top-screen HUD). The rules stay in core/; rendering of the 3D feed, audio and
- * file access stay in each platform adapter.
+ * Handheld front end shared by the 3DS, DS and PC adapters: screen flow,
+ * input mapping, the simulation clock and the software-drawn 2D screens
+ * (bottom-screen director console, top-screen site map and CCTV overlay).
+ * The rules stay in core/; the 3D feed, audio and file access stay in each
+ * platform adapter.
  */
 #ifndef BC_APP_H
 #define BC_APP_H
@@ -44,10 +45,11 @@ typedef struct {
 } bc_input;
 
 /* -------------------------------------------------------------------- app */
-enum { BC_MODE_SPLASH = 0, BC_MODE_TITLE, BC_MODE_PLAY, BC_MODE_PAUSE, BC_MODE_END, BC_MODE_CREDITS };
-enum { BC_VIEW_BOOTH = 0, BC_VIEW_MONITOR = 1 };
+enum { BC_MODE_SPLASH = 0, BC_MODE_TITLE, BC_MODE_PLAY, BC_MODE_PAUSE, BC_MODE_REPORT, BC_MODE_END, BC_MODE_CREDITS, BC_MODE_HELP };
+enum { BC_TAB_SITE = 0, BC_TAB_TESTS, BC_TAB_PLAN, BC_TAB_STAFF, BC_TAB_LOG, BC_TABS };
+enum { BC_TOP_MAP = 0, BC_TOP_CCTV };
 
-#define BC_MAX_ITEMS 32
+#define BC_MAX_ITEMS 80
 
 typedef struct {
     int x, y, w, h;
@@ -55,47 +57,69 @@ typedef struct {
 } bc_item;
 
 enum {
-    BC_ITEM_CAM = 0,        /* + room 0-11 */
-    BC_ITEM_CMD = 16,       /* + command 0-9 */
-    BC_ITEM_VIEW = 32, BC_ITEM_PAUSE, BC_ITEM_START, BC_ITEM_CREDITS, BC_ITEM_RESUME, BC_ITEM_QUIT,
-    BC_ITEM_NEXT, BC_ITEM_BACK,
-    BC_ITEM_NIGHT = 48      /* + night 1-6 */
+    BC_ITEM_ROOM = 0,                 /* + room, on the site tab's minimap */
+    BC_ITEM_TAB = 64,                 /* + tab */
+    BC_ITEM_ACTION = 72,              /* + room action (BC_ACT_*) */
+    BC_ITEM_BOARD = 96,               /* + board slot */
+    BC_ITEM_SCHED = 104,              /* + schedule slot (cancel) */
+    BC_ITEM_HIRE = 112,               /* + unit type */
+    BC_ITEM_SPEED = 120, BC_ITEM_TOP, BC_ITEM_PAUSE,
+    BC_ITEM_EARLIER, BC_ITEM_LATER, BC_ITEM_BOOK,
+    BC_ITEM_NEW, BC_ITEM_CONTINUE, BC_ITEM_CREDITS, BC_ITEM_HELP,
+    BC_ITEM_RESUME, BC_ITEM_QUIT, BC_ITEM_NEXTDAY, BC_ITEM_BACK, BC_ITEM_LOCKDOWN,
+    BC_ITEM_LOG_UP, BC_ITEM_LOG_DOWN
+};
+
+/* Room actions on the site tab. */
+enum {
+    BC_ACT_SEND_D = 0, BC_ACT_SEND_R, BC_ACT_SEND_G, BC_ACT_SEND_MTF, BC_ACT_RECALL, BC_ACT_DOOR, BC_ACT_TESLA,
+    BC_ACT_DECON, BC_ACT_CHECK, BC_ACT_FEMUR, BC_ACTS
 };
 
 typedef struct {
     bc_state game;
-    int mode, view, unlocked, chosen;
-    int focus;               /* index into items */
-    int clockMs;             /* elapsed ms within the current tick */
-    int frame, frameMs;      /* 10 Hz animation clock */
-    int modeMs;              /* time in the current mode */
-    float look;              /* booth look angle, radians */
-    int lastEvent, eventMs;  /* radio ticker */
-    int cue;                 /* BC_CUE_* waiting for the audio adapter */
-    int saveNeeded;          /* unlocked changed */
-    int creditsScroll;
+    int mode, tab, top, speed;   /* speed 0 paused, 1-3 */
+    int room;                    /* selected room */
+    int boardPick, startTick;    /* task board selection and the start time being set */
+    int focus;                   /* index into items */
+    int clockMs;                 /* elapsed ms within the current tick */
+    int frame, frameMs;          /* 10 Hz animation clock */
+    int modeMs;                  /* time in the current mode */
+    int lastEvent, eventMs;      /* ticker */
+    int cue;                     /* BC_CUE_* waiting for the audio adapter */
+    int saveNeeded;              /* write the save file (the adapter clears it) */
+    int haveSave, saveDay;       /* a campaign can be continued */
+    int creditsScroll, logScroll, backMode;
+    int revision;                /* changes whenever either 2D screen may look different */
     uint32_t seed;
+    uint8_t prevRoom[BC_MAX_UNITS]; /* unit rooms before the last tick, for movement on the map */
+    struct { char magic[4]; uint32_t size; bc_state game; } saved; /* the campaign on file */
     bc_item items[BC_MAX_ITEMS];
     int itemCount;
-    int screenW, screenH;    /* bottom screen */
+    int screenW, screenH;        /* bottom screen */
 } bc_app;
 
-void bc_app_init(bc_app *app, int bottomW, int bottomH, int unlocked, uint32_t seed);
+/* save/saveSize: bytes the adapter read from its save file, or 0. */
+void bc_app_init(bc_app *app, int bottomW, int bottomH, const void *save, int saveSize, uint32_t seed);
 /* Advance by elapsedMs of real time and apply this frame's input. */
 void bc_app_update(bc_app *app, const bc_input *in, int elapsedMs);
 /* Take the most recent sound cue (BC_CUE_*), or 0. */
 int bc_app_take_cue(bc_app *app);
+/* When saveNeeded is set, the adapter writes bc_app_save_size() bytes from bc_app_save_data(). */
+const void *bc_app_save_data(const bc_app *app);
+int bc_app_save_size(void);
 
-/* Fraction of the current simulation second, for animation. */
+/* Fraction of the current tick, for animation. */
 float bc_app_fraction(const bc_app *app);
-/* What the top screen should render: -1 booth, else camera room; -2 for no signal. */
+/* Room the top screen shows as a 3D feed, or -1 when it shows the site map. */
 int bc_app_top_view(const bc_app *app);
 
 /* 2D drawing */
 void bc_draw_bottom(bc_app *app, bc_canvas *c);
-/* Top-screen HUD. strips: 1 draws status bars above and below a 16:9 feed (DS);
-   0 overlays the whole screen (3DS). feedY/feedH give the feed rectangle. */
-void bc_draw_hud(bc_app *app, bc_canvas *c, int strips, int feedY, int feedH);
+/* Top screen. Over a CCTV feed it is an overlay (0 = see-through): strips 1 draws
+   status bars above and below the feed (DS), 0 overlays the whole screen (3DS).
+   feedY/feedH give the feed rectangle. The site map covers the whole screen. */
+void bc_draw_top(bc_app *app, bc_canvas *c, int strips, int feedY, int feedH);
 
 extern const char *const BC_CREDITS[];
 

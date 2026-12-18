@@ -48,7 +48,6 @@ static inline int bc_actor_parts(const bc_actor *a, bc_mat34 *out, const bc_mesh
     int n = 0, i;
     bc_pose(&out[n], a->x, height, a->z, a->yaw, 0, 0, 0, 0);
     meshes[n++] = &model->body;
-    if (a->pool == 2) return n;
     for (i = 0; i < model->legCount; i++) {
         const bc_part *p = &model->legs[i];
         float joint = a->walk * ((i % 2 == 0) ? .74f : -.74f) * (i > 1 ? -1.f : 1.f);

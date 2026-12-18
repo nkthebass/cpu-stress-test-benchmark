@@ -1,11 +1,12 @@
 /*
- * Black Circuit: Lockdown - Nintendo DS / DSi adapter (BlocksDS + libnds).
+ * Black Circuit: Site Director - Nintendo DS / DSi adapter (BlocksDS + libnds).
  *
- * Top screen: the 3D engine draws a 256x144 feed (BG0) between two 24 px
- * status strips drawn by the shared HUD code into a 16-bit bitmap (BG3).
+ * Top screen: the site map, drawn by the shared code into a 16-bit bitmap
+ * (BG3), or a room's CCTV feed: the 3D engine draws a 256x144 feed (BG0)
+ * between two 24 px status strips in the same bitmap.
  * Bottom screen: the shared console UI as a 16-bit bitmap on the sub engine.
  *
- * VRAM: A = textures (52 x 2 KB, 4bpp), F = texture palettes,
+ * VRAM: A = textures (62 x 2 KB, 4bpp), F = texture palettes,
  *       B = main BG bitmap, C = sub BG bitmap.
  *
  * The ARM9 has no FPU, so actors are posed by the geometry engine (one matrix
@@ -45,12 +46,6 @@ static void present(const uint16_t *src, uint16_t *dst) {
     DC_FlushRange(src, 256 * 192 * 2);
     dmaCopyWords(3, src, dst, 256 * 192 * 2);
 }
-
-/* What the 2D screens show. They are redrawn only when this changes, at most
-   at the 10 Hz animation rate during play. */
-typedef struct {
-    int mode, frame, focus, view, look, tick, room, events, scroll, chosen, unlocked, seconds, input;
-} screen_key;
 
 static int f32(float v) { return (int)(v * 4096.f + (v < 0 ? -.5f : .5f)); }
 
@@ -155,18 +150,16 @@ static void draw_actor(const bc_actor *a, const bc_feed *feed, float flash) {
 /* ------------------------------------------------------------------ feed */
 static void draw_feed(const bc_app *app) {
     static bc_feed feed;
-    bc_actor actors[BC_MAX_ACTORS];
-    const bc_state *s = &app->game;
     const bc_camera *c;
     bc_mat34 view;
     m4x3 gx;
-    float flash = 0, nearZ = .1f, top;
-    int i, n;
+    float nearZ = .1f, top;
+    int i;
 
     feed.maxVertices = 0; /* actors are drawn here, not built on the CPU */
     feed.maxBatches = 0;
     bc_feed_build(&feed, app, 256.f / 144.f);
-    if (feed.view == -2) return;
+    if (!feed.scene) return; /* the site map covers the screen */
     c = &feed.camera;
 
     top = nearZ * feed.tanHalfY;
@@ -190,13 +183,7 @@ static void draw_feed(const bc_app *app) {
 
     trianglesLeft = TRIANGLE_BUDGET;
     for (i = 0; i < feed.staticCount; i++) draw_static(feed.statics[i]);
-
-    if (feed.view == -1) n = bc_booth_actors(s, app->frame, actors);
-    else {
-        n = bc_scene_actors(s, feed.view, app->frame, bc_app_fraction(app), actors);
-        if (feed.view == BC_JUNCTION && s->tick < s->flashUntil) flash = 1 - bc_app_fraction(app) * .64f;
-    }
-    for (i = 0; i < n && trianglesLeft > 0; i++) draw_actor(&actors[i], &feed, flash);
+    for (i = 0; i < feed.actorCount && trianglesLeft > 0; i++) draw_actor(&feed.actors[i], &feed, feed.flash);
 }
 
 /* ------------------------------------------------------------------ audio */
@@ -227,25 +214,24 @@ static void save_setup(int argc, char **argv) {
         if (len > 4 && !strcasecmp(savePath + len - 4, ".nds")) strcpy(savePath + len - 4, ".sav");
         else savePath[0] = 0;
     }
-    if (!savePath[0]) strcpy(savePath, isDSiMode() ? "sd:/BlackCircuitLockdown.sav" : "fat:/BlackCircuitLockdown.sav");
+    if (!savePath[0]) strcpy(savePath, isDSiMode() ? "sd:/BlackCircuitDirector.sav" : "fat:/BlackCircuitDirector.sav");
 }
 
-static int load_unlocked(void) {
+/* The save is the whole campaign state, written at the end of each day and on quit. */
+static void *load_save(int *size) {
+    static unsigned char data[sizeof(((bc_app *)0)->saved)];
     FILE *f;
-    unsigned char data[8];
-    int unlocked = 1;
-    if (!savePath[0] || !(f = fopen(savePath, "rb"))) return 1;
-    if (fread(data, 1, 8, f) == 8 && !memcmp(data, "BCL1", 4)) unlocked = data[4];
+    *size = 0;
+    if (!savePath[0] || !(f = fopen(savePath, "rb"))) return 0;
+    *size = (int)fread(data, 1, sizeof data, f);
     fclose(f);
-    return unlocked;
+    return data;
 }
 
-static void save_unlocked(int unlocked) {
+static void write_save(const bc_app *app) {
     FILE *f;
-    unsigned char data[8] = {'B', 'C', 'L', '1', 0, 0, 0, 0};
     if (!savePath[0] || !(f = fopen(savePath, "wb"))) return;
-    data[4] = (unsigned char)unlocked;
-    fwrite(data, 1, 8, f);
+    fwrite(bc_app_save_data(app), 1, (size_t)bc_app_save_size(), f);
     fclose(f);
 }
 
@@ -331,7 +317,11 @@ int main(int argc, char **argv) {
     save_setup(argc, argv);
     systemCounterSetup();
 
-    bc_app_init(&app, 256, 192, load_unlocked(), (uint32_t)systemCounterGetTicks() ^ 0x9E3779B9u);
+    {
+        int size;
+        const void *save = load_save(&size);
+        bc_app_init(&app, 256, 192, save, size, (uint32_t)systemCounterGetTicks() ^ 0x9E3779B9u);
+    }
     last = systemCounterGetTicks();
 
     for (;;) {
@@ -347,7 +337,7 @@ int main(int argc, char **argv) {
         bc_app_update(&app, &in, elapsed);
         audio_play(bc_app_take_cue(&app));
         if (app.saveNeeded) {
-            save_unlocked(app.unlocked);
+            write_save(&app);
             app.saveNeeded = 0;
         }
 
@@ -356,21 +346,15 @@ int main(int argc, char **argv) {
         glFlush(0);
         bcProfile[2] = (uint32_t)(systemCounterGetTicks() - now);
         {
-            static screen_key shown;
-            screen_key key;
-            memset(&key, 0, sizeof key);
-            key.mode = app.mode; key.frame = app.frame; key.focus = app.focus; key.view = app.view;
-            key.look = (int)(app.look * 64); key.tick = app.game.tick; key.room = app.game.room;
-            key.events = app.game.eventNumber; key.scroll = app.creditsScroll; key.chosen = app.chosen;
-            key.unlocked = app.unlocked; key.seconds = app.modeMs / 1000;
-            key.input = in.down || in.held || in.touchDown || redrawAll;
-            dirty = key.input || memcmp(&key, &shown, sizeof key) != 0;
-            shown = key;
-            shown.input = 0;
+            /* The 2D screens are redrawn only when what they show changes
+               (at most at the 10 Hz animation rate during play). */
+            static int shown;
+            dirty = redrawAll || in.down || in.touchDown || app.revision != shown;
+            shown = app.revision;
             redrawAll = 0;
         }
         if (dirty) {
-            bc_draw_hud(&app, &hud, 1, FEED_Y, FEED_H);
+            bc_draw_top(&app, &hud, 1, FEED_Y, FEED_H);
             bcProfile[3] = (uint32_t)(systemCounterGetTicks() - now);
             bc_draw_bottom(&app, &bottom);
         }

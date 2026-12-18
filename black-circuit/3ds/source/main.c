@@ -1,8 +1,8 @@
 /*
- * Black Circuit: Lockdown - Nintendo 3DS adapter (libctru + Citro3D).
+ * Black Circuit: Site Director - Nintendo 3DS adapter (libctru + Citro3D).
  *
- * Top screen (400x240): the CCTV feed or booth view drawn by the GPU from the
- * shared mesh data, with the software-drawn HUD layered on top as a texture.
+ * Top screen (400x240): the site map, or a room's CCTV feed drawn by the GPU
+ * from the shared mesh data with the software-drawn overlay on top as a texture.
  * Bottom screen (320x240): the shared touch console, uploaded as a texture.
  * The rules, screen flow and 2D drawing live in core/ and shared/.
  */
@@ -21,7 +21,7 @@
 #include "../../shared/bc_sound.h"
 
 #define SAVE_DIR "sdmc:/3ds"
-#define SAVE_PATH "sdmc:/3ds/BlackCircuitLockdown.sav"
+#define SAVE_PATH "sdmc:/3ds/BlackCircuitDirector.sav"
 
 #define DISPLAY_TRANSFER_FLAGS                                                                          \
     (GX_TRANSFER_FLIP_VERT(0) | GX_TRANSFER_OUT_TILED(0) | GX_TRANSFER_RAW_COPY(0) |                    \
@@ -166,7 +166,7 @@ static void draw_feed(const bc_app *app) {
     feed.batches = actorBatches;
     feed.maxBatches = MAX_ACTOR_BATCHES;
     bc_feed_build(&feed, app, 400.f / 240.f);
-    if (feed.view == -2) return; /* no signal: HUD draws the static */
+    if (!feed.scene) return; /* the site map covers the screen */
     c = &feed.camera;
 
     Mtx_PerspTilt(&projection, 2 * atanf(feed.tanHalfY), C3D_AspectRatioTop, .1f, 60.f, false);
@@ -240,24 +240,23 @@ static void audio_play(int cue) {
 }
 
 /* ------------------------------------------------------------------ save */
-static int load_unlocked(void) {
+/* The save is the whole campaign state, written at the end of each day and on quit. */
+static void *load_save(int *size) {
+    static unsigned char data[sizeof(((bc_app *)0)->saved)];
     FILE *f = fopen(SAVE_PATH, "rb");
-    unsigned char data[8];
-    int unlocked = 1;
-    if (!f) return 1;
-    if (fread(data, 1, 8, f) == 8 && !memcmp(data, "BCL1", 4)) unlocked = data[4];
+    *size = 0;
+    if (!f) return 0;
+    *size = (int)fread(data, 1, sizeof data, f);
     fclose(f);
-    return unlocked;
+    return data;
 }
 
-static void save_unlocked(int unlocked) {
+static void write_save(const bc_app *app) {
     FILE *f;
-    unsigned char data[8] = {'B', 'C', 'L', '1', 0, 0, 0, 0};
     mkdir(SAVE_DIR, 0777);
     f = fopen(SAVE_PATH, "wb");
     if (!f) return;
-    data[4] = (unsigned char)unlocked;
-    fwrite(data, 1, 8, f);
+    fwrite(bc_app_save_data(app), 1, (size_t)bc_app_save_size(), f);
     fclose(f);
 }
 
@@ -359,7 +358,11 @@ int main(void) {
     set_quad(quadVertices + 6, 320, 240);
     GSPGPU_FlushDataCache(quadVertices, 12 * sizeof(bc_vertex));
 
-    bc_app_init(&app, 320, 240, load_unlocked(), (uint32_t)osGetTime());
+    {
+        int size;
+        const void *save = load_save(&size);
+        bc_app_init(&app, 320, 240, save, size, (uint32_t)osGetTime());
+    }
     last = osGetTime();
 
     while (aptMainLoop()) {
@@ -372,11 +375,11 @@ int main(void) {
         bc_app_update(&app, &in, elapsed);
         audio_play(bc_app_take_cue(&app));
         if (app.saveNeeded) {
-            save_unlocked(app.unlocked);
+            write_save(&app);
             app.saveNeeded = 0;
         }
 
-        bc_draw_hud(&app, &hud, 0, 0, 240);
+        bc_draw_top(&app, &hud, 0, 0, 240);
         bc_draw_bottom(&app, &bottom);
         swizzle(hudPixels, 400, 240, &hudTex, 1);
         swizzle(bottomPixels, 320, 240, &bottomTex, 0);

@@ -31,7 +31,7 @@ include $(DEVKITARM)/3ds_rules
 #     - icon.png
 #     - <libctru folder>/default_icon.png
 #---------------------------------------------------------------------------------
-TARGET		:=	BlackCircuitLockdown
+TARGET		:=	BlackCircuitDirector
 BUILD		:=	build
 SOURCES		:=	source ../core ../shared ../shared/generated
 DATA		:=	data
@@ -39,8 +39,8 @@ INCLUDES	:=	include
 GRAPHICS	:=	gfx
 GFXBUILD	:=	$(BUILD)
 #ROMFS		:=	romfs
-APP_TITLE	:=	Black Circuit: Lockdown
-APP_DESCRIPTION	:=	SCP security console survival
+APP_TITLE	:=	Black Circuit: Site Director
+APP_DESCRIPTION	:=	SCP Foundation site management
 APP_AUTHOR	:=	Black Circuit contributors
 #GFXBUILD	:=	$(ROMFS)/gfx
 
