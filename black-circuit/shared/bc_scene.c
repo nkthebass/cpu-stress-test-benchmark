@@ -24,7 +24,7 @@ static bc_actor *add(actor_list *l, int model, float x, float z, float yaw) {
 
 static float face(float x, float z, const float *target) { return atan2f(target[0] - x, target[1] - z); }
 
-static int model_for(const bc_unit *u) {
+int bc_unit_model(const bc_unit *u) {
     switch (u->type) {
     case BC_U_DCLASS: return BC_MODEL_PERSON;
     case BC_U_RESEARCHER: return BC_MODEL_RESEARCHER;
@@ -208,7 +208,7 @@ int bc_scene_actors(const bc_state *s, int room, const uint8_t *prevRoom, int fr
             if (group == 0) yaw = face(x, z, station);
             else if (hasThreat && (group == 1 || group == 2)) yaw = face(x, z, threat);
             else yaw = group == 4 ? .29f : -.2f;
-            a = add(&l, model_for(u), x, z, yaw);
+            a = add(&l, bc_unit_model(u), x, z, yaw);
             if (!a) return l.n;
             a->idle = sinf(frame * .23f + i);
             if (walking) a->walk = sinf(fraction * 30 + i) * .55f;

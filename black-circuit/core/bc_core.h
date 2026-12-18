@@ -269,6 +269,10 @@ int bc_scp_down(const bc_state *s, int scp);          /* knocked out and waiting
 int bc_shoot_scp(bc_state *s, int scp, int damage);
 /* Damage a hostile unit (CI, instance, rioter) for the player's shots; returns 1 if it died. */
 int bc_shoot_unit(bc_state *s, int unit, int damage);
+/* Start a site event now (the first-person game paces its own): BC_INC_RIOT; BC_INC_RAID with a: gate
+   (BC_R_GATEA / BC_R_GATEB, else either) and b: agents (0: the usual); BC_INC_BREACH with a: SCP. 1 if it happened. */
+enum { BC_INC_RIOT = 0, BC_INC_RAID, BC_INC_BREACH };
+int bc_incident(bc_state *s, int kind, int a, int b);
 /* The player died where they stand (`how`: "was killed by SCP-173"). */
 void bc_player_die(bc_state *s, const char *how);
 

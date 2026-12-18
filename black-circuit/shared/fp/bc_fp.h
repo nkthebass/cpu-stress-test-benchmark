@@ -58,6 +58,9 @@ typedef struct {
     float blink, eyesShut; /* SCP-173: the blink meter (1 full) and the time the eyes are shut */
     int threat173;
     float radioCd;
+    /* pacing: the site's own odds are tuned for a director's day, so the first-person game adds incidents */
+    float incidentIn;      /* seconds to the next one */
+    int incidents, lastEvent;
 } bc_fp;
 
 void bc_fp_init(bc_fp *g, bc_vertex *pool, int poolSize, uint32_t seed);
@@ -73,6 +76,8 @@ void bc_fp_draw_bottom(bc_fp *g, bc_canvas *bottom);
 #define BC_FP_MAX_BODIES 8        /* people drawn at once, nearest first (about 300 triangles each) */
 #define BC_FP_MAX_DRAWS 160       /* room tiles, doors and up to ten five-part bodies */
 #define BC_FP_POOL 72000          /* site vertices: the whole facility needs about 57,000 */
+#define BC_FP_OPENING 45.f       /* seconds into a shift before the first incident (plus up to 20) */
+#define BC_FP_INCIDENT_GAP 120.f /* seconds between incidents while things are quiet (plus up to 90) */
 #define BC_FP_MAG 50
 #define BC_FP_RESERVE 200
 

@@ -25,4 +25,8 @@ const char *bc_test_phase_name(const bc_state *s, int slot, int phase);
 /* Door slab shown on this camera? */
 int bc_room_door_shut(const bc_state *s, int room);
 
+/* The model a unit is drawn with. Security wear the white suit and yellow-visor helmet (BC_MODEL_MTF);
+   MTF wear the dark tactical gear (BC_MODEL_GUARD). Shared by the director's cameras and Black Circuit 3D. */
+int bc_unit_model(const bc_unit *u);
+
 #endif

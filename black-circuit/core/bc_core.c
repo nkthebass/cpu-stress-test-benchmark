@@ -1197,22 +1197,28 @@ static void plan_raid(bc_state *s) {
     if (s->day >= 3 && rnd(s, 100) < odds(30 + s->day * 2, BC_ROLE[s->role].raids)) s->raidAt = (int16_t)(18 + rnd(s, 60));
 }
 
-static void raid(bc_state *s) {
+/* Chaos agents come in at a gate (-1: either) and head for an SCP to steal. n 0: the usual size. */
+static int raid_at(bc_state *s, int gate, int n) {
     static const uint8_t targets[] = {BC_R_CELL173, BC_R_LAB008, BC_R_SCP079, BC_R_CELL914, BC_R_CELL035,
                                       BC_R_CELL012, BC_R_SERVERS, BC_R_CELL049, BC_R_STORAGE939};
-    int gate = rnd(s, 2) ? BC_R_GATEA : BC_R_GATEB, goal, n, i, tries = 0;
+    int goal, i, tries = 0, made = 0;
+    if (gate < 0) gate = rnd(s, 2) ? BC_R_GATEA : BC_R_GATEB;
     do {
         goal = targets[rnd(s, (int)sizeof targets)];
     } while (BC_ROOM[goal].scp >= 0 && s->scp[(int)BC_ROOM[goal].scp].state != BC_CONTAINED && ++tries < 10);
-    n = 3 + s->day / 10 + rnd(s, 2);
+    if (n <= 0) n = 3 + s->day / 10 + rnd(s, 2);
     for (i = 0; i < n; i++) {
         bc_unit *u = spawn(s, BC_U_CI, gate);
         if (!u) break;
         u->state = BC_ST_HOSTILE;
         u->goal = u->dest = (uint8_t)goal;
+        made++;
     }
-    say(s, BC_TONE_CI, BC_CUE_ALARM, "CHAOS INSURGENCY: %d agents at %s, heading for %s!", n, BC_ROOM[gate].name, BC_ROOM[goal].name);
+    if (made) say(s, BC_TONE_CI, BC_CUE_ALARM, "CHAOS INSURGENCY: %d agents at %s, heading for %s!", made, BC_ROOM[gate].name, BC_ROOM[goal].name);
+    return made;
 }
+
+static void raid(bc_state *s) { raid_at(s, -1, 0); }
 
 static void moles(bc_state *s) {
     int i;
@@ -1238,6 +1244,33 @@ static void moles(bc_state *s) {
     }
 }
 
+/* Half the D-Class in their cells break out for Gate B; escorted D-Class may break away. Returns how many. */
+static int riot(bc_state *s) {
+    int d = bc_count(s, BC_U_DCLASS, BC_R_DCELLS), i, n = 0, away = 0;
+    for (i = 0; i < BC_MAX_UNITS && n < (d / 2 > 0 ? d / 2 : 1); i++) {
+        bc_unit *u = &s->unit[i];
+        if (u->alive && u->type == BC_U_DCLASS && u->room == BC_R_DCELLS && u->state == BC_ST_IDLE && !u->you) {
+            u->state = BC_ST_HOSTILE;
+            u->goal = u->dest = BC_R_GATEB;
+            n++;
+        }
+    }
+    for (i = 0; i < BC_MAX_UNITS; i++) { /* escorts can fail: D-Class on the move break away */
+        bc_unit *u = &s->unit[i];
+        if (needs_escort(u) && u->led && rnd(s, 4) == 0) {
+            u->state = BC_ST_HOSTILE;
+            u->goal = u->dest = BC_R_GATEB;
+            u->task = -1;
+            u->escort = -1;
+            u->led = 0;
+            away++;
+        }
+    }
+    if (away) say(s, BC_TONE_ALERT, BC_CUE_NONE, "%d escorted D-Class broke away.", away);
+    if (n) say(s, BC_TONE_ALERT, BC_CUE_ALARM, "RIOT: %d D-Class broke out of their cells!", n);
+    return n + away;
+}
+
 static void hourly(bc_state *s) {
     int scp, i;
     for (i = 0; i < BC_MAX_UNITS; i++) { /* the Medical Bay patches up the wounded */
@@ -1261,30 +1294,7 @@ static void hourly(bc_state *s) {
     {
         int d = bc_count(s, BC_U_DCLASS, BC_R_DCELLS);
         int guards = bc_count(s, BC_U_GUARD, BC_R_DCELLS) + bc_count(s, BC_U_GUARD, BC_R_SURVEIL) + bc_count(s, BC_U_GUARD, BC_R_LCZHALL);
-        if (d >= 6 && guards * 4 < d && rnd(s, 100) < odds(6, BC_ROLE[s->role].riots)) {
-            int i, n = 0, away = 0;
-            for (i = 0; i < BC_MAX_UNITS && n < d / 2; i++) {
-                bc_unit *u = &s->unit[i];
-                if (u->alive && u->type == BC_U_DCLASS && u->room == BC_R_DCELLS && u->state == BC_ST_IDLE && !u->you) {
-                    u->state = BC_ST_HOSTILE;
-                    u->goal = u->dest = BC_R_GATEB;
-                    n++;
-                }
-            }
-            for (i = 0; i < BC_MAX_UNITS; i++) { /* escorts can fail: D-Class on the move break away */
-                bc_unit *u = &s->unit[i];
-                if (needs_escort(u) && u->led && rnd(s, 4) == 0) {
-                    u->state = BC_ST_HOSTILE;
-                    u->goal = u->dest = BC_R_GATEB;
-                    u->task = -1;
-                    u->escort = -1;
-                    u->led = 0;
-                    away++;
-                }
-            }
-            if (away) say(s, BC_TONE_ALERT, BC_CUE_NONE, "%d escorted D-Class broke away.", away);
-            say(s, BC_TONE_ALERT, BC_CUE_ALARM, "RIOT: %d D-Class broke out of their cells!", n);
-        }
+        if (d >= 6 && guards * 4 < d && rnd(s, 100) < odds(6, BC_ROLE[s->role].riots)) riot(s);
     }
 }
 
@@ -1729,6 +1739,19 @@ int bc_shoot_unit(bc_state *s, int unit, int damage) {
     if (u->hp > damage) { u->hp = (uint8_t)(u->hp - damage); return 0; }
     kill_unit(s, u, u->type == BC_U_CI ? "was shot down" : u->type == BC_U_INSTANCE ? "was put down" : "was shot");
     return 1;
+}
+
+int bc_incident(bc_state *s, int kind, int a, int b) {
+    if (s->status != BC_RUNNING) return 0;
+    switch (kind) {
+    case BC_INC_RIOT: return riot(s) > 0;
+    case BC_INC_RAID: return raid_at(s, a == BC_R_GATEA || a == BC_R_GATEB ? a : -1, b) > 0;
+    case BC_INC_BREACH:
+        if (a < 0 || a >= BC_SCPS || s->scp[a].state != BC_CONTAINED) return 0;
+        breach(s, a, "broke containment");
+        return s->scp[a].state == BC_BREACHED;
+    default: return 0;
+    }
 }
 
 void bc_player_die(bc_state *s, const char *how) {

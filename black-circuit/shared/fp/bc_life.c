@@ -2,6 +2,7 @@
 #include <math.h>
 #include <string.h>
 #include "bc_life.h"
+#include "../bc_scene.h"
 
 #define PI_F 3.14159265f
 
@@ -15,17 +16,6 @@ int bc_life_hostile_unit(const bc_state *s, int i) {
 
 int bc_life_scp_loose(const bc_state *s, int scp) {
     return s->scp[scp].state == BC_BREACHED && (scp == BC_S173 || scp == BC_S049 || scp == BC_S106 || scp == BC_S939);
-}
-
-static int unit_model(const bc_unit *u) {
-    switch (u->type) {
-    case BC_U_RESEARCHER: return BC_MODEL_RESEARCHER;
-    case BC_U_GUARD: return BC_MODEL_GUARD;
-    case BC_U_MTF: return BC_MODEL_MTF;
-    case BC_U_CI: return BC_MODEL_CI;
-    case BC_U_INSTANCE: return u->goal == 35 ? BC_MODEL_HOST : BC_MODEL_INSTANCE;
-    default: return BC_MODEL_PERSON;
-    }
 }
 
 static int scp_model(int scp) {
@@ -186,7 +176,7 @@ void bc_life_update(bc_life *l, bc_site *site, const bc_state *s, const bc_walke
         const bc_unit *u = &s->unit[i];
         bc_body *b = &l->unit[i];
         if (!u->alive || u->you || u->state == BC_ST_ARRIVING || !site->tile[u->room].built) { b->on = 0; continue; }
-        b->model = (uint8_t)unit_model(u);
+        b->model = (uint8_t)bc_unit_model(u);
         move_body(b, site, s, player, playerAlive, seen, u->room, i, bc_life_hostile_unit(s, i), 0, dt);
         b->phase += dt * b->speed * 3.6f;
     }

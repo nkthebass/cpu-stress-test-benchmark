@@ -187,6 +187,15 @@ Every 3DS model, including the original 3DS and 2DS:
    site is lost), A starts a new shift on a fresh site. The simulation no
    longer kills the player off-screen: its SCPs and hostiles pick other
    victims, and the front end hurts you where you stand.
+   Pacing: the site's own odds suit a director's day (riots only when the
+   cells are short of guards, breaches once containment wears down, raids
+   from day 3), so a guard could wait half a day for anything. The front end
+   now adds incidents (`bc_incident` in the core): two Chaos scouts at the
+   gate nearest you 45-65 s into a shift, then a riot, a raid or a breach
+   every two to three and a half minutes while the site is quiet (four
+   times slower while trouble is loose). Alarms also show on the top screen.
+   People wear the director game's models: security in the white suit and
+   yellow visor, MTF in the dark gear (`bc_unit_model`, shared).
    `tests/test_fp.c` plays it: people keep up with the simulation, a CI
    agent goes down to the P90, reloading, the radio, SCP-173 holds still for
    two seconds while watched and kills when you look away, and a new shift.

@@ -63,6 +63,8 @@ void bc_fp_init(bc_fp *g, bc_vertex *pool, int poolSize, uint32_t seed) {
     g->zoom = 1;
     g->blink = 1;
     g->tanHalfX = BC_FP_TAN_HALF_Y * 400.f / 240.f;
+    g->incidentIn = BC_FP_OPENING + frand(g) * 20;
+    g->lastEvent = g->sim.eventNumber;
 }
 
 float bc_fp_tan_half_y(const bc_fp *g) { return BC_FP_TAN_HALF_Y * g->zoom; }
@@ -267,6 +269,48 @@ static void threats(bc_fp *g, float dt) {
     }
 }
 
+static int threats_on_site(const bc_fp *g);
+
+/* Doorways from one room to another (99 if none). */
+static int hops_between(const bc_state *s, int from, int to) {
+    int h;
+    for (h = 0; from != to && h < 20; h++) {
+        from = bc_next_hop(s, from, to);
+        if (from < 0) return 99;
+    }
+    return from == to ? h : 99;
+}
+
+/* Something happens: at the start of a shift, Chaos scouts at the gate nearest the player; after
+   that a riot, a raid or a breach, every two to three and a half minutes the site is quiet. */
+static void pace(bc_fp *g, float dt) {
+    static const int breachable[] = {BC_S173, BC_S049, BC_S939, BC_S106, BC_S173, BC_S049, BC_S939, BC_S008};
+    int ok = 0, tries;
+    g->incidentIn -= threats_on_site(g) > 1 ? dt * .25f : dt; /* slower while trouble is already loose */
+    if (g->incidentIn > 0) return;
+    if (g->incidents == 0) {
+        int gate = hops_between(&g->sim, g->walker.room, BC_R_GATEA) <= hops_between(&g->sim, g->walker.room, BC_R_GATEB)
+                       ? BC_R_GATEA : BC_R_GATEB;
+        ok = bc_incident(&g->sim, BC_INC_RAID, gate, 2);
+    }
+    for (tries = 0; !ok && tries < 8; tries++) {
+        float pick = frand(g);
+        if (pick < .3f) ok = bc_incident(&g->sim, BC_INC_RIOT, 0, 0);
+        else if (pick < .6f) ok = bc_incident(&g->sim, BC_INC_RAID, -1, 0);
+        else ok = bc_incident(&g->sim, BC_INC_BREACH, breachable[(int)(frand(g) * 8) & 7], 0);
+    }
+    g->incidents++;
+    g->incidentIn = BC_FP_INCIDENT_GAP + frand(g) * 90;
+}
+
+/* Alarms on the site's radio show on the top screen too. */
+static void alarms(bc_fp *g) {
+    const bc_event *e = bc_event_at(&g->sim, 0);
+    if (g->sim.eventNumber == g->lastEvent) return;
+    g->lastEvent = g->sim.eventNumber;
+    if (e && (e->tone == BC_TONE_ALERT || e->tone == BC_TONE_CI) && e->cue == BC_CUE_ALARM) { say(g, e->message); g->messageMs = 4500; }
+}
+
 static void radio(bc_fp *g) {
     char buf[64];
     if (g->radioCd > 0) { say(g, "RADIO: BACKUP IS ALREADY ON THE WAY"); return; }
@@ -360,6 +404,8 @@ static void play(bc_fp *g, const bc_fp_input *in, float dt) {
         if (g->sim.status == BC_DAY_OVER) bc_order(&g->sim, BC_O_NEXTDAY, 0, 0);
         bc_tick(&g->sim);
     }
+    pace(g, dt);
+    alarms(g);
     statue(g, dt);
     bc_life_update(&g->life, &g->site, &g->sim, w, !g->dead, g->seen, dt);
     threats(g, dt);
@@ -585,6 +631,12 @@ static int room_threat(const bc_fp *g, int room) {
     int n = bc_hostiles_at(&g->sim, room), i;
     for (i = 0; i < BC_SCPS; i++)
         if (bc_life_scp_loose(&g->sim, i) && g->sim.scp[i].room == room) n++;
+    return n;
+}
+
+static int threats_on_site(const bc_fp *g) {
+    int r, n = 0;
+    for (r = 0; r < BC_ROOMS; r++) n += room_threat(g, r);
     return n;
 }
 

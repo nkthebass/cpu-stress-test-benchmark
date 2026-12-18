@@ -90,6 +90,15 @@ int main(int argc, char **argv) {
     assert(g.walker.room == BC_R_SECURITY);
     frame(BC_KEY_START, 0);
     assert(g.mode == BC_FP_PLAY);
+    g.incidentIn = 1e9f; /* no incidents in the scripted part; pacing is tested at the end */
+
+    /* security wear the white suit (the MTF model), MTF the dark gear: as in the director game */
+    for (i = 0; i < BC_MAX_UNITS; i++) {
+        const bc_unit *u = &g.sim.unit[i];
+        if (!u->alive || u->you || !g.life.unit[i].on) continue;
+        if (u->type == BC_U_GUARD) assert(g.life.unit[i].model == BC_MODEL_MTF);
+        if (u->type == BC_U_MTF) assert(g.life.unit[i].model == BC_MODEL_GUARD);
+    }
 
     /* the living site: everyone on site gets a body, and keeps up with the simulation */
     run(60, 0); /* ten ticks */
@@ -198,6 +207,31 @@ int main(int argc, char **argv) {
     frame(BC_KEY_A, 0);
     assert(!g.dead && g.hp == 100 && g.mode == BC_FP_PLAY && bc_player(&g.sim) >= 0);
     printf("fp: A after death starts a new shift on a fresh site\n");
+    /* pacing: a shift opens with Chaos scouts at the nearest gate within about a minute, then more
+       incidents every few minutes; checked over several fresh shifts with nobody touching anything */
+    {
+        int seed, firstWorst = 0, count = 0, died = 0;
+        for (seed = 1; seed <= 6; seed++) {
+            int t, first = -1, start;
+            bc_fp_init(&g, pool, BC_FP_POOL, (uint32_t)seed * 77);
+            frame(BC_KEY_START, 0);
+            start = g.incidents;
+            for (t = 0; t < 30 * 600 && !g.dead; t++) {
+                frame(0, 0);
+                if (first < 0 && g.incidents > start) {
+                    first = t;
+                    assert(strstr(bc_event_at(&g.sim, 0)->message, "CHAOS") != 0);
+                }
+            }
+            assert(first >= 0);
+            if (first > firstWorst) firstWorst = first;
+            count += g.incidents;
+            died += g.dead;
+        }
+        printf("fp: first incident within %.0f s every shift; %d incidents in six shifts of up to ten minutes (%d idle guards killed)\n",
+               firstWorst / 30.f, count, died);
+        assert(firstWorst <= 30 * 70 && count >= 6 * 2);
+    }
     printf("all first-person tests passed\n");
     return 0;
 }
