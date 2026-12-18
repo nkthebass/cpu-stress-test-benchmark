@@ -249,6 +249,28 @@ int main(int argc, char **argv) {
         assert(strstr(g.message, "RECONTAINED") || strstr(bc_event_at(&g.sim, 0)->message, "recontained"));
     }
 
+    /* SCP-106 loose: X asks for the Recall Protocol; a lure goes to its chamber and on the PA until it comes */
+    {
+        int next = g.sim.links[g.walker.room][0], k, stages = 0;
+        g.sim.scp[BC_S106].state = BC_BREACHED;
+        g.sim.scp[BC_S106].room = (uint8_t)next;
+        g.scpWas[BC_S106] = BC_BREACHED;
+        run(.1f, 0);
+        hush();
+        frame(BC_KEY_X, 0);
+        printf("fp: X with SCP-106 next door: %s\n", g.message);
+        assert(g.sim.recall == BC_RECALL_GATHER);
+        for (k = 0; k < 30 * 60 * 8 && g.sim.scp[BC_S106].state == BC_BREACHED && !g.dead; k++) {
+            stages |= 1 << g.sim.recall;
+            g.hp = 100;
+            frame(0, 0);
+        }
+        printf("fp: Recall Protocol: SCP-106 back in its chamber after %d s, %d PA broadcast%s (%s)\n", k / 30, g.sim.recallTries,
+               g.sim.recallTries == 1 ? "" : "s", g.message);
+        assert(g.sim.scp[BC_S106].state == BC_CONTAINED && g.sim.recall == BC_RECALL_OFF);
+        assert((stages & (1 << BC_RECALL_LURE)) && heard[BC_SFX_RECALL] >= 1 && heard[BC_SFX_MAGNET] == 1);
+    }
+
     /* SCP-173: held while watched, deadly when not */
     {
         bc_body *b = &g.life.scp[BC_S173];

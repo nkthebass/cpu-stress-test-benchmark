@@ -177,7 +177,7 @@ const char *bc_recontain_hint(int scp) {
     switch (scp) {
     case BC_S173: return "RECONTAIN: MTF keep eyes on it (2+)";
     case BC_S049: return "Shoot it down, carry it back to its cell";
-    case BC_S106: return "Lure: D-Class in its chamber, FEMUR";
+    case BC_S106: return "RECALL: a D-Class lure to its chamber";
     case BC_S939: return "Shoot it down, carry it back to storage";
     case BC_S008: return "Kill every instance, DECON the rooms";
     case BC_S079: return "Researcher to Servers to reboot it";
@@ -1354,7 +1354,7 @@ static void start_day(bc_state *s) {
         if (u->alive && u->state == BC_ST_RESPOND) stand_down(u);
         if (u->alive && u->type <= BC_U_MTF && u->state != BC_ST_HOSTILE) u->hp = HP[u->type]; /* wounds heal overnight */
     }
-    s->deconReady = s->femurReady = 0;
+    s->deconReady = s->femurReady = s->recallNext = 0;
     s->mtfCalls = BC_MTF_CALLS;
     refresh_board(s);
     plan_raid(s);
@@ -1407,6 +1407,8 @@ static int busy(const bc_state *s) {
     return 0;
 }
 
+static void recall_protocol(bc_state *s);
+
 void bc_tick(bc_state *s) {
     int scp, i;
     if (s->status != BC_RUNNING) return;
@@ -1417,6 +1419,7 @@ void bc_tick(bc_state *s) {
     patrols(s);
     hostile_ai(s);
     security(s);
+    recall_protocol(s);
     for (scp = 0; scp < BC_SCPS; scp++) scp_act(s, scp);
     combat(s);
     outbreak(s);
@@ -1462,6 +1465,94 @@ static bc_unit *nearest_available(bc_state *s, int type, int room) {
         if (d < bestDist) { bestDist = d; best = i; }
     }
     return best >= 0 && bestDist < 1000 ? &s->unit[best] : 0;
+}
+
+/* ------------------------------------------------------------------ SCP-106 Recall Protocol */
+/* A lure on its way: a D-Class bound for the chamber (escorted there by the guards). */
+static int lure_coming(const bc_state *s) {
+    int i;
+    for (i = 0; i < BC_MAX_UNITS; i++) {
+        const bc_unit *u = &s->unit[i];
+        if (u->alive && u->type == BC_U_DCLASS && u->state != BC_ST_HOSTILE && u->dest == BC_R_CELL106 && u->room != BC_R_CELL106)
+            return 1;
+    }
+    return 0;
+}
+
+/* The D-Class left in the chamber go back to their cells. */
+static void lures_home(bc_state *s) {
+    int i;
+    for (i = 0; i < BC_MAX_UNITS; i++) {
+        bc_unit *u = &s->unit[i];
+        if (u->alive && u->type == BC_U_DCLASS && u->state != BC_ST_HOSTILE && (u->room == BC_R_CELL106 || u->dest == BC_R_CELL106)) {
+            u->dest = u->home;
+            u->state = u->room == u->home ? BC_ST_IDLE : BC_ST_MOVING;
+        }
+    }
+}
+
+static void recall_protocol(bc_state *s) {
+    bc_scp *c = &s->scp[BC_S106];
+    if (!s->recall) return;
+    if (c->state != BC_BREACHED) { s->recall = BC_RECALL_OFF; lures_home(s); return; }
+    switch (s->recall) {
+    case BC_RECALL_GATHER:
+        if (bc_count(s, BC_U_DCLASS, BC_R_CELL106) > 0) {
+            s->recall = BC_RECALL_LURE;
+            s->recallNext = (int16_t)s->tick;
+            break;
+        }
+        if (!lure_coming(s)) {
+            bc_unit *u = nearest_available(s, BC_U_DCLASS, BC_R_CELL106);
+            if (!u) {
+                say(s, BC_TONE_ALERT, BC_CUE_NONE, "Recall Protocol 106 stopped: no D-Class free to act as the lure.");
+                s->recall = BC_RECALL_OFF;
+                return;
+            }
+            u->dest = BC_R_CELL106;
+            u->state = BC_ST_MOVING;
+            u->patrol = 0;
+        }
+        break;
+    case BC_RECALL_LURE:
+        if (!bc_count(s, BC_U_DCLASS, BC_R_CELL106)) { s->recall = BC_RECALL_GATHER; break; } /* the lure was lost */
+        if (c->room == BC_R_CELL106) { /* it came by itself */
+            s->recall = BC_RECALL_SEAL;
+            s->recallNext = (int16_t)s->tick;
+            c->next = (int16_t)(s->tick + 3);
+            break;
+        }
+        if (s->tick < s->recallNext) break;
+        s->recallTries++;
+        say(s, BC_TONE_ALERT, BC_CUE_ALARM, "RECALL PROTOCOL 106: the lure is on the PA (attempt %d).", s->recallTries);
+        if (rnd(s, 100) < (s->recallTries == 1 ? 55 : s->recallTries == 2 ? 80 : 100)) {
+            c->room = BC_R_CELL106; /* through the walls */
+            c->next = (int16_t)(s->tick + 3);
+            s->recall = BC_RECALL_SEAL;
+            s->recallNext = (int16_t)(s->tick + 1);
+            say(s, BC_TONE_ALERT, BC_CUE_NONE, "SCP-106 is coming through the walls of its chamber.");
+        } else {
+            s->recallNext = (int16_t)(s->tick + 2); /* again in twenty minutes */
+        }
+        break;
+    case BC_RECALL_SEAL:
+        if (s->tick < s->recallNext) break;
+        {
+            int i;
+            for (i = 0; i < BC_MAX_UNITS; i++) {
+                bc_unit *u = &s->unit[i];
+                if (u->alive && u->type == BC_U_DCLASS && u->room == BC_R_CELL106) { kill_unit(s, u, "was the lure for Recall Protocol 106"); break; }
+            }
+        }
+        recontain(s, BC_S106, ": Recall Protocol");
+        s->recall = BC_RECALL_OFF;
+        s->femurReady = (int16_t)(s->tick + 6);
+        lures_home(s);
+        break;
+    default:
+        s->recall = BC_RECALL_OFF;
+        break;
+    }
 }
 
 int bc_order_cost(const bc_state *s, int order, int a) {
@@ -1521,7 +1612,8 @@ int bc_order_ok(const bc_state *s, int order, int a, int b) {
     case BC_O_TESLA: return a >= 0 && a < BC_ROOMS && BC_ROOM[a].kind == BC_K_TESLA;
     case BC_O_LOCKDOWN: return 1;
     case BC_O_FEMUR:
-        return s->scp[BC_S106].state == BC_BREACHED && s->tick >= s->femurReady && bc_count(s, BC_U_DCLASS, BC_R_CELL106) > 0;
+        if (s->scp[BC_S106].state != BC_BREACHED || s->recall || s->tick < s->femurReady) return 0;
+        return bc_count(s, BC_U_DCLASS, BC_R_CELL106) > 0 || bc_count_free(s, BC_U_DCLASS) > 0;
     case BC_O_DECON:
         return a >= 0 && a < BC_ROOMS && s->contaminated[a] && s->tick >= s->deconReady && s->funds >= BC_COST_DECON;
     case BC_O_CHECK:
@@ -1612,16 +1704,12 @@ int bc_order(bc_state *s, int order, int a, int b) {
         say(s, any ? BC_TONE_INFO : BC_TONE_ALERT, BC_CUE_ANNOUNCE, any ? "Lockdown lifted." : "SITE LOCKDOWN: all checkpoints sealed.");
         break;
     }
-    case BC_O_FEMUR: {
-        bc_unit *u = victim(s, BC_R_CELL106, 1);
-        while (u && u->type != BC_U_DCLASS) u = 0;
-        for (i = 0; !u && i < BC_MAX_UNITS; i++)
-            if (s->unit[i].alive && s->unit[i].type == BC_U_DCLASS && s->unit[i].room == BC_R_CELL106) u = &s->unit[i];
-        if (u) kill_unit(s, u, 0);
-        s->femurReady = (int16_t)(s->tick + 6);
-        recontain(s, BC_S106, ": femur breaker procedure");
+    case BC_O_FEMUR:
+        s->recall = BC_RECALL_GATHER;
+        s->recallTries = 0;
+        say(s, BC_TONE_INFO, BC_CUE_ANNOUNCE, "Recall Protocol 106 authorised: a D-Class lure is going to the chamber.");
+        recall_protocol(s);
         break;
-    }
     case BC_O_RESPOND: {
         int n = dispatch(s, BC_U_GUARD, a, 6, BC_ROOMS, -1);
         say(s, BC_TONE_INFO, BC_CUE_CLICK, "%d guard%s responding to %s.", n, n > 1 ? "s" : "", BC_ROOM[a].name);

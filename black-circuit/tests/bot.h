@@ -41,8 +41,7 @@ static void bot_step(bc_state *s) {
         const bc_scp *c = &s->scp[scp];
         if (c->state != BC_BREACHED) continue;
         if (scp == BC_S106) {
-            if (!bc_order(s, BC_O_FEMUR, 0, 0) && bc_count(s, BC_U_DCLASS, BC_R_CELL106) == 0 && s->tick % 4 == 0)
-                bc_order(s, BC_O_SEND, BC_U_DCLASS, BC_R_CELL106);
+            bc_order(s, BC_O_FEMUR, 0, 0); /* the Recall Protocol sends its own lure */
         } else if (scp == BC_S079) {
             if (!bc_count(s, BC_U_RESEARCHER, BC_R_SERVERS)) bc_order(s, BC_O_SEND, BC_U_RESEARCHER, BC_R_SERVERS);
         } else if (BC_SCP[scp].mobile) {

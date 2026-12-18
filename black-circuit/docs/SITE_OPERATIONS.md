@@ -371,8 +371,17 @@ The documents make the guard's job specific, so the shift gets goals
 
 Each step is playable on its own:
 
-1. **Recall Protocol for 106** in both games. It answers the question that
-   started this.
+1. **Recall Protocol for 106** in both games. **Done.**
+   - The core runs it in stages (`bc_state.recall`): a D-Class lure is
+     escorted to the chamber, goes on the PA every 20 minutes (two ticks)
+     until 106 comes, and the chamber seals with 106 inside. The lure dies;
+     the chamber needs an hour to reset.
+   - Director: LURE in SCP-106's chamber, or in the room 106 is in.
+   - 3D game: X while 106 is loose asks for it. You hear the lure on the PA
+     and the magnets as the chamber seals.
+   - Tests: 30 of 30 core runs recontain it (about 25 ticks, mostly the
+     escort's walk). In the 3D game it took 163 s.
+   - Not yet: escorting the lure yourself as the guard.
 2. **Alert levels and the PA**: core state, site reactions, HUD and sounds.
 3. **Per-object upkeep jobs** with their crews: 173 trio, 939 rotation, 049
    feeding, 035 case, 079 check. Containment specialists come with them.

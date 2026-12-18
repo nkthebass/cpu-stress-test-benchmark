@@ -73,6 +73,7 @@ typedef struct {
     uint8_t scpWas[BC_SCPS];  /* state last frame: news of a recontainment */
     int huntScp;           /* SCP the player called the MTF on, or -1 */
     int mtfSpotted;        /* the MTF called out SCP-173 on this hunt */
+    int recallTriesWas;    /* SCP-106 Recall Protocol broadcasts heard so far (each plays the lure on the PA) */
 } bc_fp;
 
 void bc_fp_init(bc_fp *g, bc_vertex *pool, int poolSize, uint32_t seed);

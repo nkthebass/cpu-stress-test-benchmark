@@ -119,8 +119,8 @@ static const char *const HELP[] = {
     "Upkeep jobs restore containment",
     "integrity. Low integrity breaks.",
     "SCP-173: keep 2+ people in sight.",
-    "SCP-106: D-Class in its chamber,",
-    " then FEMUR breaker.",
+    "SCP-106: LURE (Recall Protocol):",
+    " a D-Class on the PA draws it in.",
     "SCP-008: DECON the infected rooms.",
     "SCP-079: researcher to Servers.",
     "Power cut: researcher to Electric.",
@@ -254,7 +254,7 @@ static int room_actions(const bc_state *s, int room, int *out) {
     if (BC_ROOM[room].kind == BC_K_CHECK) out[n++] = BC_ACT_DOOR;
     if (BC_ROOM[room].kind == BC_K_TESLA) out[n++] = BC_ACT_TESLA;
     if (s->contaminated[room] || room == BC_R_LAB008) out[n++] = BC_ACT_DECON;
-    if (room == BC_R_CELL106) out[n++] = BC_ACT_FEMUR;
+    if (room == BC_R_CELL106 || (s->scp[BC_S106].state == BC_BREACHED && s->scp[BC_S106].room == room)) out[n++] = BC_ACT_FEMUR;
     return n;
 }
 
@@ -1454,7 +1454,11 @@ static void act_label(const bc_app *app, int act, const char **title, char *sub,
     case BC_ACT_DOOR: *title = s->locked[room] ? "UNLOCK" : "LOCK"; snprintf(sub, size, "%s", s->locked[room] ? "sealed" : "open"); break;
     case BC_ACT_TESLA: *title = "TESLA"; snprintf(sub, size, "%s", s->tesla[room] ? "armed" : "off"); break;
     case BC_ACT_DECON: *title = "DECON"; snprintf(sub, size, "$%d", BC_COST_DECON); break;
-    default: *title = "FEMUR"; snprintf(sub, size, "breaker"); break;
+    default: /* SCP-106 Recall Protocol */
+        *title = "LURE";
+        snprintf(sub, size, "%s", s->recall == BC_RECALL_GATHER ? "on way" : s->recall == BC_RECALL_LURE ? "on PA"
+                                  : s->recall == BC_RECALL_SEAL ? "sealing" : s->tick < s->femurReady ? "wait" : "106");
+        break;
     }
 }
 

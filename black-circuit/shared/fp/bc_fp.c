@@ -517,10 +517,30 @@ static void recontained(bc_fp *g) {
             snprintf(buf, sizeof buf, "%s RECONTAINED", scp_name(i));
             say(g, buf);
             g->messageMs = 4500;
-            sfx(g, BC_SFX_MTF_CONTAINED, .85f, 0);
+            sfx(g, i == BC_S106 ? BC_SFX_MAGNET : BC_SFX_MTF_CONTAINED, .85f, 0); /* 106: the chamber's magnets */
         }
         g->scpWas[i] = (uint8_t)now;
     }
+}
+
+/* SCP-106: the Recall Protocol, in a few words for the HUD (empty if it is not running). */
+static void recall_text(const bc_fp *g, char *buf, int size) {
+    const bc_state *s = &g->sim;
+    if (s->recall == BC_RECALL_GATHER) snprintf(buf, size, "RECALL 106: lure on its way to the chamber");
+    else if (s->recall == BC_RECALL_LURE) snprintf(buf, size, "RECALL 106: lure on the PA (try %d)", s->recallTries);
+    else if (s->recall == BC_RECALL_SEAL) snprintf(buf, size, "RECALL 106: it is in the chamber");
+    else buf[0] = 0;
+}
+
+/* Ask Containment for the Recall Protocol: a D-Class lure goes to 106's chamber under escort and is
+   put on the PA until 106 comes for it. */
+static void request_recall(bc_fp *g) {
+    char buf[64];
+    if (g->sim.recall) { recall_text(g, buf, sizeof buf); say(g, buf); return; }
+    if (bc_order(&g->sim, BC_O_FEMUR, 0, 0)) say(g, "RADIO: RECALL PROTOCOL 106 AUTHORISED - LURE ON THE WAY");
+    else if (g->sim.tick < g->sim.femurReady) say(g, "RADIO: RECALL CHAMBER RESETTING - HOLD OUT");
+    else say(g, "RADIO: NO D-CLASS FREE FOR A LURE");
+    g->messageMs = 4000;
 }
 
 static void radio(bc_fp *g) {
@@ -536,7 +556,11 @@ static void radio(bc_fp *g) {
         }
         return;
     }
-    if (scp == BC_S106) { say(g, "RADIO: NOTHING STOPS SCP-106 - RUN, SHUT DOORS"); g->messageMs = 4000; return; }
+    /* SCP-106 near, or loose anywhere while nothing hostile is here: the Recall Protocol */
+    if (scp == BC_S106 || (g->sim.scp[BC_S106].state == BC_BREACHED && !bc_hostiles_at(&g->sim, g->walker.room))) {
+        request_recall(g);
+        return;
+    }
     if (g->radioCd > 0) { say(g, "RADIO: BACKUP IS ALREADY ON THE WAY"); return; }
     if (bc_order(&g->sim, BC_O_RESPOND, g->walker.room, 0)) {
         snprintf(buf, sizeof buf, "RADIO: GUARDS RESPONDING TO %s", BC_ROOM[g->walker.room].name);
@@ -648,6 +672,9 @@ static void play(bc_fp *g, const bc_fp_input *in, float dt) {
     alarms(g);
     hunt(g);
     recontained(g);
+    /* the Recall Protocol's lure on the PA, heard all over the site */
+    if (g->sim.recallTries < g->recallTriesWas) g->recallTriesWas = 0;
+    if (g->sim.recallTries > g->recallTriesWas) { g->recallTriesWas = g->sim.recallTries; sfx(g, BC_SFX_RECALL, .7f, 0); }
     statue(g, dt);
     bc_life_update(&g->life, &g->site, &g->sim, w, !g->dead, g->seen, dt);
     for (p = 0; p < g->life.fell; p++) sfx_at(g, BC_SFX_FALL, g->life.fellX[p], g->life.fellZ[p], .8f);
@@ -815,6 +842,10 @@ void bc_fp_draw_overlay(bc_fp *g, bc_canvas *top) {
         else snprintf(buf, sizeof buf, "MTF EN ROUTE TO %s", scp_name(g->huntScp));
         centered(top, g->threat173 ? 82 : 60, buf, C_CYAN, 1);
     }
+    if (g->sim.recall) { /* SCP-106 Recall Protocol under way */
+        recall_text(g, buf, sizeof buf);
+        centered(top, 94, buf, g->sim.recall == BC_RECALL_LURE ? C_RED : C_ORANGE, 1);
+    }
     /* door prompt, then messages */
     if (g->messageMs > 0) {
         centered(top, 160, g->message, C_ORANGE, 1);
@@ -871,7 +902,8 @@ static void task_line(const bc_fp *g, char *buf, int size) {
         int scp = loose_near(g);
         if (scp == BC_S173 && g->huntScp != scp) { snprintf(buf, size, "SCP-173 LOOSE: keep eyes on it, X calls MTF"); return; }
         if ((scp == BC_S049 || scp == BC_S939) && g->huntScp != scp) { snprintf(buf, size, "%s LOOSE: shoot it down, X calls MTF", scp_name(scp)); return; }
-        if (scp == BC_S106) { snprintf(buf, size, "SCP-106 LOOSE: bullets do nothing - run"); return; }
+        if (g->sim.recall) { recall_text(g, buf, size); return; }
+        if (scp == BC_S106) { snprintf(buf, size, "SCP-106 LOOSE: run! X starts the Recall"); return; }
         if (scp >= 0) { snprintf(buf, size, "MTF ON %s: keep it in sight", scp_name(scp)); return; }
     }
     if (best < 0) snprintf(buf, size, "ALL QUIET: patrol the site");
@@ -999,7 +1031,9 @@ void bc_fp_draw_bottom(bc_fp *g, bc_canvas *c) {
     {
         int scp = loose_near(g);
         snprintf(buf, sizeof buf, "%s%s", g->door >= 0 ? "A: door  " : "",
-                 scp >= 0 && scp != BC_S106 && g->huntScp != scp ? "X: call the MTF" : g->radioCd > 0 ? "backup coming" : "X: radio backup");
+                 scp >= 0 && scp != BC_S106 && g->huntScp != scp ? "X: call the MTF"
+                 : g->sim.scp[BC_S106].state == BC_BREACHED && !g->sim.recall ? "X: Recall Protocol 106"
+                 : g->radioCd > 0 ? "backup coming" : "X: radio backup");
     }
     bc_text(c, 6, BC_FP_LOOK_BOTTOM + 19, buf, C_GREEN, 1);
     bc_fill(c, 252, BC_FP_LOOK_BOTTOM + 4, 64, 28, C_PANEL);

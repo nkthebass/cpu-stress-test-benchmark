@@ -28,7 +28,7 @@ containment cells of SCP-173, 049, 106, 939, 008, 914, 079, 012 and 035
 |-----|------------------|------------------|
 | SCP-173 | Moves between rooms; kills a lone person, freezes while two or more are watching | Keep people in pairs; RECONTAIN sends MTF to hunt it, 2+ watching for three ticks recontain it |
 | SCP-049 | Walks the halls and "cures" people | Guards and MTF shoot it down (it is knocked out, not killed), then two of them carry it back to its cell before it comes round |
-| SCP-106 | Teleports, takes a victim, rests | Put a D-Class in its chamber, then FEMUR (the femur breaker) |
+| SCP-106 | Teleports, takes a victim, rests | LURE starts the Recall Protocol (SCP:CB's femur breaker): guards escort a D-Class to its chamber, the lure goes on the PA every 20 minutes until 106 comes, and the chamber seals |
 | SCP-939 | Hunts, and mimics staff on the radio | Shoot it down, then carry it back to storage, as with SCP-049 |
 | SCP-008 | Contaminates rooms; the infected rise as hostile instances | Kill every instance (guards, teslas) and DECON the rooms |
 | SCP-079 | Locks and unlocks checkpoints, disables teslas | A researcher in the Server Farm reboots it |
@@ -84,7 +84,8 @@ breach costs reputation; at zero the O5 Council relieves you.
 - **Bottom screen**, six tabs (ALERT is described above):
   - SITE: a minimap to pick a room, its occupants and status, and orders:
     send D-Class, researchers, guards or MTF; recall; background check; lock a
-    checkpoint; arm a tesla; decontaminate; femur breaker; site lockdown.
+    checkpoint; arm a tesla; decontaminate; LURE (SCP-106's Recall Protocol, in
+    its chamber or wherever 106 is); site lockdown.
   - TESTS: the task board. Pick a test, set its start time, book it.
   - PLAN: today's schedule, with staff gathering and running tests; stop a test.
   - STAFF: hire staff (MTF Epsilon-11 come in squads of four), payroll, the
@@ -156,7 +157,8 @@ pc/build_web.sh
 Black Circuit 3D, the first-person game (see docs/3DS_FIRST_PERSON_PLAN.md),
 for the 3DS and as a PC preview. You play a security guard: Circle Pad walks
 (B runs), the stylus, D-Pad or C-Stick looks, R fires the P90, L aims, Y
-reloads, X radios (guards as backup, or the MTF on a loose SCP near you), A
+reloads, X radios (guards as backup, the MTF on a loose SCP near you, or the
+Recall Protocol while SCP-106 is loose), A
 opens doors, START pauses on the map. Sound on the 3DS needs the DSP firmware
 dumped once (sdmc:/3ds/dspfirm.cdc, with the DSP1 tool); without it the game
 runs silent:
@@ -183,7 +185,7 @@ cc -std=c99 -O2 tests/test_core.c core/bc_core.c -o test_core && ./test_core
 ```
 
 ```bash
-cc -std=c99 -g -fsanitize=address,undefined tests/fuzz_app.c shared/bc_app.c core/bc_core.c -lm -o fuzz_app && ./fuzz_app
+cc -std=c99 -g -fsanitize=address,undefined tests/fuzz_app.c shared/bc_app.c shared/bc_scene.c shared/bc_render.c core/bc_core.c shared/generated/*.c -lm -o fuzz_app && ./fuzz_app
 ```
 
 Walk tests (collision, doors, every room of the site reached on foot, the

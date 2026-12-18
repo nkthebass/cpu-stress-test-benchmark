@@ -209,6 +209,55 @@ static void player_tests(void) {
     assert(raids[BC_ROLE_MTF] > raids[BC_ROLE_DIRECTOR] && raids[BC_ROLE_CI] == 0);
 }
 
+/* SCP-106's Recall Protocol: a lure is escorted to the chamber, goes on the PA every twenty minutes
+   until 106 comes, and the chamber seals with 106 inside. */
+static void recall_tests(void) {
+    static bc_state s;
+    int seed, done = 0, ticksAll = 0, worst = 0, escorted = 0, triesAll = 0;
+    for (seed = 0; seed < 30; seed++) {
+        int t, sawLure = 0, deaths;
+        bc_init(&s, 9100 + seed);
+        s.scp[BC_S106].state = BC_BREACHED;
+        s.scp[BC_S106].room = BC_R_OFFICES;
+        s.scp[BC_S106].next = 0;
+        assert(bc_order_ok(&s, BC_O_FEMUR, 0, 0));
+        assert(bc_order(&s, BC_O_FEMUR, 0, 0) && s.recall == BC_RECALL_GATHER);
+        assert(!bc_order_ok(&s, BC_O_FEMUR, 0, 0)); /* one at a time */
+        deaths = s.totalDeaths;
+        for (t = 0; t < 72 && s.scp[BC_S106].state == BC_BREACHED; t++) {
+            int i;
+            bc_tick(&s);
+            for (i = 0; i < BC_MAX_UNITS; i++)
+                if (s.unit[i].alive && s.unit[i].type == BC_U_DCLASS && s.unit[i].room == BC_R_CELL106) {
+                    sawLure = 1;
+                    escorted += s.unit[i].led || s.unit[i].escort >= 0 || s.recall != BC_RECALL_GATHER;
+                    break;
+                }
+            if (s.status == BC_DAY_OVER) bc_order(&s, BC_O_NEXTDAY, 0, 0);
+        }
+        if (s.scp[BC_S106].state == BC_CONTAINED) {
+            done++;
+            ticksAll += t;
+            triesAll += s.recallTries;
+            if (t > worst) worst = t;
+            assert(s.recall == BC_RECALL_OFF && s.totalDeaths > deaths && sawLure);
+            assert(!bc_order_ok(&s, BC_O_FEMUR, 0, 0)); /* nothing to recall */
+        }
+    }
+    printf("recall: SCP-106 recontained by the Recall Protocol %d/30, %.1f ticks on average (worst %d), %.1f PA broadcasts\n", done,
+           done ? (double)ticksAll / done : 0., worst, done ? (double)triesAll / done : 0.);
+    assert(done >= 27);
+    /* no D-Class free and none in the chamber: it cannot start */
+    bc_init(&s, 1);
+    s.scp[BC_S106].state = BC_BREACHED;
+    {
+        int i;
+        for (i = 0; i < BC_MAX_UNITS; i++)
+            if (s.unit[i].type == BC_U_DCLASS) s.unit[i].alive = 0;
+    }
+    assert(!bc_order_ok(&s, BC_O_FEMUR, 0, 0));
+}
+
 int main(int argc, char **argv) {
     int seeds = argc > 1 ? atoi(argv[1]) : 100, i, wins = 0, idleWins = 0, days = 0, deaths = 0, breaches = 0, tests = 0;
     int lostDay[BC_CAMPAIGN_DAYS + 2] = {0};
@@ -217,6 +266,7 @@ int main(int argc, char **argv) {
     security_tests();
     site_tests();
     player_tests();
+    recall_tests();
     for (i = 0; i < seeds; i++) {
         static bc_state s;
         wins += play(1000 + i, 0, &s);
