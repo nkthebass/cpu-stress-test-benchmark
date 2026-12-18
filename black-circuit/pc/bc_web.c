@@ -169,6 +169,28 @@ EXPORT(web_sound) int web_sound(int cue, int rate) {
     return bc_sound_render(cue, soundBuffer, (int)(sizeof soundBuffer / sizeof soundBuffer[0]), rate);
 }
 
+/* Pointer over the bottom screen: focus what is under it. Returns 1 over something clickable. */
+EXPORT(web_hover) int web_hover(int x, int y) {
+    int before = app.focus, i;
+    bc_app_hover(&app, x, y);
+    for (i = 0; i < app.itemCount; i++) {
+        const bc_item *it = &app.items[i];
+        if (x >= it->x && x < it->x + it->w && y >= it->y && y < it->y + it->h) return 1;
+    }
+    (void)before;
+    return 0;
+}
+
+/* Pointer over the top screen (x, y < 0 when it leaves). Returns 1 over something clickable. */
+EXPORT(web_top_hover) int web_top_hover(int x, int y) {
+    app.hoverRoom = x < 0 ? -1 : bc_app_top_room(&app, x, y, TW, TH);
+    if (app.mode == BC_MODE_PLAY && app.top == BC_TOP_CCTV) return 1;
+    return app.hoverRoom >= 0 || app.mode == BC_MODE_TITLE || app.mode == BC_MODE_SPLASH || app.mode == BC_MODE_PAUSE ||
+           app.mode == BC_MODE_REPORT;
+}
+
+EXPORT(web_top_click) void web_top_click(int x, int y) { bc_app_top_touch(&app, x, y, TW, TH); }
+
 /* Runs one frame. Returns the sound cue in bits 0-7 and 256 when the save should be written. */
 EXPORT(web_frame) int web_frame(int elapsedMs, unsigned down, unsigned held, int touchDown, int tx, int ty, int suspend) {
     bc_input in;

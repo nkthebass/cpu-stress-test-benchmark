@@ -90,6 +90,7 @@ typedef struct {
     int saveNeeded;              /* write the save file (the adapter clears it) */
     int haveSave, saveDay;       /* a campaign can be continued */
     int creditsScroll, logScroll, backMode;
+    int hoverRoom;               /* room under the pointer on the top map (PC), or -1 */
     int revision;                /* changes whenever either 2D screen may look different */
     uint32_t seed;
     uint8_t prevRoom[BC_MAX_UNITS]; /* unit rooms before the last tick, for movement on the map */
@@ -108,6 +109,12 @@ int bc_app_take_cue(bc_app *app);
 /* When saveNeeded is set, the adapter writes bc_app_save_size() bytes from bc_app_save_data(). */
 const void *bc_app_save_data(const bc_app *app);
 int bc_app_save_size(void);
+
+/* PC only: the pointer over the bottom screen focuses what is under it; a click on
+   the top screen picks a map room (again: its CCTV), leaves the CCTV, or starts. */
+void bc_app_hover(bc_app *app, int x, int y);
+void bc_app_top_touch(bc_app *app, int x, int y, int topW, int topH);
+int bc_app_top_room(const bc_app *app, int x, int y, int topW, int topH);
 
 /* Fraction of the current tick, for animation. */
 float bc_app_fraction(const bc_app *app);

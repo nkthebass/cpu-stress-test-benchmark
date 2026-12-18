@@ -397,6 +397,7 @@ void bc_app_init(bc_app *app, int bottomW, int bottomH, const void *save, int sa
     app->room = BC_R_CELL173;
     app->speed = 1;
     app->boardPick = -1;
+    app->hoverRoom = -1;
     set_mode(app, BC_MODE_SPLASH);
 }
 
@@ -716,6 +717,65 @@ int bc_app_top_view(const bc_app *app) {
     return -1;
 }
 
+void bc_app_hover(bc_app *app, int x, int y) {
+    int i;
+    for (i = 0; i < app->itemCount; i++) {
+        const bc_item *it = &app->items[i];
+        if (x >= it->x && x < it->x + it->w && y >= it->y && y < it->y + it->h) {
+            if (app->focus != i) {
+                app->focus = i;
+                app->revision++;
+            }
+            return;
+        }
+    }
+}
+
+static void map_geometry(int W, int H, int *mapX, int *mapY, int *tileW, int *tileH);
+
+void bc_app_top_touch(bc_app *app, int x, int y, int W, int H) {
+    int mapX, mapY, tileW, tileH, i;
+    switch (app->mode) {
+    case BC_MODE_SPLASH: set_mode(app, BC_MODE_TITLE); break;
+    case BC_MODE_TITLE: activate(app, app->haveSave ? BC_ITEM_CONTINUE : BC_ITEM_NEW); break;
+    case BC_MODE_PAUSE: set_mode(app, BC_MODE_PLAY); break;
+    case BC_MODE_REPORT: activate(app, BC_ITEM_NEXTDAY); break;
+    case BC_MODE_PLAY:
+        if (app->top == BC_TOP_CCTV) {
+            app->top = BC_TOP_MAP;
+            app->cue = BC_CUE_CLICK;
+            break;
+        }
+        map_geometry(W, H, &mapX, &mapY, &tileW, &tileH);
+        for (i = 0; i < BC_ROOMS; i++) {
+            int tx = mapX + BC_ROOM[i].x * tileW, ty = mapY + BC_ROOM[i].y * tileH;
+            if (x >= tx && x < tx + tileW && y >= ty && y < ty + tileH) {
+                if (app->room == i) app->top = BC_TOP_CCTV;
+                select_room(app, i);
+                app->cue = BC_CUE_CLICK;
+                app->tab = BC_TAB_SITE;
+                layout(app);
+                focus_id(app, BC_ITEM_ROOM + i);
+                break;
+            }
+        }
+        break;
+    default: break;
+    }
+    app->revision++;
+}
+
+int bc_app_top_room(const bc_app *app, int x, int y, int W, int H) {
+    int mapX, mapY, tileW, tileH, i;
+    if (app->mode != BC_MODE_PLAY || app->top != BC_TOP_MAP) return -1;
+    map_geometry(W, H, &mapX, &mapY, &tileW, &tileH);
+    for (i = 0; i < BC_ROOMS; i++) {
+        int tx = mapX + BC_ROOM[i].x * tileW, ty = mapY + BC_ROOM[i].y * tileH;
+        if (x >= tx && x < tx + tileW && y >= ty && y < ty + tileH) return i;
+    }
+    return -1;
+}
+
 /* ------------------------------------------------------------------ drawing helpers */
 
 static int text_shadow(bc_canvas *c, int x, int y, const char *text, uint16_t color, int scale) {
@@ -864,13 +924,23 @@ static uint16_t zone_color(int zone, int kind) {
     return kind == BC_K_CELL ? cell[zone] : base[zone];
 }
 
+/* Where the site map's tiles are on a top screen of W x H pixels. */
+static void map_geometry(int W, int H, int *mapX, int *mapY, int *tileW, int *tileH) {
+    int large = W >= 320, hh = large ? 24 : 20, fh = large ? 26 : 22;
+    *mapY = hh + 2;
+    *tileW = (W - 4) / BC_MAP_W;
+    *tileH = (H - hh - fh - 4) / BC_MAP_H;
+    *mapX = (W - *tileW * BC_MAP_W) / 2;
+}
+
 static void draw_map(bc_app *app, bc_canvas *c) {
     const bc_state *s = &app->game;
     int W = c->w, H = c->h, large = W >= 320, i, k;
-    int hh = large ? 24 : 20, fh = large ? 26 : 22;
-    int mapY = hh + 2, tileW = (W - 4) / BC_MAP_W, tileH = (H - hh - fh - 4) / BC_MAP_H, mapX = (W - tileW * BC_MAP_W) / 2;
-    int pitch = large ? 4 : 3, dot = large ? 3 : 2, cols = (tileW - 4) / pitch, slots[BC_ROOMS];
+    int hh = large ? 24 : 20, fh = large ? 26 : 22, mapX, mapY, tileW, tileH;
+    int pitch = large ? 4 : 3, dot = large ? 3 : 2, cols, slots[BC_ROOMS];
     float t = bc_app_fraction(app);
+    map_geometry(W, H, &mapX, &mapY, &tileW, &tileH);
+    cols = (tileW - 4) / pitch;
     char buf[96];
     int blink = (app->frame / 4) % 2;
 
@@ -932,6 +1002,7 @@ static void draw_map(bc_app *app, bc_canvas *c) {
         if (r->kind == BC_K_TESLA) codeColor = s->tesla[i] && s->power ? C_FOCUS : C_DIM;
         bc_text(c, x + 2, y + 2, ROOM_CODE[i], codeColor, 1);
         if (r->kind == BC_K_CHECK && s->locked[i]) bc_fill(c, x + w - 5, y + 2, 3, 4, C_ORANGE);
+        if (i == app->hoverRoom && i != app->room) bc_frame(c, x - 1, y - 1, w + 2, h + 2, C_TEXT, 1);
         if (i == app->room) {
             bc_frame(c, x - 1, y - 1, w + 2, h + 2, C_FOCUS, 1);
             if (blink) bc_frame(c, x - 2, y - 2, w + 4, h + 4, C_FOCUS, 1);

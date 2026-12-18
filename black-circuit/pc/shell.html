@@ -12,7 +12,8 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/
 main{display:flex;gap:24px;justify-content:center;align-items:flex-start;padding:18px;flex-wrap:wrap}
 .device{display:flex;flex-direction:column;align-items:center;gap:10px;background:#050706;border:1px solid var(--edge);border-radius:14px;padding:14px}
 canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges;background:#000;border:1px solid #222}
-#top{width:min(800px,92vw);aspect-ratio:400/240}
+#top{width:min(800px,92vw);aspect-ratio:400/240;touch-action:none}
+.click{cursor:pointer}
 #bottom{width:min(640px,73.6vw);aspect-ratio:320/240;cursor:pointer;touch-action:none}
 aside{max-width:300px;background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:14px 16px}
 h1{font-size:16px;margin:0 0 2px}
@@ -32,7 +33,7 @@ button{font:inherit;color:var(--text);background:#1b2520;border:1px solid var(--
   </div>
   <aside>
     <h1>Black Circuit: Site Director</h1>
-    <p>Run an SCP Foundation site for 30 days. The bottom screen is a touch screen: click it.</p>
+    <p>Run an SCP Foundation site for 30 days. Click rooms on the site map (click a room again for its camera, click the camera to go back), and click the console below it.</p>
     <h2>KEYS</h2>
     <table>
       <tr><td><kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd></td><td>move the cursor</td></tr>
@@ -110,12 +111,31 @@ function toBase64(bytes) {
   });
   addEventListener("keyup", e => { const k = KEYMAP[e.code]; if (k) held &= ~k; });
   addEventListener("blur", () => { held = 0; });
+  const topCanvas = document.getElementById("top");
+  const at = (canvas, e, w, h) => {
+    const r = canvas.getBoundingClientRect();
+    return [Math.floor((e.clientX - r.left) * w / r.width), Math.floor((e.clientY - r.top) * h / r.height)];
+  };
   bottomCanvas.addEventListener("pointerdown", e => {
-    const r = bottomCanvas.getBoundingClientRect();
-    touch = [Math.floor((e.clientX - r.left) * 320 / r.width), Math.floor((e.clientY - r.top) * 240 / r.height)];
+    touch = at(bottomCanvas, e, 320, 240);
     e.preventDefault();
     audio();
   });
+  bottomCanvas.addEventListener("pointermove", e => {
+    const [x, y] = at(bottomCanvas, e, 320, 240);
+    bottomCanvas.classList.toggle("click", !!w.web_hover(x, y));
+  });
+  let topClick = null;
+  topCanvas.addEventListener("pointerdown", e => {
+    topClick = at(topCanvas, e, 400, 240);
+    e.preventDefault();
+    audio();
+  });
+  topCanvas.addEventListener("pointermove", e => {
+    const [x, y] = at(topCanvas, e, 400, 240);
+    topCanvas.classList.toggle("click", !!w.web_top_hover(x, y));
+  });
+  topCanvas.addEventListener("pointerleave", () => { w.web_top_hover(-1, -1); topCanvas.classList.remove("click"); });
 
   // audio: cues are rendered by the shared C code
   let ctx = null;
@@ -141,6 +161,7 @@ function toBase64(bytes) {
   function frame(now) {
     const elapsed = Math.min(250, Math.max(0, Math.round(now - last)));
     last = now;
+    if (topClick) { w.web_top_click(topClick[0], topClick[1]); topClick = null; }
     const t = touch || [0, 0];
     const result = w.web_frame(elapsed, down, held, touch ? 1 : 0, t[0], t[1], hidden);
     down = 0; touch = null; hidden = 0;

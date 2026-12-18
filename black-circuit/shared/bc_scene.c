@@ -58,7 +58,7 @@ int bc_scene_actors(const bc_state *s, int room, const uint8_t *prevRoom, int fr
                     scp == BC_S939 ? BC_MODEL_HOUND : -1;
         bc_actor *a;
         if (model < 0 || c->room != room || c->state == BC_MISSING) continue;
-        if (c->state == BC_CONTAINED && scp == BC_S106 && (frame / 40) % 3) continue; /* rarely seen in its chamber */
+        if (c->state == BC_CONTAINED && scp == BC_S106) continue; /* sealed inside the chamber cylinder: only seen once loose */
         a = add(&l, model, spot[0] + (l.n ? .9f : 0), spot[1] - (l.n ? .6f : 0), -.2f);
         if (!a) break;
         if (c->state == BC_BREACHED) {
