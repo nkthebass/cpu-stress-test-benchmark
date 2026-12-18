@@ -161,6 +161,13 @@ docker run --rm -v "$PWD":/src -w /src/3ds_fp devkitpro/devkitarm make
 pc/build_3d.sh
 ```
 
+An installable .cia of Black Circuit 3D (after the 3DS build above; needs
+makerom from Project_CTR and bannertool):
+
+```bash
+3ds_fp/make_cia.sh
+```
+
 Tests:
 
 ```bash
