@@ -93,9 +93,11 @@ game.
 - **Upkeep.** The enclosure is cleaned every 2 days ("bi-weekly"): three
   people go in, one cleans, two watch **[Wiki]**. Scraping from an empty cell
   is normal **[Wiki]**.
-- **Gives.** A cleaning job that needs exactly that crew:
-  - Fewer than three, or nobody watching, means 173 kills someone and can
-    get out.
+- **Gives.** A cleaning job that needs exactly that crew. In practice the
+  three in the cell are D-Class (they are the ones in direct danger), with a
+  guard covering them from the door:
+  - Fewer than three in the cell, so nobody watching while one moves, means
+    173 kills someone and can get out.
   - Skipping the job wears the cell down (integrity, as now).
   - In 3D the player can be one of the watchers, with the blink meter.
 - **Breach.** It kills by "snapping the neck at the base of the skull."
@@ -416,8 +418,10 @@ Each step is playable on its own:
    - **Containment specialists**: a new hire ($80K, pay 10 a day, three on
      staff at the start) in hazmat suits. Jobs for 049, 106, 939, 008 and 035
      need them; SCP-008 contamination doesn't take them.
-   - The rules that bite: 173's cleaning is aborted if fewer than two guards
-     are watching, 173 kills someone in the cell and gets out half the time;
+   - The rules that bite: 173's cleaning (three D-Class, a guard covering
+     them; was one D-Class and two guards until step 5) is aborted when
+     anyone is lost, and with fewer than three left in the cell 173 kills
+     someone and gets out half the time;
      a botched 939 rotation takes a specialist ("pulse monitors flat") and the
      breach declares itself.
    - With no Director (the 3D game), Containment books the jobs due that day,
@@ -445,7 +449,7 @@ Each step is playable on its own:
      result (OK 9-4, NO 5-8). A test that is booked and never runs goes back
      on the board, approval kept.
    - Staffing rules are now in the test data and checked by the tests: three
-     people in 173's cell with two guards, a guard at every 914 test, two
+     people in 173's cell with a guard, a guard at every 914 test, two
      armed guards at 049 and 939 tests, and a specialist to sedate 939.
    - Tests: 135 of 200 bot campaigns won (the bot files Keter requests in
      the morning and skips forbidden ones).
@@ -453,7 +457,37 @@ Each step is playable on its own:
    - Not yet: approval costs for D-Class in 914, a log of past requests, and
      Class E for staff exposed in a test (step 6).
 5. **Keycards and clearance** (in 3D, door levels; in the director game,
-   who can be sent where).
+   who can be sent where). **Done.**
+   - `bc_room_level()`: offices and the D-Class cells 1; labs, test rooms,
+     servers, electrical, storage, Safe and Euclid cells 2; Keter chambers,
+     the 008 lab and the armories 3; the Director's office and the warheads
+     4. Halls, checkpoints, gates, cafeteria and Medical Bay are open.
+   - Cards (`bc_clearance()`): researchers and specialists 2, guards 3, MTF
+     teams 4 (a commander's card), D-Class none. The 939 staff's Level 4 and
+     the 008 file's Level 4 are left out: every 939 crew would need MTF.
+   - The Director's office moved off the Entrance Zone corridor (it swapped
+     places with Electrical) so that a Level 4 door doesn't cut the zone in
+     two. Both Level 4 rooms are dead ends now.
+   - Director game: SEND only to rooms the card opens (`bc_may_post()`; the
+     button says "need L3"); D-Class go where a guard takes them. A test
+     crew goes in on its senior card (`bc_test_card()` >= `bc_test_level()`
+     for every test, checked by the tests), so the 106 chamber review and the
+     008 seal inspection take a guard, and every 914 test has a Level 3
+     (its article). Doors govern postings, not walking through, and alarms
+     open every door to the response. A CI mole only goes for a cell its card
+     opens (researchers can't reach the Keter chambers); CI raids stop a tick
+     to blow a Level 3 chamber door. The STAFF tab shows each card and the
+     room panel each door's level.
+   - 3D game: the player carries the role's card (`BC_ROLE[].card`; the guard
+     is Level 3). A door's level is the room on its far side, leaving needs no
+     card, and someone with a high enough card in the room badges you
+     through. Level 4 doors say "LEVEL 4 CARD REQUIRED" and show orange on
+     the pause map.
+   - With it, from playtesting: 173's cleaning crew became three D-Class and
+     one guard covering them.
+   - Tests: 129 of 200 bot campaigns won (the cleaning crew uses more
+     D-Class), the idle Director still loses all 200.
+   - Not yet: cards found on bodies, stolen cards, and the O5's Level 5.
 6. **Class E, quarantine and psych checks** (012, 035, exposures).
 7. **008 by the documents**: the slower infection clock, incineration,
    Beta-7.

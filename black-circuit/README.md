@@ -42,11 +42,11 @@ documents ask for (see docs/SITE_OPERATIONS.md):
 
 | SCP | Job | Every | Crew |
 |-----|-----|-------|------|
-| SCP-173 | Cell cleaning, 3-person rule | 2 days | a D-Class cleans, two guards watch. If a watcher is lost mid-job it is aborted, 173 kills someone in the cell and may get out |
+| SCP-173 | Cell cleaning, 3-person rule | 2 days | three D-Class go in (one cleans, two watch it), a guard covers them from the door. Anyone lost mid-job aborts it; down to two in the cell, 173 kills someone and may get out |
 | SCP-049 | Carcass delivery | 2 days | a specialist, two guards |
-| SCP-106 | Chamber review | 6 days, and after any breach | a researcher, a specialist |
+| SCP-106 | Chamber review | 6 days, and after any breach | a researcher, a specialist, a guard (Level 3 door) |
 | SCP-939 | Cell rotation 1163-A/B | 2 days | two specialists, two guards. A botched move takes a specialist (pulse monitors flat) and declares the breach |
-| SCP-008 | Seal inspection | 2 days | a researcher, a specialist |
+| SCP-008 | Seal inspection | 2 days | a researcher, a specialist, a guard (Level 3 door) |
 | SCP-914 | Machine upkeep | 5 days | a researcher |
 | SCP-079 | Isolation check | daily | a researcher |
 | SCP-035 | Glass case replacement | 2 days | a specialist, two guards |
@@ -58,6 +58,25 @@ back on the board. Containment specialists (hired on the STAFF tab, $80K,
 purple on the map) work in hazmat suits: the Keter and SCP-008 jobs need
 them, and SCP-008 contamination doesn't take them. Every death and
 breach costs reputation; at zero the O5 Council relieves you.
+
+## Keycards
+
+Every room's door has a keycard level, shown by the room's name on the SITE
+tab (L1-L4): offices and the D-Class cells 1; labs, test rooms, servers,
+electrical, storage and the Safe and Euclid cells 2; the Keter chambers (106,
+939, 035), SCP-008's biohazard lab and the armories (Security, Surveillance,
+MTF Barracks) 3; the Director's office and the warheads 4. Halls,
+checkpoints, gates, the cafeteria and the Medical Bay are open.
+
+Researchers and containment specialists carry Level 2, guards 3, MTF teams 4
+(a commander's card). D-Class carry none: they go where a guard takes them.
+You can only post staff where their card opens (the SITE buttons say "need
+L3" when it doesn't). A test crew goes in on its senior member's card, so the
+106 and 008 upkeep jobs take a guard along, and every SCP-914 test has a Level
+3 card, as its article asks. Doors decide who works in a room, not who walks
+through it, and an alarm opens every door to the response team. A CI mole can
+only sabotage a cell its card opens, and a CI raid stops for a tick to blow a
+Level 3 chamber door. The STAFF tab shows each kind's card.
 
 ## Security and recontainment
 
@@ -124,8 +143,8 @@ breach costs reputation; at zero the O5 Council relieves you.
     pocket dimension) are O5 ONLY: 9 of 13 votes, and a grant costs 5
     reputation. The votes lean on your reputation. A booked test that never
     runs goes back on the board, approval kept. Each test's crew follows its
-    object's rules (three in 173's cell with two watching, a guard at every
-    914 test, two armed guards and a specialist's sedation for 939).
+    object's rules (three in 173's cell, a guard covering them, a guard at
+    every 914 test, two armed guards and a specialist's sedation for 939).
   - PLAN: today's schedule, with staff gathering and running tests; stop a test.
   - STAFF: hire staff (MTF Epsilon-11 come in squads of four; containment
     specialists one at a time), payroll, the integrity of every SCP (! when
@@ -199,7 +218,10 @@ for the 3DS and as a PC preview. You play a security guard: Circle Pad walks
 (B runs), the stylus, D-Pad or C-Stick looks, R fires the P90, L aims, Y
 reloads, X radios (guards as backup, the MTF on a loose SCP near you, or the
 Recall Protocol while SCP-106 is loose), A
-opens doors (your card opens a checkpoint sealed by an alert), START pauses on
+opens doors (your card opens a checkpoint sealed by an alert). Your keycard is
+Level 3: it opens everything but the Level 4 doors of the Director's office and
+the warheads ("LEVEL 4 CARD REQUIRED"; on the pause map they show orange),
+unless someone with a Level 4 card is in the room to badge you through. START pauses on
 the map. The site's alert level sits by the clock, and the PA, alarm and siren
 announce every change. Containment books the day's upkeep jobs itself, so
 crews (with specialists in yellow hazmat suits) work the cells during your
@@ -270,7 +292,7 @@ python3 tools/import_models.py /path/to/SCP-Containment-Breach
 
 ## Verification
 
-- A scripted director wins 163 of 200 thirty-day campaigns; an idle director
+- A scripted director wins 129 of 200 thirty-day campaigns; an idle director
   loses every one. Replays of the same seed and orders are identical.
 - The UI fuzzer drives both screen sizes through 300,000 random frames
   under AddressSanitizer and UBSan without errors.

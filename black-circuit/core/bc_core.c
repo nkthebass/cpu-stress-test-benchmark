@@ -11,7 +11,7 @@ const bc_room_info BC_ROOM[BC_ROOMS] = {
     {"Gate A", "gatea", BC_EZ, BC_K_GATE, -1, 0, 0, 5},
     {"EZ Hallway", "room2z3", BC_EZ, BC_K_HALL, -1, 1, 0, 8},
     {"Offices", "room2offices", BC_EZ, BC_K_OFFICE, -1, 2, 0, 2},
-    {"Director", "room2poffices", BC_EZ, BC_K_DIRECTOR, -1, 3, 0, 2},
+    {"Director", "room2poffices", BC_EZ, BC_K_DIRECTOR, -1, 4, 1, 2},
     {"Cafeteria", "room2cafeteria", BC_EZ, BC_K_CAFE, -1, 4, 0, 7},
     {"EZ Junction", "room4z3", BC_EZ, BC_K_HALL, -1, 5, 0, 1},
     {"Medical Bay", "medibay", BC_EZ, BC_K_MEDICAL, -1, 6, 0, 7},
@@ -20,7 +20,7 @@ const bc_room_info BC_ROOM[BC_ROOMS] = {
     {"EZ Tesla", "room2tesla", BC_EZ, BC_K_TESLA, -1, 1, 1, 3},
     {"Server Farm", "room3servers", BC_EZ, BC_K_SERVER, -1, 2, 1, 2},
     {"SCP-079", "room079", BC_EZ, BC_K_CELL, BC_S079, 3, 1, 2},
-    {"Electrical", "room2ccont", BC_EZ, BC_K_POWER, -1, 4, 1, 2},
+    {"Electrical", "room2ccont", BC_EZ, BC_K_POWER, -1, 3, 0, 2},
     {"EZ Checkpoint", "checkpoint2", BC_EZ, BC_K_CHECK, -1, 5, 1, 1},
     {"Security", "room2sroom", BC_EZ, BC_K_SECURITY, -1, 6, 1, 2},
     {"SCP-106", "room106", BC_HCZ, BC_K_CELL, BC_S106, 1, 2, 9},
@@ -52,10 +52,10 @@ const bc_room_info BC_ROOM[BC_ROOMS] = {
 
 static const uint8_t LINKS[][2] = {
     /* Entrance Zone */
-    {BC_R_GATEA, BC_R_EZHALL}, {BC_R_EZHALL, BC_R_OFFICES}, {BC_R_OFFICES, BC_R_DIRECTOR},
-    {BC_R_DIRECTOR, BC_R_CAFE}, {BC_R_CAFE, BC_R_EZJUNC}, {BC_R_EZJUNC, BC_R_MEDBAY}, {BC_R_MEDBAY, BC_R_GATEB},
+    {BC_R_GATEA, BC_R_EZHALL}, {BC_R_EZHALL, BC_R_OFFICES}, {BC_R_OFFICES, BC_R_ELEC},
+    {BC_R_ELEC, BC_R_CAFE}, {BC_R_CAFE, BC_R_EZJUNC}, {BC_R_EZJUNC, BC_R_MEDBAY}, {BC_R_MEDBAY, BC_R_GATEB},
     {BC_R_GATEA, BC_R_BARRACKS}, {BC_R_EZHALL, BC_R_EZTESLA}, {BC_R_EZTESLA, BC_R_SERVERS},
-    {BC_R_SERVERS, BC_R_SCP079}, {BC_R_CAFE, BC_R_ELEC}, {BC_R_EZJUNC, BC_R_CHECKEZ}, {BC_R_MEDBAY, BC_R_SECURITY},
+    {BC_R_SERVERS, BC_R_SCP079}, {BC_R_CAFE, BC_R_DIRECTOR}, {BC_R_EZJUNC, BC_R_CHECKEZ}, {BC_R_MEDBAY, BC_R_SECURITY},
     /* Heavy Containment */
     {BC_R_CHECKEZ, BC_R_HCZJUNC}, {BC_R_CELL106, BC_R_TUNNEL}, {BC_R_TUNNEL, BC_R_HCZTESLA},
     {BC_R_HCZTESLA, BC_R_HCZHALL}, {BC_R_HCZHALL, BC_R_HCZJUNC}, {BC_R_HCZJUNC, BC_R_LAB008},
@@ -87,18 +87,18 @@ const bc_test_info BC_TEST[] = {
     /* scp, name, {D, R, G, MTF, specialists}, ticks, place, risk, lethal, research, funds, integrity, maintenance,
        forbidden.
        One upkeep job per object (maintenance 1), with the crew its documents ask for. */
-    {BC_S173, "Cell cleaning, 3-person rule", {1, 0, 2, 0, 0}, 4, CELL, 2, 5, 2, 0, 50, 1, 0},
+    {BC_S173, "Cell cleaning, 3-person rule", {3, 0, 1, 0, 0}, 4, CELL, 2, 5, 2, 0, 50, 1, 0},
     {BC_S173, "Blink interval study", {2, 1, 2, 0, 0}, 5, CELL, 10, 25, 14, 10, -6, 0, 0},
     {BC_S173, "Movement speed trial", {2, 2, 2, 0, 0}, 6, BC_R_LCZTEST, 18, 35, 22, 15, -10, 0, 0},
     {BC_S049, "Carcass delivery", {0, 0, 2, 0, 1}, 2, CELL, 1, 0, 1, 0, 45, 1, 0},
     {BC_S049, "Interview SCP-049", {0, 1, 2, 0, 0}, 4, CELL, 5, 0, 12, 5, -4, 0, 0},
     {BC_S049, "Cure procedure", {1, 2, 2, 0, 0}, 6, CELL, 14, 80, 24, 20, -8, 0, 1},
-    {BC_S106, "Chamber review", {0, 1, 0, 0, 1}, 3, CELL, 2, 0, 2, 0, 45, 1, 0},
+    {BC_S106, "Chamber review", {0, 1, 1, 0, 1}, 3, CELL, 2, 0, 2, 0, 45, 1, 0},
     {BC_S106, "Pocket dimension probe", {2, 2, 0, 1, 0}, 6, CELL, 20, 70, 30, 25, -12, 0, 1},
     {BC_S939, "Cell rotation 1163-A/B", {0, 0, 2, 0, 2}, 4, CELL, 3, 0, 2, 0, 50, 1, 0},
     {BC_S939, "Vocal mimicry recording", {0, 2, 2, 0, 1}, 5, CELL, 10, 0, 16, 10, -6, 0, 0},
     {BC_S939, "Amnestic exhalation test", {2, 2, 2, 0, 1}, 6, CELL, 16, 40, 26, 20, -10, 0, 0},
-    {BC_S008, "Seal inspection", {0, 1, 0, 0, 1}, 3, CELL, 1, 0, 2, 0, 40, 1, 0},
+    {BC_S008, "Seal inspection", {0, 1, 1, 0, 1}, 3, CELL, 1, 0, 2, 0, 40, 1, 0},
     {BC_S008, "Sample analysis", {0, 2, 1, 0, 0}, 5, CELL, 7, 0, 18, 12, -5, 0, 0},
     {BC_S008, "Exposure trial", {1, 2, 0, 2, 0}, 6, BC_R_HCZTEST, 18, 100, 32, 30, -12, 0, 0},
     {BC_S914, "Fine: keycard refinement", {0, 1, 1, 0, 0}, 3, CELL, 0, 0, 8, 25, 0, 0, 0},
@@ -114,13 +114,13 @@ const bc_test_info BC_TEST[] = {
 const int BC_TEST_COUNT = (int)(sizeof BC_TEST / sizeof BC_TEST[0]);
 
 const bc_role_info BC_ROLE[BC_ROLES] = {
-    /* name, unit, start, tests, riots, breaches, raids */
-    {"Site Director", BC_U_RESEARCHER, BC_R_DIRECTOR, 100, 100, 100, 100},
-    {"D-Class", BC_U_DCLASS, BC_R_DCELLS, 150, 250, 100, 80},
-    {"Researcher", BC_U_RESEARCHER, BC_R_OFFICES, 160, 80, 110, 80},
-    {"Security", BC_U_GUARD, BC_R_SECURITY, 120, 180, 140, 100},
-    {"MTF Epsilon-11", BC_U_MTF, BC_R_BARRACKS, 80, 60, 220, 200},
-    {"Chaos Insurgency", BC_U_CI, BC_R_GATEA, 100, 100, 100, 0}, /* the raid is yours */
+    /* name, unit, start, tests, riots, breaches, raids, keycard */
+    {"Site Director", BC_U_RESEARCHER, BC_R_DIRECTOR, 100, 100, 100, 100, 4},
+    {"D-Class", BC_U_DCLASS, BC_R_DCELLS, 150, 250, 100, 80, 0},
+    {"Researcher", BC_U_RESEARCHER, BC_R_OFFICES, 160, 80, 110, 80, 2},
+    {"Security", BC_U_GUARD, BC_R_SECURITY, 120, 180, 140, 100, 3},
+    {"MTF Epsilon-11", BC_U_MTF, BC_R_BARRACKS, 80, 60, 220, 200, 4},
+    {"Chaos Insurgency", BC_U_CI, BC_R_GATEA, 100, 100, 100, 0, 3}, /* the raid is yours; a stolen card */
 };
 
 /* Patrol routes (waypoints; people walk the shortest open path between them). 1-2 guards, 3-4 researchers. */
@@ -128,13 +128,16 @@ const bc_role_info BC_ROLE[BC_ROLES] = {
 static const uint8_t ROUTE[4][WAYPOINTS] = {
     {BC_R_DCELLS, BC_R_LCZHALL, BC_R_LCZTESLA, BC_R_LCZJUNC, BC_R_LCZTEST, BC_R_LCZJUNC, BC_R_LCZHALL2, BC_R_SURVEIL},
     {BC_R_EZJUNC, BC_R_CHECKEZ, BC_R_HCZJUNC, BC_R_HCZHALL, BC_R_HCZTESLA, BC_R_PIPES, BC_R_CHECKLCZ, BC_R_EZHALL},
-    {BC_R_OFFICES, BC_R_SERVERS, BC_R_EZHALL, BC_R_CAFE, BC_R_ELEC, BC_R_MEDBAY, BC_R_EZJUNC, BC_R_DIRECTOR},
+    {BC_R_OFFICES, BC_R_SERVERS, BC_R_EZHALL, BC_R_ELEC, BC_R_CAFE, BC_R_MEDBAY, BC_R_EZJUNC, BC_R_CAFE},
     {BC_R_LCZJUNC, BC_R_LCZTEST, BC_R_ARCHIVE, BC_R_LCZTEST, BC_R_LCZTESLA, BC_R_CELL914, BC_R_SCPSTORE, BC_R_LCZHALL2},
 };
 
 static const uint8_t HP[BC_UNIT_TYPES] = {1, 1, 2, 3, 1, 3, 2};
 static const uint8_t HOME[BC_UNIT_TYPES] = {BC_R_DCELLS, BC_R_OFFICES, BC_R_SECURITY, BC_R_BARRACKS, BC_R_OFFICES, BC_R_GATEA, BC_R_LAB008};
 static const int PAY[BC_UNIT_TYPES] = {2, 8, 6, 12, 10, 0, 0};
+/* Keycards (docs/SITE_OPERATIONS.md, section 1): researchers and containment specialists 2, security 3,
+   MTF teams 4 (they come with a commander's card), CI agents a stolen 3. D-Class carry none. */
+static const uint8_t CARD[BC_UNIT_TYPES] = {0, 2, 3, 4, 2, 3, 0};
 /* Integrity an overdue upkeep job costs each day, by class: Safe small, Euclid steady, Keter heavy. */
 static const uint8_t OVERDUE[3] = {5, 10, 18};
 
@@ -167,6 +170,44 @@ static int is_hostile(const bc_unit *u) {
     return u->alive && u->state != BC_ST_ARRIVING && (u->type == BC_U_CI || u->type == BC_U_INSTANCE || u->state == BC_ST_HOSTILE);
 }
 static int is_staff(int type) { return type == BC_U_RESEARCHER || type == BC_U_GUARD || type == BC_U_MTF || type == BC_U_SPECIALIST; }
+/* ------------------------------------------------------------------ keycards */
+int bc_room_level(int room) {
+    const bc_room_info *r;
+    if (room < 0 || room >= BC_ROOMS) return 0;
+    r = &BC_ROOM[room];
+    switch (r->kind) {
+    case BC_K_DIRECTOR: case BC_K_WARHEAD: return 4;
+    case BC_K_SECURITY: case BC_K_BARRACKS: return 3; /* the armories */
+    case BC_K_CELL: return BC_SCP[(int)r->scp].objectClass == BC_KETER || r->scp == BC_S008 ? 3 : 2;
+    case BC_K_TEST: case BC_K_SERVER: case BC_K_POWER: case BC_K_STORAGE: return 2;
+    case BC_K_OFFICE: case BC_K_DCELLS: return 1;
+    default: return 0; /* halls, tesla gates, checkpoints (they have their own locks), gates, cafeteria, medical */
+    }
+}
+
+int bc_clearance(int type) { return type >= 0 && type < BC_UNIT_TYPES ? CARD[type] : 0; }
+
+int bc_may_post(int type, int room) {
+    if (type < 0 || type >= BC_UNIT_TYPES || room < 0 || room >= BC_ROOMS) return 0;
+    if (room == HOME[type]) return 1;
+    if (type == BC_U_DCLASS) return bc_room_level(room) <= CARD[BC_U_GUARD]; /* where a guard takes them */
+    return CARD[type] >= bc_room_level(room);
+}
+
+int bc_test_level(int test) {
+    int level = bc_room_level(bc_test_room(test));
+    /* SCP-914's article: whoever runs it is Level 3, or supervised by a Level 3 */
+    if (BC_TEST[test].scp == BC_S914 && !BC_TEST[test].maintenance && level < 3) level = 3;
+    return level;
+}
+
+int bc_test_card(int test) {
+    int k, card = 0;
+    for (k = 0; k < BC_CREW; k++)
+        if (BC_TEST[test].need[k] && CARD[k] > card) card = CARD[k];
+    return card;
+}
+
 static int is_armed(const bc_unit *u) { return is_human(u) && !is_hostile(u) && (u->type == BC_U_GUARD || u->type == BC_U_MTF); }
 /* percent of a chance, by the role's odds (BC_ROLE[].riots etc.) */
 static int odds(int chance, int weight) { return chance * weight / 100; }
@@ -658,6 +699,14 @@ static int tesla_live(const bc_state *s, int room) {
     return s->power && s->tesla[room] && BC_ROOM[room].kind == BC_K_TESLA && s->scp[BC_S079].state != BC_BREACHED;
 }
 
+/* the first CI agent in a room speaks for the team */
+static int first_ci(const bc_state *s, const bc_unit *u) {
+    int i;
+    for (i = 0; i < BC_MAX_UNITS; i++)
+        if (s->unit[i].alive && s->unit[i].type == BC_U_CI && s->unit[i].room == u->room) return &s->unit[i] == u;
+    return 0;
+}
+
 static void move_unit(bc_state *s, bc_unit *u) {
     int ci = u->type == BC_U_CI, next;
     if (u->room == u->dest) return;
@@ -670,6 +719,13 @@ static void move_unit(bc_state *s, bc_unit *u) {
         s->locked[door] = 0;
         u->wait = 0;
         say(s, BC_TONE_ALERT, BC_CUE_NONE, "Chaos Insurgency breached %s.", BC_ROOM[door].name);
+    } else if (ci && next == u->dest && bc_room_level(next) >= 3 && BC_ROOM[next].scp >= 0) {
+        /* a Level 3 chamber door: their stolen card is flagged, so they set charges (one tick to hold them) */
+        if (++u->wait < 2) {
+            if (first_ci(s, u)) say(s, BC_TONE_ALERT, BC_CUE_NONE, "CI setting charges on the %s door!", BC_ROOM[next].name);
+            return;
+        }
+        u->wait = 0;
     }
     u->room = (uint8_t)next;
     if (is_hostile(u) && tesla_live(s, next)) {
@@ -1240,8 +1296,11 @@ static void run_schedule(bc_state *s) {
             for (k = 0; k < BC_CREW; k++)
                 if (claimed(s, slot, k, 1) < info->need[k]) ok = 0;
             if (!ok) {
-                /* SCP-173's three-person rule: with fewer than two watching, it moves */
-                int watchless = t->room == BC_R_CELL173 && claimed(s, slot, BC_U_GUARD, 1) < 2;
+                /* SCP-173's three-person rule: three in the cell, one working while two watch it. Down to two
+                   (nobody left to watch while one moves or blinks), it moves. */
+                int present = 0, watchless;
+                for (k = 0; k < BC_CREW; k++) present += claimed(s, slot, k, 1);
+                watchless = t->room == BC_R_CELL173 && present < 3;
                 s->reputation -= 1;
                 say(s, BC_TONE_ALERT, BC_CUE_NONE, "%s aborted%s.", info->name, watchless ? ": nobody watching SCP-173" : "");
                 if (watchless) {
@@ -1292,9 +1351,15 @@ static void moles(bc_state *s) {
         bc_unit *u = &s->unit[i];
         if (!u->alive || !u->mole) continue;
         if (u->mole == 1 && u->state == BC_ST_IDLE && rnd(s, 100) < 3) {
+            /* a mole goes for a cell its card opens: a researcher's Level 2 won't open the Keter chambers */
             static const uint8_t cells[] = {BC_R_CELL173, BC_R_CELL049, BC_R_STORAGE939, BC_R_LAB008, BC_R_CELL106, BC_R_CELL035};
+            uint8_t open[sizeof cells];
+            int k, n = 0;
+            for (k = 0; k < (int)sizeof cells; k++)
+                if (bc_room_level(cells[k]) <= CARD[u->type]) open[n++] = cells[k];
+            if (!n) continue;
             u->mole = 2;
-            u->goal = cells[rnd(s, (int)sizeof cells)];
+            u->goal = open[rnd(s, n)];
             u->dest = u->goal;
             u->state = BC_ST_MOVING;
         } else if (u->mole == 2 && u->room == u->goal) {
@@ -1802,7 +1867,7 @@ int bc_order_ok(const bc_state *s, int order, int a, int b) {
     if (s->status != BC_RUNNING) return 0;
     switch (order) {
     case BC_O_SEND:
-        if (a < 0 || a > BC_U_SPECIALIST || b < 0 || b >= BC_ROOMS) return 0;
+        if (a < 0 || a > BC_U_SPECIALIST || b < 0 || b >= BC_ROOMS || !bc_may_post(a, b)) return 0;
         for (i = 0; i < BC_MAX_UNITS; i++)
             if (s->unit[i].type == a && available(&s->unit[i]) && s->unit[i].room != b) return 1;
         return 0;

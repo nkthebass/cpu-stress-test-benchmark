@@ -314,6 +314,33 @@ int main(int argc, char **argv) {
         assert(g.sim.alert == BC_ALERT_GREEN && !g.sim.locked[BC_R_CHECKLCZ] && !g.sim.locked[BC_R_CHECKEZ]);
     }
 
+    /* keycards: the guard's Level 3 card opens SCP-106's chamber but not the warheads (Level 4) */
+    {
+        static const uint8_t at[2][2] = {{BC_R_PIPES, BC_R_WARHEAD}, {BC_R_TUNNEL, BC_R_CELL106}};
+        int k, d, i;
+        assert(BC_ROLE[g.sim.role].card == 3);
+        for (k = 0; k < 2; k++) {
+            const bc_tile *t = &g.site.tile[at[k][0]];
+            for (d = 0; d < g.site.doorCount; d++)
+                if ((g.site.door[d].a == at[k][0] && g.site.door[d].b == at[k][1]) || (g.site.door[d].b == at[k][0] && g.site.door[d].a == at[k][1])) break;
+            assert(d < g.site.doorCount && !g.site.door[d].sealed);
+            for (i = 0; i < BC_MAX_UNITS; i++) /* nobody about to badge the guard through */
+                if (g.sim.unit[i].alive && !g.sim.unit[i].you && g.sim.unit[i].room == at[k][0]) g.sim.unit[i].room = BC_R_GATEB;
+            g.site.door[d].target = 0;
+            g.site.door[d].open = 0;
+            g.walker.room = at[k][0];
+            g.walker.x = t->cx + (g.site.door[d].x - t->cx) * .6f;
+            g.walker.z = t->cz + (g.site.door[d].z - t->cz) * .6f;
+            g.walker.yaw = atan2f(g.site.door[d].x - g.walker.x, -(g.site.door[d].z - g.walker.z));
+            g.messageMs = 0;
+            frame(0, 0);
+            assert(g.door == d);
+            frame(BC_KEY_A, 0);
+            printf("fp: A at the %s door: %s\n", BC_ROOM[at[k][1]].name, g.site.door[d].target ? "opens" : g.message);
+            assert(k ? g.site.door[d].target == 1 : (!g.site.door[d].target && strstr(g.message, "LEVEL 4")));
+        }
+    }
+
     /* SCP-173: held while watched, deadly when not */
     {
         bc_body *b = &g.life.scp[BC_S173];

@@ -493,6 +493,13 @@ int bc_door_locked(const bc_site *site, const bc_state *s, int door) {
     return s && door_lock(site, s, door) != BC_LOCK_OPEN && !bc_door_card(site, s, door);
 }
 
+int bc_door_level(const bc_site *site, int door, int from) {
+    const bc_door *d;
+    if (door < 0 || door >= site->doorCount) return 0;
+    d = &site->door[door];
+    return bc_room_level(d->a == from ? d->b : d->a);
+}
+
 int bc_door_toggle(bc_site *site, const bc_state *s, int door) {
     bc_door *d;
     if (door < 0 || door >= site->doorCount || bc_door_locked(site, s, door)) return 0;

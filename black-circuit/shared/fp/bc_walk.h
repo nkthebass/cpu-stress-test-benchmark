@@ -103,6 +103,9 @@ int bc_site_room_at(const bc_site *site, float x, float z); /* walkable room und
 int bc_door_locked(const bc_site *site, const bc_state *s, int door);
 /* A checkpoint door shut by an alert lockdown: a staff card opens it (0 while SCP-079 is loose). */
 int bc_door_card(const bc_site *site, const bc_state *s, int door);
+/* Keycard level a door needs, going from room `from` through it: the level of the room on the far side
+   (bc_room_level; leaving a room needs no card). */
+int bc_door_level(const bc_site *site, int door, int from);
 /* Open or shut a door; returns 0 if it is locked. */
 int bc_door_toggle(bc_site *site, const bc_state *s, int door);
 void bc_site_update(bc_site *site, const bc_state *s, float seconds); /* door animation */

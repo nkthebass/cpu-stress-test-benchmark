@@ -35,6 +35,20 @@ static void say(bc_fp *g, const char *text) {
     g->messageMs = 2600;
 }
 
+/* Is the player's card too low for this door (from the room they stand in)? Someone in the room whose
+   card does open it badges them through, as D-Class are taken where they go. */
+static int card_short(const bc_fp *g, int door) {
+    int level = bc_door_level(&g->site, door, g->walker.room), i;
+    if (level <= BC_ROLE[g->sim.role].card) return 0;
+    for (i = 0; i < BC_MAX_UNITS; i++) {
+        const bc_unit *u = &g->sim.unit[i];
+        if (u->alive && !u->you && u->state != BC_ST_HOSTILE && u->type < BC_CREW && u->room == g->walker.room &&
+            bc_clearance(u->type) >= level)
+            return 0;
+    }
+    return 1;
+}
+
 static float frand(bc_fp *g) {
     g->rng = g->rng * 1664525u + 1013904223u;
     return (g->rng >> 8) / 16777216.f;
@@ -665,12 +679,17 @@ static void play(bc_fp *g, const bc_fp_input *in, float dt) {
             say(g, "AMMUNITION RESTOCKED");
         }
     }
-    /* doors */
+    /* doors: a shut door opens to a card of its level (bc_card_short) */
     g->door = bc_walker_door(w, &g->site);
     if ((in->down & BC_KEY_A) && g->door >= 0) {
         const bc_door *d = &g->site.door[g->door];
         if (d->sealed) { say(g, "SEALED"); sfx(g, BC_SFX_DOOR_LOCKED, .7f, 0); }
-        else if (!bc_door_toggle(&g->site, &g->sim, g->door)) { say(g, "LOCKED: CHECKPOINT LOCKDOWN"); sfx(g, BC_SFX_DOOR_LOCKED, .7f, 0); }
+        else if (!d->target && card_short(g, g->door)) {
+            char why[40];
+            snprintf(why, sizeof why, "LEVEL %d CARD REQUIRED", bc_door_level(&g->site, g->door, w->room));
+            say(g, why);
+            sfx(g, BC_SFX_DOOR_LOCKED, .7f, 0);
+        } else if (!bc_door_toggle(&g->site, &g->sim, g->door)) { say(g, "LOCKED: CHECKPOINT LOCKDOWN"); sfx(g, BC_SFX_DOOR_LOCKED, .7f, 0); }
     }
     bc_site_update(&g->site, &g->sim, dt);
     for (p = 0; p < g->site.doorCount; p++) { /* doors anyone opens or shuts, heard where they are */
@@ -876,6 +895,10 @@ void bc_fp_draw_overlay(bc_fp *g, bc_canvas *top) {
         const bc_door *d = &g->site.door[g->door];
         if (d->sealed) centered(top, 160, "SEALED", C_RED, 1);
         else if (bc_door_locked(&g->site, &g->sim, g->door)) centered(top, 160, "LOCKED", C_RED, 1);
+        else if (!d->target && card_short(g, g->door)) {
+            snprintf(buf, sizeof buf, "LEVEL %d DOOR  YOUR CARD: %d", bc_door_level(&g->site, g->door, g->walker.room), BC_ROLE[g->sim.role].card);
+            centered(top, 160, buf, C_RED, 1);
+        }
         else if (bc_door_card(&g->site, &g->sim, g->door) && !d->target) centered(top, 160, "LOCKDOWN  A  OPEN WITH YOUR CARD", C_FOCUS, 1);
         else centered(top, 160, d->target ? "A  CLOSE DOOR" : "A  OPEN DOOR", C_TEXT, 1);
     }
@@ -941,7 +964,7 @@ static void task_line(const bc_fp *g, char *buf, int size) {
             const bc_sched *t = &g->sim.sched[i];
             const bc_test_info *info = &BC_TEST[t->test];
             if (t->state != BC_SCH_RUNNING || t->room != g->walker.room || !info->maintenance) continue;
-            if (info->scp == BC_S173) snprintf(buf, size, "173 CLEANING: two watch it, never blink together");
+            if (info->scp == BC_S173) snprintf(buf, size, "173 CLEANING: cover the three D-Class, watch it too");
             else snprintf(buf, size, "UPKEEP: %s, %d min left", info->name, t->timer * 10);
             return;
         }
@@ -986,7 +1009,9 @@ static void draw_map(bc_fp *g, bc_canvas *c, int ox, int oy, int cell, int cellH
     for (i = 0; i < g->site.doorCount; i++) {
         const bc_door *d = &g->site.door[i];
         int x = ox + (int)(d->x / BC_TILE_SIZE * cell) - 1, y = oy + (int)(d->z / BC_TILE_SIZE * cellH) - 1;
-        uint16_t col = d->sealed ? C_RED : bc_door_locked(&g->site, s, i) ? C_ORANGE : bc_door_card(&g->site, s, i) ? C_FOCUS
+        int level = bc_room_level(d->a) > bc_room_level(d->b) ? bc_room_level(d->a) : bc_room_level(d->b);
+        uint16_t col = d->sealed ? C_RED : bc_door_locked(&g->site, s, i) || level > BC_ROLE[s->role].card ? C_ORANGE
+                       : bc_door_card(&g->site, s, i) ? C_FOCUS
                        : d->open > .5f ? C_GREEN : C_MUTED;
         bc_fill(c, x, y, 3, 3, col);
     }

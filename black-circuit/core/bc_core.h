@@ -228,8 +228,22 @@ typedef struct {
     /* odds, percent of the Director game's: the events this role cares about come more often */
     uint8_t tests;         /* tests the site books by itself (autopilot) */
     uint8_t riots, breaches, raids;
+    uint8_t card;          /* keycard level the player carries (first person: which doors open) */
 } bc_role_info;
 extern const bc_role_info BC_ROLE[BC_ROLES];
+
+/* ------------------------------------------------------------------ keycards */
+/* docs/SITE_OPERATIONS.md, section 1. Every room's door has a level, 0-4, and a card opens that level and
+   below: offices 1, labs and Safe/Euclid cells 2, Keter chambers (and SCP-008's biohazard lab) and the
+   armories 3, the Director's office and the warheads 4. In the simulation a door decides who may be
+   posted or work in a room, not who walks through: corridors are open, and an alarm opens every door
+   to the response (guards answer a fight anywhere, MTF hunt anywhere). A test crew goes in on its
+   senior member's card. CI agents' stolen cards are flagged, so they blow Level 3 chamber doors. */
+int bc_room_level(int room);
+int bc_clearance(int unitType);          /* card each kind of unit carries; D-Class none */
+int bc_may_post(int unitType, int room); /* BC_O_SEND: their card opens it, or it is home; D-Class go with a guard */
+int bc_test_level(int test);             /* door level a test needs (SCP-914's tests: Level 3, its article) */
+int bc_test_card(int test);              /* the crew's senior card (every test's crew can open its door) */
 
 /* ------------------------------------------------------------------ state */
 enum { BC_RUNNING = 0, BC_DAY_OVER, BC_WON, BC_LOST };

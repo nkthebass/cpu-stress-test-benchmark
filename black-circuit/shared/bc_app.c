@@ -124,6 +124,18 @@ static const char *const HELP[] = {
     " Specialists (hazmat) crew the",
     " Keter and 008 upkeep jobs.",
     "",
+    "KEYCARDS: each room's door has a",
+    "level (L1-L4 by its name). Offices",
+    " 1, labs and cells 2, Keter cells",
+    " and armories 3, your office and",
+    " the warheads 4. Researchers and",
+    " specialists carry 2, guards 3,",
+    " MTF 4. You can only post staff",
+    " where their card opens; D-Class",
+    " go where a guard takes them. A",
+    " test crew goes in on its senior",
+    " card. CI blow Level 3 doors.",
+    "",
     "Each SCP has an upkeep job on a",
     "schedule (173 cleaning, 939 cell",
     "rotation, 049 carcass, 035 case,",
@@ -131,8 +143,10 @@ static const char *const HELP[] = {
     "top the board; a LATE one costs",
     "integrity every day, Keter most.",
     "Low integrity breaks containment.",
-    "SCP-173 cleaning: 2 guards watch,",
-    " or it moves.",
+    "SCP-173 cleaning: 3 D-Class go in,",
+    " two watch it while one cleans; a",
+    " guard covers them from the door.",
+    " Down to two in the cell, it moves.",
     "SCP-173: keep 2+ people in sight.",
     "SCP-106: LURE (Recall Protocol):",
     " a D-Class on the PA draws it in.",
@@ -1491,15 +1505,21 @@ void bc_draw_top(bc_app *app, bc_canvas *c, int strips, int feedY, int feedH) {
 
 /* ------------------------------------------------------------------ bottom screen */
 
+/* A send button's second line: how many are free, or the card the room's door needs. */
+static void send_sub(const bc_state *s, int type, int room, char *sub, size_t size) {
+    if (!bc_may_post(type, room)) snprintf(sub, size, "need L%d", bc_room_level(room));
+    else snprintf(sub, size, "%d free", bc_count_free(s, type));
+}
+
 static void act_label(const bc_app *app, int act, const char **title, char *sub, size_t size) {
     const bc_state *s = &app->game;
     int room = app->room;
     sub[0] = 0;
     switch (act) {
-    case BC_ACT_SEND_D: *title = "+D-CLS"; snprintf(sub, size, "%d free", bc_count_free(s, BC_U_DCLASS)); break;
-    case BC_ACT_SEND_R: *title = "+RSRCH"; snprintf(sub, size, "%d free", bc_count_free(s, BC_U_RESEARCHER)); break;
-    case BC_ACT_SEND_G: *title = "+GUARD"; snprintf(sub, size, "%d free", bc_count_free(s, BC_U_GUARD)); break;
-    case BC_ACT_SEND_MTF: *title = "+MTF"; snprintf(sub, size, "%d free", bc_count_free(s, BC_U_MTF)); break;
+    case BC_ACT_SEND_D: *title = "+D-CLS"; send_sub(s, BC_U_DCLASS, room, sub, size); break;
+    case BC_ACT_SEND_R: *title = "+RSRCH"; send_sub(s, BC_U_RESEARCHER, room, sub, size); break;
+    case BC_ACT_SEND_G: *title = "+GUARD"; send_sub(s, BC_U_GUARD, room, sub, size); break;
+    case BC_ACT_SEND_MTF: *title = "+MTF"; send_sub(s, BC_U_MTF, room, sub, size); break;
     case BC_ACT_RECALL: *title = "RECALL"; snprintf(sub, size, "staff"); break;
     case BC_ACT_CHECK: *title = "CHECK"; snprintf(sub, size, "$%d", BC_COST_CHECK); break;
     case BC_ACT_DOOR: *title = s->locked[room] ? "UNLOCK" : "LOCK"; snprintf(sub, size, "%s", s->locked[room] ? "sealed" : "open"); break;
@@ -1546,7 +1566,11 @@ static void draw_site(bc_app *app, bc_canvas *c) {
     }
 
     /* room details */
-    text_fit(c, x, y, cols * 6, r->name, C_GREEN);
+    text_fit(c, x, y, cols * 6 - 15, r->name, C_GREEN);
+    if (bc_room_level(app->room)) { /* the door's keycard level */
+        snprintf(buf, sizeof buf, "L%d", bc_room_level(app->room));
+        bc_text(c, x + cols * 6 - 13, y, buf, bc_room_level(app->room) >= 3 ? C_ORANGE : C_MUTED, 1);
+    }
     y += 9;
     text_fit(c, x, y, cols * 6, ZONE_NAME[r->zone], C_MUTED);
     y += 10;
@@ -1764,8 +1788,10 @@ static void draw_staff(bc_app *app, bc_canvas *c) {
         bc_fill(c, 2, y, W - 78, rh - 3, C_PANEL);
         bc_fill(c, 4, y + 3, 4, 4, UNIT_COLOR[k]);
         bc_text(c, 11, y + 1, names[k], C_TEXT, 1);
-        if (k == 3) snprintf(buf, sizeof buf, "%d (%d) %d/%d calls", bc_count(s, k, -1), bc_count_free(s, k), s->mtfCalls, BC_MTF_CALLS);
-        else snprintf(buf, sizeof buf, "%d (%d free)", bc_count(s, k, -1), bc_count_free(s, k));
+        /* L: the keycard each carries (D-Class none) */
+        if (k == 3 && rh >= 20) snprintf(buf, sizeof buf, "L%d %d (%d) %d/%d calls", bc_clearance(k), bc_count(s, k, -1), bc_count_free(s, k), s->mtfCalls, BC_MTF_CALLS);
+        else if (k == 3) snprintf(buf, sizeof buf, "L%d %d (%d) %d call%s", bc_clearance(k), bc_count(s, k, -1), bc_count_free(s, k), s->mtfCalls, s->mtfCalls == 1 ? "" : "s");
+        else snprintf(buf, sizeof buf, "L%d %d (%d free)", bc_clearance(k), bc_count(s, k, -1), bc_count_free(s, k));
         if (rh >= 20) bc_text(c, 11, y + 9, buf, C_MUTED, 1);
         else text_fit(c, 80, y + 1, W - 80 - 78, buf, C_MUTED);
         button(c, it, ok ? C_BUTTON : C_BG, ok ? C_EDGE : C_DIM, app->items[app->focus].id == BC_ITEM_HIRE + k);

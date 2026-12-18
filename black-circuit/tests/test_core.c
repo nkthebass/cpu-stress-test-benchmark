@@ -327,22 +327,25 @@ static void upkeep_tests(void) {
     for (t = 0; t < 40 && s.scp[BC_S035].due == 1; t++) bc_tick(&s);
     printf("upkeep: SCP-035 case replaced after %d ticks, next due day %d\n", t, s.scp[BC_S035].due);
     assert(s.scp[BC_S035].due == s.day + BC_SCP[BC_S035].upkeep || s.scp[BC_S035].state != BC_CONTAINED);
-    /* the three-person rule: a watcher goes down during 173's cleaning and it moves */
+    /* the three-person rule: the cleaning crew (three D-Class, a guard covering them) loses two mid-job: it moves */
     for (n = 0; n < 8 && !ran; n++) {
         bc_init(&s, 900 + n);
         deaths = s.dayDeaths;
         slot = board_slot(&s, bc_upkeep_job(BC_S173));
         assert(slot >= 0 && bc_order(&s, BC_O_SCHEDULE, slot, s.tick + 1));
         for (t = 0; t < 30; t++) {
-            int g = -1, k;
+            int g = -1, d = -1, k;
             bc_tick(&s);
             for (k = 0; k < BC_SCHEDULE; k++)
                 if (s.sched[k].state == BC_SCH_RUNNING && s.sched[k].room == BC_R_CELL173) break;
             if (k == BC_SCHEDULE) continue;
             for (i = 0; i < BC_MAX_UNITS; i++)
-                if (s.unit[i].alive && s.unit[i].task == k && s.unit[i].type == BC_U_GUARD) g = i;
-            assert(g >= 0);
-            s.unit[g].alive = 0; /* off sick, mid-job */
+                if (s.unit[i].alive && s.unit[i].task == k) {
+                    if (s.unit[i].type == BC_U_GUARD) g = i;
+                    if (s.unit[i].type == BC_U_DCLASS) d = i;
+                }
+            assert(g >= 0 && d >= 0);
+            s.unit[g].alive = s.unit[d].alive = 0; /* two off sick, mid-job: two left in the cell */
             bc_tick(&s);
             for (i = 0; i < 12 && !strstr(bc_event_at(&s, i)->message, "nobody watching"); i++) {}
             assert(i < 12);
@@ -352,7 +355,7 @@ static void upkeep_tests(void) {
         }
     }
     assert(ran);
-    printf("upkeep: SCP-173 cleaning with one watcher left: aborted, a death in the cell (%s)\n",
+    printf("upkeep: SCP-173 cleaning down to two: aborted, a death in the cell (%s)\n",
            s.scp[BC_S173].state == BC_BREACHED ? "and it got out" : "still contained");
     /* left undone: the day's decay plus the class's late cost (Euclid 10, Keter 18) */
     bc_init(&s, 4321);
@@ -392,7 +395,7 @@ static void approval_tests(void) {
         int crew = 0;
         for (k = 0; k < BC_CREW; k++) crew += x->need[k];
         if (x->maintenance) continue;
-        if (x->scp == BC_S173) assert(crew >= 3 && x->need[BC_U_GUARD] >= 2);     /* no fewer than three, two watching */
+        if (x->scp == BC_S173) assert(crew >= 3 && x->need[BC_U_GUARD] >= 1);     /* no fewer than three, an armed guard */
         if (x->scp == BC_S914) assert(x->need[BC_U_GUARD] >= 1);                   /* a guard at every 914 test */
         if (x->scp == BC_S049 || x->scp == BC_S939) assert(x->need[BC_U_GUARD] >= 2); /* two armed guards */
         if (x->scp == BC_S939) assert(x->need[BC_U_SPECIALIST] >= 1);              /* heavy sedation first */
@@ -437,6 +440,78 @@ static void approval_tests(void) {
     assert(granted[0][1] * 100 / runs >= 70 && granted[1][0] * 100 / runs <= 25);
 }
 
+/* step 5: keycards and clearance */
+static void keycard_tests(void) {
+    static bc_state s;
+    int t, r, i, seen[BC_ROOMS] = {0}, queue[BC_ROOMS], head = 0, tail = 0, moles = 0, charged = 0;
+    bc_unit *ci = 0;
+    assert(bc_room_level(BC_R_DIRECTOR) == 4 && bc_room_level(BC_R_WARHEAD) == 4);
+    assert(bc_room_level(BC_R_CELL106) == 3 && bc_room_level(BC_R_STORAGE939) == 3 && bc_room_level(BC_R_LAB008) == 3);
+    assert(bc_room_level(BC_R_SECURITY) == 3 && bc_room_level(BC_R_BARRACKS) == 3);
+    assert(bc_room_level(BC_R_CELL173) == 2 && bc_room_level(BC_R_SCP079) == 2 && bc_room_level(BC_R_LCZTEST) == 2);
+    assert(bc_room_level(BC_R_OFFICES) == 1 && bc_room_level(BC_R_EZHALL) == 0 && bc_room_level(BC_R_CHECKEZ) == 0);
+    /* every test's crew can open its door (a guard goes along where researchers' Level 2 won't do) */
+    for (t = 0; t < BC_TEST_COUNT; t++) {
+        if (bc_test_card(t) < bc_test_level(t)) { printf("%s: card %d, door %d\n", BC_TEST[t].name, bc_test_card(t), bc_test_level(t)); exit(1); }
+        if (BC_TEST[t].scp == BC_S914 && !BC_TEST[t].maintenance) assert(bc_test_level(t) == 3);
+    }
+    /* a Level 3 card (the first-person guard) reaches every room up to Level 3 without a Level 4 door on the way */
+    bc_init(&s, 1);
+    seen[BC_R_SECURITY] = 1;
+    queue[tail++] = BC_R_SECURITY;
+    while (head < tail) {
+        r = queue[head++];
+        for (i = 0; i < s.linkCount[r]; i++) {
+            int n = s.links[r][i];
+            if (seen[n] || bc_room_level(n) > 3) continue;
+            seen[n] = 1;
+            queue[tail++] = n;
+        }
+    }
+    for (r = 0; r < BC_ROOMS; r++) {
+        assert(seen[r] == (bc_room_level(r) <= 3));
+        if (bc_room_level(r) == 4) assert(s.linkCount[r] == 1); /* dead ends */
+    }
+    /* who can be sent where */
+    assert(!bc_may_post(BC_U_RESEARCHER, BC_R_CELL106) && bc_may_post(BC_U_GUARD, BC_R_CELL106));
+    assert(!bc_may_post(BC_U_GUARD, BC_R_WARHEAD) && bc_may_post(BC_U_MTF, BC_R_WARHEAD));
+    assert(bc_may_post(BC_U_DCLASS, BC_R_CELL173) && !bc_may_post(BC_U_DCLASS, BC_R_DIRECTOR));
+    assert(bc_may_post(BC_U_SPECIALIST, BC_R_OFFICES) && !bc_may_post(BC_U_SPECIALIST, BC_R_SECURITY));
+    assert(!bc_order_ok(&s, BC_O_SEND, BC_U_RESEARCHER, BC_R_CELL106) && bc_order_ok(&s, BC_O_SEND, BC_U_GUARD, BC_R_CELL106));
+    assert(!bc_order(&s, BC_O_SEND, BC_U_GUARD, BC_R_DIRECTOR));
+    assert(BC_ROLE[BC_ROLE_GUARD].card == 3 && BC_ROLE[BC_ROLE_DCLASS].card == 0 && BC_ROLE[BC_ROLE_DIRECTOR].card == 4);
+    /* a researcher mole goes for a cell its Level 2 card opens */
+    for (t = 0; t < 40 && moles < 10; t++) {
+        bc_unit *m = 0;
+        bc_init(&s, 500 + (uint32_t)t);
+        for (i = 0; i < BC_MAX_UNITS; i++)
+            if (s.unit[i].alive && s.unit[i].type == BC_U_RESEARCHER) { m = &s.unit[i]; break; }
+        m->mole = 1;
+        for (i = 0; i < 300 && m->alive && m->mole == 1; i++) bc_tick(&s);
+        if (m->alive && m->mole == 2) {
+            assert(bc_room_level(m->goal) <= 2);
+            moles++;
+        }
+    }
+    assert(moles >= 3);
+    /* CI agents stop at a Level 3 chamber door to set charges */
+    bc_init(&s, 7);
+    assert(bc_incident(&s, BC_INC_RAID, BC_R_GATEA, 1));
+    for (i = 0; i < BC_MAX_UNITS; i++)
+        if (s.unit[i].alive && s.unit[i].type == BC_U_CI) ci = &s.unit[i];
+    ci->room = ci->from = BC_R_TUNNEL;
+    ci->goal = ci->dest = BC_R_CELL035;
+    for (i = 0; i < BC_MAX_UNITS; i++)
+        if (s.unit[i].alive && s.unit[i].type != BC_U_CI && (s.unit[i].room == BC_R_TUNNEL || s.unit[i].room == BC_R_CELL035)) s.unit[i].room = BC_R_GATEB;
+    bc_tick(&s);
+    assert(ci->alive && ci->room == BC_R_TUNNEL);
+    for (i = 0; i < 6; i++) charged |= strstr(bc_event_at(&s, i) ? bc_event_at(&s, i)->message : "", "setting charges") != 0;
+    assert(charged);
+    bc_tick(&s);
+    assert(!ci->alive || ci->room == BC_R_CELL035);
+    printf("keycards: every crew opens its door; a Level 3 card reaches all but the two Level 4 dead ends; %d researcher moles went for Level 2 cells; CI stop to blow a Level 3 door\n", moles);
+}
+
 int main(int argc, char **argv) {
     int seeds = argc > 1 ? atoi(argv[1]) : 100, i, wins = 0, idleWins = 0, days = 0, deaths = 0, breaches = 0, tests = 0;
     int lostDay[BC_CAMPAIGN_DAYS + 2] = {0};
@@ -449,6 +524,7 @@ int main(int argc, char **argv) {
     alert_tests();
     upkeep_tests();
     approval_tests();
+    keycard_tests();
     for (i = 0; i < seeds; i++) {
         static bc_state s;
         wins += play(1000 + i, 0, &s);
