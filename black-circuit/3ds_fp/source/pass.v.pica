@@ -1,0 +1,19 @@
+; Black Circuit 3D - pass-through vertex shader.
+; The CPU does every transform (main.c): positions arrive in clip space and
+; colours already worked out, all as floats, and are copied straight out.
+; A shader doing its own matrix maths hung the first frame on real hardware.
+
+.out outpos position
+.out outtc0 texcoord0
+.out outclr color
+
+.alias inpos v0
+.alias intc v1
+.alias inclr v2
+
+.proc main
+	mov outpos, inpos
+	mov outtc0, intc
+	mov outclr, inclr
+	end
+.end

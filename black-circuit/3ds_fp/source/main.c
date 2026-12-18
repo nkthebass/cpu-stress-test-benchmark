@@ -13,7 +13,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "feed_shbin.h"
+#include "pass_shbin.h"
 #include "../../shared/fp/bc_fp.h"
 
 #define DISPLAY_TRANSFER_FLAGS                                                                          \
@@ -32,26 +32,30 @@
 
 static DVLB_s *shaderDvlb;
 static shaderProgram_s program;
-static int uProjection, uScale;
 static C3D_RenderTarget *topTarget, *bottomTarget;
 static C3D_Tex surfaceTex[64];
 static C3D_Tex hudTex, bottomTex;
 static C3D_FogLut fogLut;
-/* What the GPU reads: bc_vertex converted to floats. Integer (short and byte)
-   attributes hung the first frame on real hardware, as other homebrew ports
-   found too; all-float vertices are the layout the citro3d examples use. */
+
+/* What the GPU reads. The vertex shader only copies these through (see
+   pass.v.pica): positions arrive already in clip space and colours already
+   worked out, all as floats. A shader doing its own matrix maths, and integer
+   vertex data, hung the first frame on real hardware; other 3DS ports found the
+   same, and a pass-through shader with float vertices is what runs for them. */
 typedef struct {
-    float x, y, z;
-    float u, v;
-    float light;
+    float pos[4]; /* clip space */
+    float tc[2];  /* texture coordinates, 0-1 */
+    float clr[4]; /* vertex colour */
 } gpu_vertex;
 
-static gpu_vertex *quadVertices;
+#define FRAME_VERTICES 24000 /* per frame: the busiest view is about 13,000 */
+static gpu_vertex *frameVertices[2];
+static int frameBuffer, frameUsed;
+
 static uint16_t hudPixels[400 * 240], bottomPixels[320 * 240];
 static bc_draw draws[MAX_DRAWS];
 static bc_vertex pool[POOL_VERTICES]; /* the site mesh as built */
-static gpu_vertex *gpuPool;            /* the same, padded, in GPU-readable memory */
-static int noFog, noView;              /* test switches: hold L / R while starting */
+static int noFog, noView;             /* test switches: hold L / R while starting */
 
 /* The first frames turn the drawing on one part at a time, so a GPU stall on
    hardware names the part that caused it. Frame 5 on draws everything. */
@@ -80,23 +84,26 @@ static void fail(const char *text) {
     }
 }
 
-static void bind_vertices(const gpu_vertex *v) {
+static void bind_frame_vertices(void) {
     C3D_BufInfo *buf = C3D_GetBufInfo();
     BufInfo_Init(buf);
-    /* attribute order in memory: position(0), uv(1), light(2) */
-    BufInfo_Add(buf, v, sizeof(gpu_vertex), 3, 0x210);
+    /* attribute order in memory: position(0), texcoord(1), colour(2) */
+    BufInfo_Add(buf, frameVertices[frameBuffer], sizeof(gpu_vertex), 3, 0x210);
 }
 
-static void to_gpu(gpu_vertex *out, const bc_vertex *in, int count) {
-    int i;
-    for (i = 0; i < count; i++) {
-        out[i].x = in[i].x;
-        out[i].y = in[i].y;
-        out[i].z = in[i].z;
-        out[i].u = in[i].u;
-        out[i].v = in[i].v;
-        out[i].light = in[i].light;
-    }
+/* Room for n vertices in this frame's buffer; the index of the first, or -1 when full. */
+static int reserve(int n) {
+    int first = frameUsed;
+    if (frameUsed + n > FRAME_VERTICES) return -1;
+    frameUsed += n;
+    return first;
+}
+
+static void transform(const C3D_Mtx *m, float x, float y, float z, float out[4]) {
+    out[0] = m->r[0].x * x + m->r[0].y * y + m->r[0].z * z + m->r[0].w;
+    out[1] = m->r[1].x * x + m->r[1].y * y + m->r[1].z * z + m->r[1].w;
+    out[2] = m->r[2].x * x + m->r[2].y * y + m->r[2].z * z + m->r[2].w;
+    out[3] = m->r[3].x * x + m->r[3].y * y + m->r[3].z * z + m->r[3].w;
 }
 
 /* 8x8 Morton order inside each tile, as the PICA200 expects. */
@@ -125,30 +132,29 @@ static void swizzle(const uint16_t *src, int w, int h, C3D_Tex *tex, int alpha) 
     C3D_TexFlush(tex);
 }
 
-static void set_quad(gpu_vertex *q, int w, int h) {
+/* A w x h canvas uploaded as a texture, drawn over the whole screen. */
+static void draw_layer(C3D_Tex *tex, int w, int h) {
     static const int corner[6][2] = {{0, 0}, {0, 1}, {1, 1}, {0, 0}, {1, 1}, {1, 0}};
-    int i;
-    memset(q, 0, 6 * sizeof *q);
-    for (i = 0; i < 6; i++) {
-        q[i].x = (int16_t)(corner[i][0] * w);
-        q[i].y = (int16_t)(corner[i][1] * h);
-        q[i].u = (int16_t)(corner[i][0] * w);
-        q[i].v = (int16_t)(corner[i][1] * h);
-        q[i].light = 1;
-    }
-}
-
-static void draw_layer(const gpu_vertex *quad, C3D_Tex *tex, int w, int h) {
     C3D_Mtx ortho;
+    int first = reserve(6), i;
+    gpu_vertex *v;
+    if (first < 0) return;
+    v = frameVertices[frameBuffer] + first;
     Mtx_OrthoTilt(&ortho, 0, (float)w, (float)h, 0, -1, 1, true);
+    for (i = 0; i < 6; i++) {
+        float x = (float)(corner[i][0] * w), y = (float)(corner[i][1] * h);
+        transform(&ortho, x, y, 0, v[i].pos);
+        v[i].tc[0] = x / tex->width;
+        v[i].tc[1] = y / tex->height;
+        /* colour 0.5 x texture x 2 = the texture as it is */
+        v[i].clr[0] = v[i].clr[1] = v[i].clr[2] = .5f;
+        v[i].clr[3] = 1;
+    }
     C3D_FogGasMode(GPU_NO_FOG, GPU_PLAIN_DENSITY, false);
-    C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uProjection, &ortho);
-    C3D_FVUnifSet(GPU_VERTEX_SHADER, uScale, 1.f / tex->width, 1.f / tex->height, .5f, 0);
     C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
     C3D_AlphaTest(true, GPU_GREATER, 0);
     C3D_TexBind(0, tex);
-    bind_vertices(quad);
-    C3D_DrawArrays(GPU_TRIANGLES, 0, 6);
+    C3D_DrawArrays(GPU_TRIANGLES, first, 6);
 }
 
 /* Linear fog over view depth, BC_FOG_NEAR to BC_FOG_FAR, as the software renderer does. */
@@ -165,11 +171,13 @@ static void build_fog(void) {
     FogLut_FromArray(&fogLut, data);
 }
 
-/* limit: draw only the first item's first batch (a test stage). */
+/* The 3D view: every visible batch is transformed on the CPU into this frame's
+   buffer. limit: draw only the first batch (a test stage). */
 static void draw_view(bc_fp *g, int fog, int limit) {
+    const float uvScale = 1.f / (BC_UV_ONE * BC_TEX_SIZE), lightScale = 1.f / 154.f;
     C3D_Mtx projection, view, pv, model, mvp;
     bc_camera c;
-    int n, i, row, b;
+    int n, i, row, b, k;
     n = bc_fp_view(g, draws, MAX_DRAWS, &c, BC_FP_TAN_HALF_Y * 400.f / 240.f);
     Mtx_PerspTilt(&projection, 2 * atanf(BC_FP_TAN_HALF_Y), C3D_AspectRatioTop, NEAR_PLANE, FAR_PLANE, false);
     /* view: rows right, up, -forward, in metres */
@@ -186,7 +194,6 @@ static void draw_view(bc_fp *g, int fog, int limit) {
         view.r[3].w = 1;
     }
     Mtx_Multiply(&pv, &projection, &view);
-    C3D_FVUnifSet(GPU_VERTEX_SHADER, uScale, 1.f / (BC_UV_ONE * BC_TEX_SIZE), 1.f / (BC_UV_ONE * BC_TEX_SIZE), 1.f / 154.f, 0);
     C3D_DepthTest(true, GPU_GREATER, GPU_WRITE_ALL);
     C3D_AlphaTest(false, GPU_ALWAYS, 0);
     if (!fog) {
@@ -196,11 +203,8 @@ static void draw_view(bc_fp *g, int fog, int limit) {
         C3D_FogColor(FOG_COLOR);
         C3D_FogLutBind(&fogLut);
     }
-    bind_vertices(gpuPool);
     for (i = 0; i < n; i++) {
         const bc_draw *d = &draws[i];
-        int base = (int)(d->vertices - pool);
-        if (base < 0 || base >= POOL_VERTICES) continue; /* only the site pool is drawn */
         Mtx_Zeros(&model);
         for (row = 0; row < 3; row++) {
             model.r[row].x = d->model.m[row][0];
@@ -210,12 +214,24 @@ static void draw_view(bc_fp *g, int fog, int limit) {
         }
         model.r[3].w = 1;
         Mtx_Multiply(&mvp, &pv, &model);
-        C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uProjection, &mvp);
-        /* The buffer is bound once at the pool's start; tiles are reached by index. */
         for (b = 0; b < d->batchCount; b++) {
-            if (!d->batches[b].count) continue;
-            C3D_TexBind(0, &surfaceTex[d->batches[b].surface]);
-            C3D_DrawArrays(GPU_TRIANGLES, base + d->batches[b].first, d->batches[b].count * 3);
+            const bc_batch *batch = &d->batches[b];
+            int count = batch->count * 3, first;
+            gpu_vertex *out;
+            if (!count) continue;
+            if ((first = reserve(count)) < 0) return; /* frame buffer full: drop the rest */
+            out = frameVertices[frameBuffer] + first;
+            for (k = 0; k < count; k++) {
+                const bc_vertex *in = &d->vertices[batch->first + k];
+                float l = in->light * lightScale;
+                transform(&mvp, in->x, in->y, in->z, out[k].pos);
+                out[k].tc[0] = in->u * uvScale;
+                out[k].tc[1] = in->v * uvScale;
+                out[k].clr[0] = out[k].clr[1] = out[k].clr[2] = l;
+                out[k].clr[3] = 1;
+            }
+            C3D_TexBind(0, &surfaceTex[batch->surface]);
+            C3D_DrawArrays(GPU_TRIANGLES, first, count);
             if (limit) return;
         }
     }
@@ -286,20 +302,18 @@ int main(void) {
     C3D_RenderTargetSetOutput(bottomTarget, GFX_BOTTOM, GFX_LEFT, DISPLAY_TRANSFER_FLAGS);
 
     step("shader...");
-    shaderDvlb = DVLB_ParseFile((u32 *)feed_shbin, feed_shbin_size);
+    shaderDvlb = DVLB_ParseFile((u32 *)pass_shbin, pass_shbin_size);
     shaderProgramInit(&program);
     shaderProgramSetVsh(&program, &shaderDvlb->DVLE[0]);
     C3D_BindProgram(&program);
-    uProjection = shaderInstanceGetUniformLocation(program.vertexShader, "projection");
-    uScale = shaderInstanceGetUniformLocation(program.vertexShader, "scale");
 
     attr = C3D_GetAttrInfo();
     AttrInfo_Init(attr);
-    AttrInfo_AddLoader(attr, 0, GPU_FLOAT, 3); /* v0 position */
-    AttrInfo_AddLoader(attr, 1, GPU_FLOAT, 2); /* v1 uv */
-    AttrInfo_AddLoader(attr, 2, GPU_FLOAT, 1); /* v2 light */
+    AttrInfo_AddLoader(attr, 0, GPU_FLOAT, 4); /* v0 clip-space position */
+    AttrInfo_AddLoader(attr, 1, GPU_FLOAT, 2); /* v1 texture coordinates */
+    AttrInfo_AddLoader(attr, 2, GPU_FLOAT, 4); /* v2 colour */
 
-    /* colour = texture * vertex colour * 2: textures are lit for light 77, vertex colour is light / 154 */
+    /* colour = texture x vertex colour x 2: textures are lit for light 77, vertex colour is light / 154 */
     env = C3D_GetTexEnv(0);
     C3D_TexEnvInit(env);
     C3D_TexEnvSrc(env, C3D_Both, GPU_TEXTURE0, GPU_PRIMARY_COLOR, 0);
@@ -324,18 +338,11 @@ int main(void) {
     C3D_TexSetFilter(&hudTex, GPU_NEAREST, GPU_NEAREST);
     C3D_TexSetFilter(&bottomTex, GPU_NEAREST, GPU_NEAREST);
 
-    quadVertices = linearAlloc(12 * sizeof(gpu_vertex));
-    gpuPool = linearAlloc(POOL_VERTICES * sizeof(gpu_vertex));
-    if (!quadVertices || !gpuPool) { fail("out of linear memory"); C3D_Fini(); gfxExit(); return 0; }
-    set_quad(quadVertices, 400, 240);
-    set_quad(quadVertices + 6, 320, 240);
-    GSPGPU_FlushDataCache(quadVertices, 12 * sizeof(gpu_vertex));
+    for (i = 0; i < 2; i++) frameVertices[i] = linearAlloc(FRAME_VERTICES * sizeof(gpu_vertex));
+    if (!frameVertices[0] || !frameVertices[1]) { fail("out of linear memory"); C3D_Fini(); gfxExit(); return 0; }
 
-    /* The site mesh is built once, then copied padded into GPU-readable memory. */
     step("building the site...");
     bc_fp_init(&game, pool, POOL_VERTICES, (uint32_t)osGetTime());
-    to_gpu(gpuPool, pool, game.site.poolUsed);
-    GSPGPU_FlushDataCache(gpuPool, POOL_VERTICES * sizeof(gpu_vertex));
     {
         int built = 0;
         for (i = 0; i < BC_ROOMS; i++) built += game.site.tile[i].built;
@@ -389,18 +396,23 @@ int main(void) {
             }
         }
         frames++;
+        frameUsed = 0;
+        bind_frame_vertices();
         C3D_RenderTargetClear(topTarget, C3D_CLEAR_ALL, CLEAR_COLOR, 0);
         C3D_RenderTargetClear(bottomTarget, C3D_CLEAR_ALL, CLEAR_COLOR, 0);
         C3D_FrameDrawOn(topTarget);
         if (!noView && frames >= 3) draw_view(&game, !noFog && frames >= 5, frames == 3);
-        if (frames >= 2) draw_layer(quadVertices, &hudTex, 400, 240);
+        if (frames >= 2) draw_layer(&hudTex, 400, 240);
         C3D_FrameDrawOn(bottomTarget);
-        if (frames >= 2) draw_layer(quadVertices + 6, &bottomTex, 320, 240);
+        if (frames >= 2) draw_layer(&bottomTex, 320, 240);
+        /* the GPU reads this frame's vertices once the frame is submitted */
+        GSPGPU_FlushDataCache(frameVertices[frameBuffer], frameUsed * sizeof(gpu_vertex));
         C3D_FrameEnd(0);
+        frameBuffer ^= 1;
     }
 
-    linearFree(gpuPool);
-    linearFree(quadVertices);
+    linearFree(frameVertices[0]);
+    linearFree(frameVertices[1]);
     C3D_Fini();
     gfxExit();
     return 0;
