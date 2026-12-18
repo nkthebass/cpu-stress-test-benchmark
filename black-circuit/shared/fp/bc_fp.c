@@ -959,7 +959,14 @@ static void task_line(const bc_fp *g, char *buf, int size) {
         if (scp >= 0) { snprintf(buf, size, "MTF ON %s: keep it in sight", scp_name(scp)); return; }
     }
     if (best < 0) {
-        int i;
+        int i, me = bc_player(&g->sim);
+        if (me >= 0 && g->sim.unit[me].classE) { /* exposed: off duty until Medical clears you */
+            const bc_unit *u = &g->sim.unit[me];
+            int scp = u->classE - 1;
+            if (g->walker.room != BC_R_MEDBAY) snprintf(buf, size, "CLASS E (%s): REPORT TO THE MEDICAL BAY", scp_name(scp));
+            else snprintf(buf, size, "MEDICAL SCREENING: %d min", (bc_screen_ticks(scp) - u->screen) * 10);
+            return;
+        }
         for (i = 0; i < BC_SCHEDULE; i++) { /* an upkeep crew at work where you stand */
             const bc_sched *t = &g->sim.sched[i];
             const bc_test_info *info = &BC_TEST[t->test];

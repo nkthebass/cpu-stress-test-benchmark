@@ -488,7 +488,34 @@ Each step is playable on its own:
    - Tests: 129 of 200 bot campaigns won (the cleaning crew uses more
      D-Class), the idle Director still loses all 200.
    - Not yet: cards found on bodies, stolen cards, and the O5's Level 5.
-6. **Class E, quarantine and psych checks** (012, 035, exposures).
+6. **Class E, quarantine and psych checks** (012, 035, exposures). **Done.**
+   - `bc_unit.classE` (the SCP + 1) and `bc_test_info.exposes`. The exposing
+     tests are 012 exposure observation, 035 host compatibility, 939
+     amnestic exhalation, 008 exposure trial, the 106 probe and 914 Very Fine
+     organic. Staff in the room when one finishes, even after a breach, are
+     Class E. So is anyone in a room with SCP-035's host (its article:
+     immediate psychological evaluation), and anyone in SCP-012's cell when
+     the power fails (light reached the score). D-Class are not classed.
+   - Class E staff can't be sent, posted, recalled or put on a crew. When free,
+     they walk to the Medical Bay, where `BC_MEDBAY_BEDS` (4) screen them at a
+     time: 6 ticks, or 12 with a psychological evaluation after 012 or 035
+     (`bc_screen_ticks`). The evaluation fails 15% of the time after 012 and
+     25% after 035 (`bc_psych_fail`): amnestics and a transfer, so the
+     person leaves the site. It isn't a death and costs no reputation.
+   - Director game: ALERT lists "Class E xN: quarantine at Medical", the
+     Medical Bay panel shows the beds and who is waiting, a room shows its
+     Class E, STAFF shows the count, and the day report counts exposures and
+     transfers.
+   - 3D game: the player can be exposed too. The task line says "CLASS E:
+     REPORT TO THE MEDICAL BAY" and then counts down the screening. The
+     player always passes.
+   - Exposures don't raise the alert level (the table above says yellow).
+     Each exposing test would put the site on yellow and stop tests in its
+     zone.
+   - Tests: 127 of 200 bot campaigns won; a bot campaign sees a few
+     exposures, mostly from 012.
+   - Not yet: 008 exposures (step 7), 035's three-hour cap and its
+     psychologist, and 035's "guards may not enter".
 7. **008 by the documents**: the slower infection clock, incineration,
    Beta-7.
 8. **More task forces** (Nu-7, Alpha-45) and **incident reports** with the

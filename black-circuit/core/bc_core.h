@@ -119,6 +119,8 @@ typedef struct {
     uint8_t way;      /* patrol: next waypoint */
     uint8_t from;     /* room at the start of this tick (first person: walk from here to `room`) */
     uint8_t you;      /* the player: the simulation never moves or orders this unit */
+    uint8_t classE;   /* exposed to an anomaly: the SCP + 1 (0: no). Off duty until the Medical Bay clears them. */
+    uint8_t screen;   /* Class E: ticks of screening done at the Medical Bay */
 } bc_unit;
 #define BC_PATROLS 2  /* guards and researchers on patrol at once (each) */
 
@@ -136,6 +138,7 @@ typedef struct {
     int8_t integrity;       /* containment integrity change */
     uint8_t maintenance;    /* 1: the object's upkeep job (one per object, BC_SCP[].upkeep days apart) */
     uint8_t forbidden;      /* 1: the object's article forbids it: O5 Council only, and costs reputation when granted */
+    uint8_t exposes;        /* 1: the staff in the room come out Class E (quarantine and screening at the Medical Bay) */
 } bc_test_info;
 
 /* Who signs a test off (docs/SITE_OPERATIONS.md, section 4): Safe objects' tests and every upkeep job are
@@ -245,6 +248,16 @@ int bc_may_post(int unitType, int room); /* BC_O_SEND: their card opens it, or i
 int bc_test_level(int test);             /* door level a test needs (SCP-914's tests: Level 3, its article) */
 int bc_test_card(int test);              /* the crew's senior card (every test's crew can open its door) */
 
+/* ------------------------------------------------------------------ Class E */
+/* docs/SITE_OPERATIONS.md, section 1: staff exposed to an anomaly are Class E until the Medical Bay clears
+   them. Exposed by a test that `exposes`, by contact with SCP-035's host, or by light reaching SCP-012 (a
+   power failure). They stop work, walk to the Medical Bay, and are screened there, BC_MEDBAY_BEDS at a
+   time: an hour, or two with a psychological evaluation after SCP-012 or SCP-035 (their articles).
+   A failed evaluation means amnestics and a transfer: they leave the site (not a death). */
+#define BC_MEDBAY_BEDS 4
+int bc_screen_ticks(int scp);           /* screening time for an exposure to this SCP */
+int bc_psych_fail(int scp);             /* percent who fail the psychological evaluation (0: none given) */
+
 /* ------------------------------------------------------------------ state */
 enum { BC_RUNNING = 0, BC_DAY_OVER, BC_WON, BC_LOST };
 
@@ -277,6 +290,7 @@ typedef struct {
     /* today's figures for the end-of-day report */
     int dayResearch, dayFunds, dayDeaths, dayStaffDeaths, dayBreaches, dayTests, dayPayroll, dayGrant;
     int totalDeaths, totalBreaches, totalTests;
+    int dayExposed, dayReassigned;  /* staff made Class E today; failed a psych evaluation and left the site */
     char reason[96];
     uint8_t links[BC_ROOMS][BC_MAX_LINKS];
     uint8_t linkCount[BC_ROOMS];
@@ -295,6 +309,7 @@ int bc_order_cost(const bc_state *s, int order, int a);
 /* queries */
 int bc_count(const bc_state *s, int type, int room);   /* room -1: whole site; counts living units */
 int bc_count_free(const bc_state *s, int type);        /* idle at home, available for tasks */
+int bc_class_e(const bc_state *s, int room);           /* Class E staff (room -1: whole site); see BC_MEDBAY_BEDS */
 int bc_hostiles_at(const bc_state *s, int room);
 int bc_scp_at(const bc_state *s, int room, int scp);   /* breached SCP present */
 int bc_breaches(const bc_state *s);

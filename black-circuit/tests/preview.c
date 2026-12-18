@@ -267,6 +267,24 @@ int main(int argc, char **argv) {
     shot(&app, dir, "tests", 320, 240);
     tab(&app, BC_TAB_PLAN);
     shot(&app, dir, "plan", 256, 192);
+    { /* Class E: five exposed after an SCP-012 test, four in beds, one on the way */
+        int k = 0;
+        for (i = 0; i < BC_MAX_UNITS && k < 5; i++)
+            if (app.game.unit[i].alive && (app.game.unit[i].type == BC_U_RESEARCHER || app.game.unit[i].type == BC_U_GUARD)) {
+                app.game.unit[i].classE = BC_S012 + 1;
+                app.game.unit[i].screen = (uint8_t)k;
+                app.game.unit[i].room = k < 4 ? BC_R_MEDBAY : BC_R_EZJUNC;
+                app.game.unit[i].state = BC_ST_IDLE;
+                k++;
+            }
+        app.game.dayExposed = 5;
+        app.game.dayReassigned = 1;
+        app.room = BC_R_MEDBAY;
+        tab(&app, BC_TAB_SITE);
+        shot(&app, dir, "medbay", 256, 192);
+        tab(&app, BC_TAB_ALERT);
+        shot(&app, dir, "alert_classe", 256, 192);
+    }
     tab(&app, BC_TAB_STAFF);
     shot(&app, dir, "staff", 256, 192);
     shot(&app, dir, "staff", 320, 240);

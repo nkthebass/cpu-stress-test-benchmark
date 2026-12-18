@@ -124,6 +124,16 @@ static const char *const HELP[] = {
     " Specialists (hazmat) crew the",
     " Keter and 008 upkeep jobs.",
     "",
+    "CLASS E: staff exposed in a test",
+    " (012, 035, 939 amnestics, 008",
+    " trial, 106 probe, 914 organic),",
+    " near 035's host, or in 012's cell",
+    " when the lights fail, are off duty",
+    " until Medical clears them: an",
+    " hour, two with a psych eval after",
+    " 012 or 035 (some fail and leave).",
+    " Medical has 4 beds.",
+    "",
     "KEYCARDS: each room's door has a",
     "level (L1-L4 by its name). Offices",
     " 1, labs and cells 2, Keter cells",
@@ -345,6 +355,10 @@ static int threats(const bc_state *s, threat *out) {
         if (riot) { snprintf(buf, sizeof buf, "Riot: D-Class x%d in %s", riot, BC_ROOM[r].name); add_threat(t, &n, 1, r, buf); }
     }
     if (!s->power) add_threat(t, &n, 1, BC_R_ELEC, "Power failure: researcher to Electrical");
+    if (bc_class_e(s, -1)) {
+        snprintf(buf, sizeof buf, "Class E x%d: quarantine at Medical", bc_class_e(s, -1));
+        add_threat(t, &n, 1, BC_R_MEDBAY, buf);
+    }
     for (k = 0; k < BC_SCPS; k++)
         if (s->scp[k].state == BC_CONTAINED && k != BC_S914 && k != BC_S012) {
             if (bc_upkeep_days(s, k) < 0)
@@ -1612,6 +1626,21 @@ static void draw_site(bc_app *app, bc_canvas *c) {
         }
     }
     if (s->contaminated[app->room]) { text_fit(c, x, y, cols * 6, "CONTAMINATED: SCP-008", C_RED); y += 9; }
+    if (app->room == BC_R_MEDBAY && bc_class_e(s, -1)) {
+        snprintf(buf, sizeof buf, "QUARANTINE %d/%d beds", bc_class_e(s, BC_R_MEDBAY) < BC_MEDBAY_BEDS ? bc_class_e(s, BC_R_MEDBAY) : BC_MEDBAY_BEDS,
+                 BC_MEDBAY_BEDS);
+        text_fit(c, x, y, cols * 6, buf, C_ORANGE);
+        y += 9;
+        if (bc_class_e(s, -1) > BC_MEDBAY_BEDS || bc_class_e(s, -1) > bc_class_e(s, BC_R_MEDBAY)) {
+            snprintf(buf, sizeof buf, "+%d Class E waiting", bc_class_e(s, -1) - (bc_class_e(s, BC_R_MEDBAY) < BC_MEDBAY_BEDS ? bc_class_e(s, BC_R_MEDBAY) : BC_MEDBAY_BEDS));
+            text_fit(c, x, y, cols * 6, buf, C_MUTED);
+            y += 9;
+        }
+    } else if (app->room != BC_R_MEDBAY && bc_class_e(s, app->room)) {
+        snprintf(buf, sizeof buf, "CLASS E %d: to Medical", bc_class_e(s, app->room));
+        text_fit(c, x, y, cols * 6, buf, C_ORANGE);
+        y += 9;
+    }
     if (r->kind == BC_K_CHECK) {
         text_fit(c, x, y, cols * 6, s->locked[app->room] == BC_LOCK_ALERT ? "Checkpoint LOCKDOWN (cards)" : s->locked[app->room] == BC_LOCK_079 ? "Checkpoint held by SCP-079"
                  : s->locked[app->room] ? "Checkpoint SEALED" : "Checkpoint open",
@@ -1814,7 +1843,8 @@ static void draw_staff(bc_app *app, bc_canvas *c) {
     snprintf(buf, sizeof buf, "RESEARCH %d/%d  O5 review day %d", s->weekResearch, s->quota, ((s->day - 1) / 7 + 1) * 7);
     if (y + 7 < footer_y(app)) text_fit(c, 3, y, W - 6, buf, s->weekResearch >= s->quota ? C_GREEN : C_ORANGE);
     y += 9;
-    snprintf(buf, sizeof buf, "REPUTATION %d  DEATHS %d  BREACHES %d", s->reputation, s->totalDeaths, s->totalBreaches);
+    if (bc_class_e(s, -1)) snprintf(buf, sizeof buf, "REP %d  DEATHS %d  BREACHES %d  CLASS E %d", s->reputation, s->totalDeaths, s->totalBreaches, bc_class_e(s, -1));
+    else snprintf(buf, sizeof buf, "REPUTATION %d  DEATHS %d  BREACHES %d", s->reputation, s->totalDeaths, s->totalBreaches);
     if (y + 7 < footer_y(app)) text_fit(c, 3, y, W - 6, buf, s->reputation < 25 ? C_RED : C_MUTED);
 }
 
@@ -2042,6 +2072,7 @@ static void draw_report(bc_app *app, bc_canvas *c) {
     LINE(C_GREEN, "Funds               $%dK", s->funds);
     LINE(s->dayDeaths ? C_ORANGE : C_TEXT, "Deaths              %d (%d staff)", s->dayDeaths, s->dayStaffDeaths);
     LINE(s->dayBreaches ? C_RED : C_TEXT, "Breaches            %d", s->dayBreaches);
+    if (s->dayExposed) LINE(C_ORANGE, "Class E             %d (%d reassigned)", s->dayExposed, s->dayReassigned);
     LINE(s->reputation < 25 ? C_RED : C_TEXT, "Reputation          %d", s->reputation);
     if (y + 8 < app->screenH - 34) LINE(C_MUTED, "O5 review on day %d.", ((s->day) / 7 + 1) * 7);
 #undef LINE

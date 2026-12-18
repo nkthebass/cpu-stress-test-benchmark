@@ -78,6 +78,23 @@ through it, and an alarm opens every door to the response team. A CI mole can
 only sabotage a cell its card opens, and a CI raid stops for a tick to blow a
 Level 3 chamber door. The STAFF tab shows each kind's card.
 
+## Class E
+
+Staff exposed to an anomaly are Class E until the Medical Bay clears them.
+That happens to everyone on staff in the room when certain tests finish:
+SCP-012 exposure observation, the SCP-035 host compatibility test, 939's
+amnestic exhalation test, the 008 exposure trial, the 106 pocket-dimension
+probe and 914 Very Fine with a live subject. It also happens to anyone in
+contact with SCP-035's host, and to anyone in SCP-012's cell when the power
+fails and the emergency lights come on. Class E staff stop work and walk to
+the Medical Bay, where four beds screen them: an hour, or two with a
+psychological evaluation after SCP-012 or SCP-035. Some fail that (15% after
+012, 25% after 035) and are given amnestics and transferred off the site.
+That isn't a death, but you lose them. The ALERT tab lists Class E staff, the
+Medical Bay's panel shows the beds, and the day report counts exposures. In
+the 3D game an exposed guard gets "CLASS E: REPORT TO THE MEDICAL BAY" and is
+cleared after the screening there.
+
 ## Security and recontainment
 
 - D-Class never walk anywhere alone. When a test needs them, or you send one
@@ -292,7 +309,7 @@ python3 tools/import_models.py /path/to/SCP-Containment-Breach
 
 ## Verification
 
-- A scripted director wins 129 of 200 thirty-day campaigns; an idle director
+- A scripted director wins 127 of 200 thirty-day campaigns; an idle director
   loses every one. Replays of the same seed and orders are identical.
 - The UI fuzzer drives both screen sizes through 300,000 random frames
   under AddressSanitizer and UBSan without errors.

@@ -512,6 +512,87 @@ static void keycard_tests(void) {
     printf("keycards: every crew opens its door; a Level 3 card reaches all but the two Level 4 dead ends; %d researcher moles went for Level 2 cells; CI stop to blow a Level 3 door\n", moles);
 }
 
+/* step 6: Class E, quarantine at the Medical Bay, psych evaluations */
+static void class_e_tests(void) {
+    static bc_state s;
+    int seed, i, t, exposed = 0, cleared = 0, reassigned = 0, maxScreened = 0, test = find_test("Exposure observation");
+    assert(BC_TEST[test].exposes && !BC_TEST[find_test("Composition analysis")].exposes);
+    assert(bc_screen_ticks(BC_S012) == 12 && bc_screen_ticks(BC_S939) == 6 && bc_psych_fail(BC_S939) == 0 && bc_psych_fail(BC_S035) > 0);
+    for (seed = 0; seed < 12; seed++) {
+        int slot, k, crew[BC_MAX_UNITS], nc = 0;
+        bc_init(&s, 3000 + (uint32_t)seed);
+        s.board[0].test = (uint8_t)test;
+        s.board[0].used = 0;
+        assert(bc_order(&s, BC_O_SCHEDULE, 0, s.tick + 1));
+        for (t = 0; t < 40; t++) {
+            for (k = 0; k < BC_SCHEDULE; k++) if (s.sched[k].state != BC_SCH_EMPTY && s.sched[k].test == test) break;
+            if (k == BC_SCHEDULE) break; /* done (or dropped) */
+            slot = k;
+            nc = 0;
+            for (i = 0; i < BC_MAX_UNITS; i++)
+                if (s.unit[i].alive && s.unit[i].task == slot && s.unit[i].type != BC_U_DCLASS) crew[nc++] = i;
+            bc_tick(&s);
+        }
+        if (s.scp[BC_S012].state != BC_CONTAINED || !bc_class_e(&s, -1)) continue;
+        for (i = 0; i < nc; i++) {
+            bc_unit *u = &s.unit[crew[i]];
+            if (!u->alive) continue;
+            assert(u->classE == BC_S012 + 1);
+            exposed++;
+        }
+        /* they walk to Medical, are evaluated two hours, then cleared or reassigned */
+        for (t = 0; t < 60 && bc_class_e(&s, -1); t++) {
+            int screened = 0;
+            bc_tick(&s);
+            for (i = 0; i < BC_MAX_UNITS; i++) screened += s.unit[i].alive && s.unit[i].classE && s.unit[i].screen > 0;
+            if (screened > maxScreened) maxScreened = screened;
+        }
+        assert(!bc_class_e(&s, -1));
+        for (i = 0; i < nc; i++) {
+            if (s.unit[crew[i]].alive) cleared++;
+        }
+        reassigned += s.dayReassigned;
+    }
+    assert(exposed >= 10 && cleared > 0 && maxScreened <= BC_MEDBAY_BEDS);
+    /* beds: six Class E at once, four screened */
+    bc_init(&s, 41);
+    for (i = 0, t = 0; i < BC_MAX_UNITS && t < 6; i++)
+        if (s.unit[i].alive && s.unit[i].type == BC_U_GUARD) {
+            s.unit[i].classE = BC_S939 + 1;
+            s.unit[i].room = s.unit[i].dest = BC_R_MEDBAY;
+            s.unit[i].state = BC_ST_IDLE;
+            s.unit[i].patrol = 0;
+            t++;
+        }
+    assert(t == 6 && bc_count_free(&s, BC_U_GUARD) == 0 && !bc_order_ok(&s, BC_O_SEND, BC_U_GUARD, BC_R_CELL173));
+    bc_tick(&s);
+    for (i = 0, t = 0; i < BC_MAX_UNITS; i++) t += s.unit[i].alive && s.unit[i].classE && s.unit[i].screen > 0;
+    assert(t == BC_MEDBAY_BEDS);
+    for (i = 0; i < 20; i++) bc_tick(&s);
+    assert(bc_class_e(&s, -1) == 0 && s.dayReassigned == 0); /* 939: screening only, nobody fails */
+    /* SCP-035's host: contact means an evaluation */
+    bc_init(&s, 42);
+    for (i = 0; i < BC_MAX_UNITS; i++)
+        if (s.unit[i].alive && s.unit[i].type == BC_U_DCLASS) { s.unit[i].room = BC_R_CELL035; break; }
+    assert(bc_incident(&s, BC_INC_BREACH, BC_S035, 0));
+    for (i = 0; i < BC_MAX_UNITS; i++)
+        if (s.unit[i].alive && s.unit[i].type == BC_U_INSTANCE && s.unit[i].goal == 35) break;
+    assert(i < BC_MAX_UNITS);
+    {
+        int host = i, g = -1;
+        for (i = 0; i < BC_MAX_UNITS && g < 0; i++)
+            if (s.unit[i].alive && s.unit[i].type == BC_U_GUARD && !s.unit[i].classE) g = i;
+        for (t = 0; t < 10 && s.unit[g].alive && !s.unit[g].classE && s.unit[host].alive; t++) {
+            s.unit[g].room = s.unit[host].room; /* in contact with the host */
+            bc_tick(&s);
+        }
+        assert(!s.unit[g].alive || !s.unit[host].alive || s.unit[g].classE == BC_S035 + 1);
+        assert(s.dayExposed >= 1);
+    }
+    printf("class E: %d staff exposed in 012 tests, %d cleared, %d reassigned after the psych evaluation; at most %d screened at once\n",
+           exposed, cleared, reassigned, maxScreened);
+}
+
 int main(int argc, char **argv) {
     int seeds = argc > 1 ? atoi(argv[1]) : 100, i, wins = 0, idleWins = 0, days = 0, deaths = 0, breaches = 0, tests = 0;
     int lostDay[BC_CAMPAIGN_DAYS + 2] = {0};
@@ -525,6 +606,7 @@ int main(int argc, char **argv) {
     upkeep_tests();
     approval_tests();
     keycard_tests();
+    class_e_tests();
     for (i = 0; i < seeds; i++) {
         static bc_state s;
         wins += play(1000 + i, 0, &s);

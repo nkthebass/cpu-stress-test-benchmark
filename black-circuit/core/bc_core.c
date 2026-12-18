@@ -85,31 +85,31 @@ const bc_scp_info BC_SCP[BC_SCPS] = {
 #define CELL 0
 const bc_test_info BC_TEST[] = {
     /* scp, name, {D, R, G, MTF, specialists}, ticks, place, risk, lethal, research, funds, integrity, maintenance,
-       forbidden.
+       forbidden, exposes.
        One upkeep job per object (maintenance 1), with the crew its documents ask for. */
-    {BC_S173, "Cell cleaning, 3-person rule", {3, 0, 1, 0, 0}, 4, CELL, 2, 5, 2, 0, 50, 1, 0},
-    {BC_S173, "Blink interval study", {2, 1, 2, 0, 0}, 5, CELL, 10, 25, 14, 10, -6, 0, 0},
-    {BC_S173, "Movement speed trial", {2, 2, 2, 0, 0}, 6, BC_R_LCZTEST, 18, 35, 22, 15, -10, 0, 0},
-    {BC_S049, "Carcass delivery", {0, 0, 2, 0, 1}, 2, CELL, 1, 0, 1, 0, 45, 1, 0},
-    {BC_S049, "Interview SCP-049", {0, 1, 2, 0, 0}, 4, CELL, 5, 0, 12, 5, -4, 0, 0},
-    {BC_S049, "Cure procedure", {1, 2, 2, 0, 0}, 6, CELL, 14, 80, 24, 20, -8, 0, 1},
-    {BC_S106, "Chamber review", {0, 1, 1, 0, 1}, 3, CELL, 2, 0, 2, 0, 45, 1, 0},
-    {BC_S106, "Pocket dimension probe", {2, 2, 0, 1, 0}, 6, CELL, 20, 70, 30, 25, -12, 0, 1},
-    {BC_S939, "Cell rotation 1163-A/B", {0, 0, 2, 0, 2}, 4, CELL, 3, 0, 2, 0, 50, 1, 0},
-    {BC_S939, "Vocal mimicry recording", {0, 2, 2, 0, 1}, 5, CELL, 10, 0, 16, 10, -6, 0, 0},
-    {BC_S939, "Amnestic exhalation test", {2, 2, 2, 0, 1}, 6, CELL, 16, 40, 26, 20, -10, 0, 0},
-    {BC_S008, "Seal inspection", {0, 1, 1, 0, 1}, 3, CELL, 1, 0, 2, 0, 40, 1, 0},
-    {BC_S008, "Sample analysis", {0, 2, 1, 0, 0}, 5, CELL, 7, 0, 18, 12, -5, 0, 0},
-    {BC_S008, "Exposure trial", {1, 2, 0, 2, 0}, 6, BC_R_HCZTEST, 18, 100, 32, 30, -12, 0, 0},
-    {BC_S914, "Fine: keycard refinement", {0, 1, 1, 0, 0}, 3, CELL, 0, 0, 8, 25, 0, 0, 0},
-    {BC_S914, "Very Fine: organic test", {1, 1, 1, 0, 0}, 4, CELL, 0, 50, 20, 15, 0, 0, 1},
-    {BC_S914, "Machine upkeep", {0, 1, 0, 0, 0}, 2, CELL, 0, 0, 0, 0, 40, 1, 0},
-    {BC_S079, "Isolation check", {0, 1, 0, 0, 0}, 2, CELL, 1, 0, 2, 0, 35, 1, 0},
-    {BC_S079, "Interview SCP-079", {0, 1, 0, 0, 0}, 4, CELL, 12, 0, 15, 10, -8, 0, 0},
-    {BC_S012, "Exposure observation", {1, 1, 1, 0, 0}, 3, CELL, 0, 60, 14, 8, -4, 0, 0},
-    {BC_S012, "Composition analysis", {0, 2, 0, 0, 0}, 4, CELL, 0, 0, 10, 6, 20, 0, 0},
-    {BC_S035, "Glass case replacement", {0, 0, 2, 0, 1}, 3, CELL, 2, 0, 2, 0, 50, 1, 0},
-    {BC_S035, "Host compatibility test", {1, 2, 2, 0, 0}, 5, BC_R_HCZTEST, 22, 30, 28, 25, -12, 0, 0},
+    {BC_S173, "Cell cleaning, 3-person rule", {3, 0, 1, 0, 0}, 4, CELL, 2, 5, 2, 0, 50, 1, 0, 0},
+    {BC_S173, "Blink interval study", {2, 1, 2, 0, 0}, 5, CELL, 10, 25, 14, 10, -6, 0, 0, 0},
+    {BC_S173, "Movement speed trial", {2, 2, 2, 0, 0}, 6, BC_R_LCZTEST, 18, 35, 22, 15, -10, 0, 0, 0},
+    {BC_S049, "Carcass delivery", {0, 0, 2, 0, 1}, 2, CELL, 1, 0, 1, 0, 45, 1, 0, 0},
+    {BC_S049, "Interview SCP-049", {0, 1, 2, 0, 0}, 4, CELL, 5, 0, 12, 5, -4, 0, 0, 0},
+    {BC_S049, "Cure procedure", {1, 2, 2, 0, 0}, 6, CELL, 14, 80, 24, 20, -8, 0, 1, 0},
+    {BC_S106, "Chamber review", {0, 1, 1, 0, 1}, 3, CELL, 2, 0, 2, 0, 45, 1, 0, 0},
+    {BC_S106, "Pocket dimension probe", {2, 2, 0, 1, 0}, 6, CELL, 20, 70, 30, 25, -12, 0, 1, 1},
+    {BC_S939, "Cell rotation 1163-A/B", {0, 0, 2, 0, 2}, 4, CELL, 3, 0, 2, 0, 50, 1, 0, 0},
+    {BC_S939, "Vocal mimicry recording", {0, 2, 2, 0, 1}, 5, CELL, 10, 0, 16, 10, -6, 0, 0, 0},
+    {BC_S939, "Amnestic exhalation test", {2, 2, 2, 0, 1}, 6, CELL, 16, 40, 26, 20, -10, 0, 0, 1},
+    {BC_S008, "Seal inspection", {0, 1, 1, 0, 1}, 3, CELL, 1, 0, 2, 0, 40, 1, 0, 0},
+    {BC_S008, "Sample analysis", {0, 2, 1, 0, 0}, 5, CELL, 7, 0, 18, 12, -5, 0, 0, 0},
+    {BC_S008, "Exposure trial", {1, 2, 0, 2, 0}, 6, BC_R_HCZTEST, 18, 100, 32, 30, -12, 0, 0, 1},
+    {BC_S914, "Fine: keycard refinement", {0, 1, 1, 0, 0}, 3, CELL, 0, 0, 8, 25, 0, 0, 0, 0},
+    {BC_S914, "Very Fine: organic test", {1, 1, 1, 0, 0}, 4, CELL, 0, 50, 20, 15, 0, 0, 1, 1},
+    {BC_S914, "Machine upkeep", {0, 1, 0, 0, 0}, 2, CELL, 0, 0, 0, 0, 40, 1, 0, 0},
+    {BC_S079, "Isolation check", {0, 1, 0, 0, 0}, 2, CELL, 1, 0, 2, 0, 35, 1, 0, 0},
+    {BC_S079, "Interview SCP-079", {0, 1, 0, 0, 0}, 4, CELL, 12, 0, 15, 10, -8, 0, 0, 0},
+    {BC_S012, "Exposure observation", {1, 1, 1, 0, 0}, 3, CELL, 0, 60, 14, 8, -4, 0, 0, 1},
+    {BC_S012, "Composition analysis", {0, 2, 0, 0, 0}, 4, CELL, 0, 0, 10, 6, 20, 0, 0, 0},
+    {BC_S035, "Glass case replacement", {0, 0, 2, 0, 1}, 3, CELL, 2, 0, 2, 0, 50, 1, 0, 0},
+    {BC_S035, "Host compatibility test", {1, 2, 2, 0, 0}, 5, BC_R_HCZTEST, 22, 30, 28, 25, -12, 0, 0, 1},
 };
 const int BC_TEST_COUNT = (int)(sizeof BC_TEST / sizeof BC_TEST[0]);
 
@@ -286,7 +286,7 @@ int bc_count(const bc_state *s, int type, int room) {
 
 /* Free for orders and tasks. Idle patrols count: they leave the route and pick it up after. */
 static int available(const bc_unit *u) {
-    return u->alive && u->state == BC_ST_IDLE && !(u->mole == 2) && !u->you;
+    return u->alive && u->state == BC_ST_IDLE && !(u->mole == 2) && !u->you && !u->classE;
 }
 
 int bc_count_free(const bc_state *s, int type) {
@@ -1205,11 +1205,80 @@ static void claim(bc_state *s, int slot, int type, int want) {
         }
 }
 
+/* ------------------------------------------------------------------ Class E */
+int bc_screen_ticks(int scp) { return scp == BC_S012 || scp == BC_S035 ? 12 : 6; }
+int bc_psych_fail(int scp) { return scp == BC_S035 ? 25 : scp == BC_S012 ? 15 : 0; }
+
+int bc_class_e(const bc_state *s, int room) {
+    int i, n = 0;
+    for (i = 0; i < BC_MAX_UNITS; i++)
+        if (s->unit[i].alive && s->unit[i].classE && (room < 0 || s->unit[i].room == room)) n++;
+    return n;
+}
+
+/* Staff (and the player) in a room come out Class E. Returns how many were newly exposed. */
+static int expose_room(bc_state *s, int room, int scp) {
+    int i, n = 0;
+    for (i = 0; i < BC_MAX_UNITS; i++) {
+        bc_unit *u = &s->unit[i];
+        if (!u->alive || u->room != room || u->classE || !is_staff(u->type) || u->state == BC_ST_HOSTILE || u->state == BC_ST_ARRIVING) continue;
+        u->classE = (uint8_t)(scp + 1);
+        u->screen = 0;
+        u->patrol = 0;
+        n++;
+    }
+    if (n) {
+        s->dayExposed += n;
+        say(s, BC_TONE_ALERT, BC_CUE_NONE, "%d staff exposed to %s: Class E, to Medical.", n, BC_SCP[scp].name);
+    }
+    return n;
+}
+
+/* Class E staff walk to the Medical Bay when free, and are screened there a few at a time. */
+static void quarantine(bc_state *s) {
+    int i, beds = 0;
+    for (i = 0; i < BC_MAX_UNITS; i++) {
+        bc_unit *u = &s->unit[i];
+        int scp;
+        char name[24];
+        if (!u->alive || !u->classE) continue;
+        scp = u->classE - 1;
+        if (u->room != BC_R_MEDBAY) {
+            if (u->you) continue;
+            if (u->state == BC_ST_IDLE || (u->state == BC_ST_MOVING && u->dest != BC_R_MEDBAY && !u->mole)) {
+                u->state = BC_ST_MOVING;
+                u->dest = BC_R_MEDBAY;
+                u->task = -1;
+                u->patrol = 0;
+            }
+            continue;
+        }
+        if (!u->you && u->state != BC_ST_IDLE) continue; /* still on a call (a fight, an escort) */
+        if (beds >= BC_MEDBAY_BEDS) continue;            /* waiting for a bed */
+        beds++;
+        if (++u->screen < bc_screen_ticks(scp)) continue;
+        unit_label(u, name, sizeof name);
+        u->classE = 0;
+        u->screen = 0;
+        if (!u->you && rnd(s, 100) < bc_psych_fail(scp)) {
+            u->alive = 0;
+            s->dayReassigned++;
+            say(s, BC_TONE_ALERT, BC_CUE_NONE, "%s failed psych eval (%s): reassigned.", name, BC_SCP[scp].name);
+            continue;
+        }
+        if (u->you) say(s, BC_TONE_OK, BC_CUE_NONE, "Medical cleared you: back on duty.");
+        else {
+            say(s, BC_TONE_OK, BC_CUE_NONE, "%s cleared by Medical.", name);
+            send_home(u);
+        }
+    }
+}
+
 static void finish_test(bc_state *s, int slot) {
     bc_sched *t = &s->sched[slot];
     const bc_test_info *info = &BC_TEST[t->test];
     bc_scp *c = &s->scp[info->scp];
-    int i, risk = info->risk, lost = 0;
+    int i, risk = info->risk, lost = 0, room = t->room;
     for (i = 0; i < BC_MAX_UNITS; i++) {
         bc_unit *u = &s->unit[i];
         if (u->alive && u->task == slot && u->type == BC_U_DCLASS && rnd(s, 100) < info->lethal) {
@@ -1249,10 +1318,12 @@ static void finish_test(bc_state *s, int slot) {
             }
         }
         release_test(s, slot);
+        if (info->exposes) expose_room(s, room, info->scp);
         breach(s, info->scp, info->scp == BC_S939 && info->maintenance ? "got loose in the cell rotation: breach declared automatically"
                              : info->maintenance ? "broke out during upkeep" : "broke out during testing");
     } else {
         release_test(s, slot);
+        if (info->exposes) expose_room(s, room, info->scp);
     }
 }
 
@@ -1420,6 +1491,8 @@ static void hourly(bc_state *s) {
         s->power = 0;
         s->powerFix = 0;
         say(s, BC_TONE_ALERT, BC_CUE_ALARM, "POWER FAILURE. Teslas and door locks are down. Send a researcher to Electrical.");
+        /* SCP-012's cell must stay dark: the emergency lights come on, and whoever is in there sees the score */
+        expose_room(s, BC_R_CELL012, BC_S012);
     }
     /* D-Class riots */
     {
@@ -1531,6 +1604,7 @@ static void start_day(bc_state *s) {
     s->tick = 0;
     s->dayLength = BC_DAY_TICKS;
     s->dayResearch = s->dayFunds = s->dayDeaths = s->dayStaffDeaths = s->dayBreaches = s->dayTests = s->dayPayroll = s->dayGrant = 0;
+    s->dayExposed = s->dayReassigned = 0;
     s->status = BC_RUNNING;
     for (i = 0; i < BC_SCHEDULE; i++) s->sched[i].state = BC_SCH_EMPTY;
     for (i = 0; i < BC_MAX_UNITS; i++) {
@@ -1609,6 +1683,8 @@ void bc_tick(bc_state *s) {
     int scp, i;
     if (s->status != BC_RUNNING) return;
     for (i = 0; i < BC_MAX_UNITS; i++) s->unit[i].from = s->unit[i].room;
+    for (i = 0; i < BC_MAX_UNITS; i++) /* SCP-035's article: anyone in contact with it while it has a host is evaluated */
+        if (s->unit[i].alive && s->unit[i].type == BC_U_INSTANCE && s->unit[i].goal == 35) expose_room(s, s->unit[i].room, BC_S035);
     if (s->tick == BC_O5_NOON || s->tick == BC_O5_EVENING) o5_sitting(s);
     run_schedule(s);
     escorts(s);
@@ -1619,6 +1695,7 @@ void bc_tick(bc_state *s) {
     recall_protocol(s);
     for (scp = 0; scp < BC_SCPS; scp++) scp_act(s, scp);
     combat(s);
+    quarantine(s);
     alert_levels(s);
     outbreak(s);
     power_repair(s);
@@ -1875,7 +1952,7 @@ int bc_order_ok(const bc_state *s, int order, int a, int b) {
         if (a < 0 || a >= BC_ROOMS) return 0;
         for (i = 0; i < BC_MAX_UNITS; i++) {
             const bc_unit *u = &s->unit[i];
-            if (u->alive && u->type <= BC_U_SPECIALIST && u->room == a && u->room != u->home && u->state == BC_ST_IDLE && !u->patrol && !u->you)
+            if (u->alive && u->type <= BC_U_SPECIALIST && u->room == a && u->room != u->home && u->state == BC_ST_IDLE && !u->patrol && !u->you && !u->classE)
                 return 1;
         }
         return 0;
@@ -1938,7 +2015,7 @@ int bc_order(bc_state *s, int order, int a, int b) {
     case BC_O_RECALL:
         for (i = 0; i < BC_MAX_UNITS; i++) {
             bc_unit *u = &s->unit[i];
-            if (u->alive && u->type <= BC_U_SPECIALIST && u->room == a && u->room != u->home && u->state == BC_ST_IDLE && !u->patrol && !u->you)
+            if (u->alive && u->type <= BC_U_SPECIALIST && u->room == a && u->room != u->home && u->state == BC_ST_IDLE && !u->patrol && !u->you && !u->classE)
                 send_home(u);
         }
         say(s, BC_TONE_INFO, BC_CUE_CLICK, "Staff in %s recalled.", BC_ROOM[a].name);

@@ -341,6 +341,22 @@ int main(int argc, char **argv) {
         }
     }
 
+    /* Class E: an exposed guard is screened only once at the Medical Bay */
+    {
+        int me = bc_player(&g.sim), k, t0;
+        assert(me >= 0);
+        g.sim.unit[me].classE = BC_S939 + 1;
+        g.sim.unit[me].screen = 0;
+        t0 = g.sim.tick;
+        for (k = 0; k < 30 * 30 && g.sim.tick < t0 + 8; k++) { g.hp = 100; frame(0, 0); }
+        assert(g.sim.unit[me].classE && g.walker.room != BC_R_MEDBAY); /* not cleared away from Medical */
+        bc_walker_place(&g.walker, &g.site, BC_R_MEDBAY);
+        g.sim.unit[me].room = BC_R_MEDBAY; /* placed, not walked: move the sim's unit too */
+        for (k = 0; k < 30 * 240 && g.sim.unit[me].classE; k++) { g.hp = 100; frame(0, 0); }
+        printf("fp: Class E guard cleared %d s after reaching the Medical Bay\n", k / 30);
+        assert(!g.sim.unit[me].classE && g.sim.unit[me].alive);
+    }
+
     /* SCP-173: held while watched, deadly when not */
     {
         bc_body *b = &g.life.scp[BC_S173];
