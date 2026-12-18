@@ -28,8 +28,9 @@ static int model_for(const bc_unit *u) {
     switch (u->type) {
     case BC_U_DCLASS: return BC_MODEL_PERSON;
     case BC_U_RESEARCHER: return BC_MODEL_RESEARCHER;
-    case BC_U_GUARD: return BC_MODEL_GUARD;
-    case BC_U_MTF: return BC_MODEL_MTF;
+    /* Security Department wears the white suit and yellow-visor helmet; MTF wear dark tactical gear. */
+    case BC_U_GUARD: return BC_MODEL_MTF;
+    case BC_U_MTF: return BC_MODEL_GUARD;
     case BC_U_CI: return BC_MODEL_CI;
     default: return u->goal == 35 ? BC_MODEL_HOST : BC_MODEL_INSTANCE;
     }

@@ -120,7 +120,13 @@ static const char *const HELP[] = {
     "SCP-008: DECON the infected rooms.",
     "SCP-079: researcher to Servers.",
     "Power cut: researcher to Electric.",
-    "MTF recontain breached SCPs.",
+    "MTF recontain breached SCPs:",
+    " room orders > RECONTAIN. They",
+    " hunt it and hold it down.",
+    "Guards fight CI near their post",
+    " on their own; RESPOND sends",
+    " more. Upgrade the armory in",
+    " Security. CI can surrender.",
     "",
     "MAP DOTS: D orange, R white,",
     " Guard blue, MTF yellow,",
@@ -251,13 +257,28 @@ static int room_actions(const bc_state *s, int room, int *out) {
 static int board_row_h(const bc_app *app) { return big(app) ? 24 : 20; }
 
 /* ------------------------------------------------------------------ room orders menu */
-enum { MENU_CLOSE = 0, MENU_CCTV, MENU_ACT, MENU_BOOK, MENU_CANCEL };
+enum { MENU_CLOSE = 0, MENU_CCTV, MENU_ACT, MENU_BOOK, MENU_CANCEL, MENU_RESPOND, MENU_RECONTAIN, MENU_ARMORY };
+
+/* Breached SCP that this room is about (loose here, or it is its cell), or -1. */
+static int room_breach(const bc_state *s, int room) {
+    int k;
+    for (k = 0; k < BC_SCPS; k++)
+        if (s->scp[k].state == BC_BREACHED && (s->scp[k].room == room || BC_SCP[k].cell == room)) return k;
+    if (room == BC_R_SERVERS && s->scp[BC_S079].state == BC_BREACHED) return BC_S079;
+    return -1;
+}
 
 static void build_menu(bc_app *app) {
     const bc_state *s = &app->game;
     int acts[BC_ACTS], n = room_actions(s, app->menuRoom, acts), i;
+    int k = room_breach(s, app->menuRoom);
     app->menuCount = 0;
-    for (i = 0; i < n && app->menuCount < BC_MENU_MAX; i++) app->menuOp[app->menuCount++] = MENU_ACT << 8 | acts[i];
+    if (k >= 0 && BC_SCP[k].mobile && k != BC_S106) app->menuOp[app->menuCount++] = MENU_RECONTAIN << 8 | k;
+    for (i = 0; i < n && app->menuCount < BC_MENU_MAX; i++) {
+        app->menuOp[app->menuCount++] = MENU_ACT << 8 | acts[i];
+        if (acts[i] == BC_ACT_SEND_MTF) app->menuOp[app->menuCount++] = MENU_RESPOND << 8;
+    }
+    if (app->menuRoom == BC_R_SECURITY && app->menuCount < BC_MENU_MAX) app->menuOp[app->menuCount++] = MENU_ARMORY << 8;
     for (i = 0; i < BC_BOARD && app->menuCount < BC_MENU_MAX; i++)
         if (!s->board[i].used && bc_test_room(s->board[i].test) == app->menuRoom) app->menuOp[app->menuCount++] = MENU_BOOK << 8 | i;
     for (i = 0; i < BC_SCHEDULE && app->menuCount < BC_MENU_MAX; i++)
@@ -273,15 +294,16 @@ static int menu_row_h(const bc_app *app) { return big(app) ? 17 : 14; }
 static void layout_menu(bc_app *app) {
     int W = app->screenW, x = 6, w = W - 12, rh = menu_row_h(app), y = 6 + rh + 2, col = 0, i, cw = w / 3;
     build_menu(app);
+    if (room_breach(&app->game, app->menuRoom) >= 0) y += 10; /* the recontainment hint */
     for (i = 0; i < app->menuCount; i++) {
         int kind = app->menuOp[i] >> 8;
-        if (kind == MENU_ACT) {
+        if (kind == MENU_ACT || kind == MENU_RESPOND) {
             add_item(app, x + col * cw, y, cw - 2, rh - 2, BC_ITEM_MENU + i);
             if (++col == 3) { col = 0; y += rh; }
             continue;
         }
         if (col) { col = 0; y += rh; }
-        if (kind == MENU_BOOK || kind == MENU_CANCEL) {
+        if (kind == MENU_BOOK || kind == MENU_CANCEL || kind == MENU_RECONTAIN || kind == MENU_ARMORY) {
             add_item(app, x, y, w - 2, rh - 2, BC_ITEM_MENU + i);
             y += rh;
         } else {
@@ -570,6 +592,9 @@ static void menu_pick(bc_app *app, int entry) {
         }
         break;
     case MENU_CANCEL: order(app, BC_O_CANCEL, arg, 0); break;
+    case MENU_RESPOND: order(app, BC_O_RESPOND, app->menuRoom, 0); break;
+    case MENU_RECONTAIN: order(app, BC_O_RECONTAIN, arg, 0); break;
+    case MENU_ARMORY: order(app, BC_O_ARMORY, 0, 0); break;
     case MENU_CCTV: app->top = BC_TOP_CCTV; app->cue = BC_CUE_CLICK; close_menu(app); break;
     default: app->cue = BC_CUE_CLICK; close_menu(app); break;
     }
@@ -1139,6 +1164,12 @@ static void draw_map(bc_app *app, bc_canvas *c) {
         if (r->kind == BC_K_TESLA) codeColor = s->tesla[i] && s->power ? C_FOCUS : C_DIM;
         bc_text(c, x + 2, y + 2, ROOM_CODE[i], codeColor, 1);
         if (r->kind == BC_K_CHECK && s->locked[i]) bc_fill(c, x + w - 5, y + 2, 3, 4, C_ORANGE);
+        if (s->fight[i]) { /* muzzle flashes */
+            uint16_t f = (app->frame % 2) ? C_ORANGE : C_FOCUS;
+            bc_fill(c, x + w - 6, y + h - 6, 2, 2, f);
+            bc_fill(c, x + w - 3, y + h - 8, 2, 2, (app->frame % 2) ? C_FOCUS : C_ORANGE);
+            bc_fill(c, x + w - 9, y + h - 9, 2, 2, f);
+        }
         if (i == app->hoverRoom && i != app->room) bc_frame(c, x - 1, y - 1, w + 2, h + 2, C_TEXT, 1);
         if (i == app->room) {
             bc_frame(c, x - 1, y - 1, w + 2, h + 2, C_FOCUS, 1);
@@ -1337,6 +1368,7 @@ static void draw_site(bc_app *app, bc_canvas *c) {
         bc_fill(c, it->x, it->y, it->w, it->h, fill);
         if (BC_ROOM[room].scp >= 0) bc_fill(c, it->x + 1, it->y + 1, 2, 2, integrity_color(s->scp[BC_ROOM[room].scp].integrity));
         if (bc_humans_at(s, room)) bc_fill(c, it->x + it->w - 3, it->y + it->h - 3, 2, 2, C_TEXT);
+        if (s->fight[room]) bc_fill(c, it->x + it->w / 2 - 1, it->y + it->h / 2 - 1, 3, 3, blink ? C_ORANGE : C_FOCUS);
         if (room == app->room) bc_frame(c, it->x - 1, it->y - 1, it->w + 2, it->h + 2, C_FOCUS, 1);
         else if (i == app->focus) bc_frame(c, it->x, it->y, it->w, it->h, C_FOCUS, 1);
     }
@@ -1361,6 +1393,10 @@ static void draw_site(bc_app *app, bc_canvas *c) {
             text_fit(c, x, y, cols * 6, buf, blink ? C_RED : C_ORANGE);
             y += 9;
         }
+    if ((k = room_breach(s, app->room)) >= 0) {
+        y += 9 * text_wrap(c, x, y, cols, 2, bc_recontain_hint(k), C_ORANGE);
+        if (y < g.mapY + g.mapH - 8) { text_fit(c, x, y, cols * 6, "Hold room / SELECT: orders", C_MUTED); y += 9; }
+    }
     if (r->scp >= 0) {
         const bc_scp *p = &s->scp[r->scp];
         static const char *const state[4] = {"CONTAINED", "BREACHED", "TESTING", "MISSING"};
@@ -1587,6 +1623,10 @@ static void draw_menu(bc_app *app, bc_canvas *c) {
     bc_frame(c, 2, 2, W - 4, footer_y(app) - 4, C_GREEN, 1);
     snprintf(buf, sizeof buf, "ORDERS: %s", BC_ROOM[app->menuRoom].name);
     text_fit(c, 7, 6 + (rh - 8) / 2, W - 14, buf, C_GREEN);
+    if ((i = room_breach(s, app->menuRoom)) >= 0) {
+        snprintf(buf, sizeof buf, "%s %s", BC_SCP[i].name + 4, bc_recontain_hint(i));
+        text_fit(c, 7, 6 + rh + 1, W - 14, buf, C_ORANGE);
+    }
     for (i = 0; i < app->itemCount; i++) {
         const bc_item *it = &app->items[i];
         int entry = it->id - BC_ITEM_MENU, op, arg, ok = 1;
@@ -1601,7 +1641,12 @@ static void draw_menu(bc_app *app, bc_canvas *c) {
         case MENU_ACT:
             act_label(app, arg, &title, sub, sizeof sub);
             ok = act_ok(app, arg);
-            snprintf(buf, sizeof buf, "%s %s", title, sub);
+            if (arg <= BC_ACT_SEND_MTF) {
+                static const int type[4] = {BC_U_DCLASS, BC_U_RESEARCHER, BC_U_GUARD, BC_U_MTF};
+                snprintf(buf, sizeof buf, "%s x%d", title, bc_count_free(s, type[arg]));
+            } else {
+                snprintf(buf, sizeof buf, "%s %s", title, sub);
+            }
             break;
         case MENU_BOOK: {
             const bc_test_info *t = &BC_TEST[s->board[arg].test];
@@ -1617,6 +1662,22 @@ static void draw_menu(bc_app *app, bc_canvas *c) {
             edge = C_RED;
             books++;
             break;
+        case MENU_RESPOND:
+            ok = bc_order_ok(s, BC_O_RESPOND, app->menuRoom, 0);
+            snprintf(buf, sizeof buf, "RESPOND x%d", bc_count_free(s, BC_U_GUARD));
+            edge = C_ORANGE;
+            break;
+        case MENU_RECONTAIN:
+            ok = bc_order_ok(s, BC_O_RECONTAIN, arg, 0);
+            snprintf(buf, sizeof buf, "RECONTAIN %s: send %d MTF", BC_SCP[arg].name, bc_count_free(s, BC_U_MTF));
+            edge = C_RED;
+            break;
+        case MENU_ARMORY:
+            ok = bc_order_ok(s, BC_O_ARMORY, 0, 0);
+            if (s->armory >= BC_ARMORY_MAX) snprintf(buf, sizeof buf, "ARMORY: fully upgraded");
+            else snprintf(buf, sizeof buf, "UPGRADE ARMORY: %s $%dK", s->armory ? "armour" : "rifles", bc_order_cost(s, BC_O_ARMORY, 0));
+            edge = C_FOCUS;
+            break;
         case MENU_CCTV: snprintf(buf, sizeof buf, "VIEW CAMERA"); break;
         default: snprintf(buf, sizeof buf, "CLOSE (B)"); break;
         }
@@ -1626,7 +1687,7 @@ static void draw_menu(bc_app *app, bc_canvas *c) {
             int nw = bc_text_width(need, 1);
             text_fit(c, it->x + 3, it->y + (it->h - 7) / 2, it->w - nw - 10, buf, color);
             bc_text(c, it->x + it->w - nw - 3, it->y + (it->h - 7) / 2, need, ok ? C_MUTED : C_DIM, 1);
-        } else if (op == MENU_CCTV || op == MENU_CLOSE) {
+        } else if (op == MENU_CCTV || op == MENU_CLOSE || op == MENU_RESPOND) {
             text_center(c, it->x + it->w / 2, it->y + (it->h - 7) / 2, buf, color, 1);
         } else {
             text_fit(c, it->x + 3, it->y + (it->h - 7) / 2, it->w - 6, buf, color);

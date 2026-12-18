@@ -25,8 +25,8 @@ containment cells of SCP-173, 049, 106, 939, 008, 914, 079, 012 and 035.
 
 | SCP | When it breaches | How to handle it |
 |-----|------------------|------------------|
-| SCP-173 | Moves between rooms; kills a lone person, freezes while two or more are watching | Keep people in pairs; 2+ MTF for three ticks recontain it |
-| SCP-049 | Walks the halls and "cures" people | MTF recontain; guards slow it |
+| SCP-173 | Moves between rooms; kills a lone person, freezes while two or more are watching | Keep people in pairs; RECONTAIN sends MTF to hunt it, 2+ watching for three ticks recontain it |
+| SCP-049 | Walks the halls and "cures" people | RECONTAIN: MTF follow it and corner it |
 | SCP-106 | Teleports, takes a victim, rests | Put a D-Class in its chamber, then FEMUR (the femur breaker) |
 | SCP-939 | Hunts, and mimics staff on the radio | Guards and MTF can kill it |
 | SCP-008 | Contaminates rooms; the infected rise as hostile instances | DECON infected rooms; guards and teslas stop instances |
@@ -37,10 +37,27 @@ Tests earn research points and funding but wear containment integrity down;
 upkeep jobs restore it. Low integrity makes breaches likely. Every death and
 breach costs reputation; at zero the O5 Council relieves you.
 
+## Security and recontainment
+
+- Guards answer hostiles (CI, SCP-008 instances, rioting D-Class) within two
+  rooms of where they stand, without orders, and go back to their post when
+  it is over. CI teams are pinned down while armed staff are in the room, and
+  hold off at their target while it is defended. Wounded CI may surrender to
+  two or more armed staff: each capture gives research points.
+- Room orders (hold a room on the minimap, press SELECT, or right-click on
+  PC) add RESPOND (up to six of the nearest free guards go to fight there),
+  RECONTAIN for a loose SCP (every free MTF hunts it, following it room to
+  room, until it is recontained) and, in Security, two armory upgrades
+  (rifles, then body armour).
+- Every breach posts a one-line recontainment hint, also shown in the room's
+  details and orders.
+- Wounded staff heal overnight, or an hour at a time in the Medical Bay.
+- Map: muzzle flashes mark rooms with a firefight.
+
 ## Screens
 
 - **Top screen:** the site map, with every person as a moving dot (D-Class
-  orange, researchers white, guards blue, MTF yellow, CI pink, infected green),
+  orange, researchers white, guards blue (white suits and yellow visors on camera), MTF yellow (dark tactical gear), CI pink, infected green),
   loose SCPs, sealed checkpoints, tesla gates, contamination and running tests.
   Press X (or the CCTV button) for the selected room's 3D camera feed.
 - **Bottom screen**, five tabs:
@@ -63,6 +80,7 @@ breach costs reputation; at zero the O5 Council relieves you.
 | L / R | Q / W | Previous / next tab |
 | X | C or M | Site map / CCTV |
 | Y | V or Tab | Speed: paused, 1x, 2x, 4x |
+| Hold a room on the minimap, or SELECT | Right click, or E | Room orders menu |
 | START | Enter or P | Pause menu (closing the lid or HOME also pauses) |
 | SELECT on the title (3DS) | | Exit to the Homebrew Launcher |
 

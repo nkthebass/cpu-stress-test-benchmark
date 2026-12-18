@@ -52,11 +52,50 @@ static void determinism(void) {
     printf("determinism: identical replays\n");
 }
 
+static int ci_alive(const bc_state *s) {
+    int i, n = 0;
+    for (i = 0; i < BC_MAX_UNITS; i++) n += s->unit[i].alive && s->unit[i].type == BC_U_CI;
+    return n;
+}
+
+/* Guards answer a CI raid on their own; RESPOND and RECONTAIN orders work. */
+static void security_tests(void) {
+    static bc_state s;
+    int seed, t, responders = 0, fights = 0, before, raidsBeaten = 0, hunts = 0;
+    for (seed = 0; seed < 20; seed++) {
+        bc_init(&s, 500 + seed);
+        s.raidAt = 2;
+        for (t = 0; t < 3; t++) bc_tick(&s);
+        before = ci_alive(&s);
+        assert(before >= 3);
+        for (t = 0; t < 40 && s.status == BC_RUNNING; t++) {
+            int i, r;
+            bc_tick(&s);
+            for (i = 0; i < BC_MAX_UNITS; i++) responders += s.unit[i].alive && s.unit[i].state == BC_ST_RESPOND;
+            for (r = 0; r < BC_ROOMS; r++) fights += s.fight[r];
+        }
+        raidsBeaten += ci_alive(&s) < before;
+        /* MTF hunt a loose SCP-049 down */
+        bc_init(&s, 900 + seed);
+        s.scp[BC_S049].state = BC_BREACHED;
+        s.scp[BC_S049].room = BC_R_HCZHALL;
+        assert(bc_order(&s, BC_O_RECONTAIN, BC_S049, 0));
+        for (t = 0; t < 60 && s.scp[BC_S049].state == BC_BREACHED; t++) bc_tick(&s);
+        hunts += s.scp[BC_S049].state == BC_CONTAINED;
+    }
+    printf("security: guards engaged %d/20 raids unordered (%d fight ticks), MTF recontained SCP-049 %d/20\n", raidsBeaten,
+           fights, hunts);
+    assert(responders > 0 && fights > 0);
+    assert(raidsBeaten >= 15);
+    assert(hunts >= 15);
+}
+
 int main(int argc, char **argv) {
     int seeds = argc > 1 ? atoi(argv[1]) : 100, i, wins = 0, idleWins = 0, days = 0, deaths = 0, breaches = 0, tests = 0;
     int lostDay[BC_CAMPAIGN_DAYS + 2] = {0};
     map_tests();
     determinism();
+    security_tests();
     for (i = 0; i < seeds; i++) {
         static bc_state s;
         wins += play(1000 + i, 0, &s);

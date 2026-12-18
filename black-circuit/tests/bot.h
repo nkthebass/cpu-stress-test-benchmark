@@ -45,7 +45,7 @@ static void bot_step(bc_state *s) {
         } else if (scp == BC_S079) {
             if (!bc_count(s, BC_U_RESEARCHER, BC_R_SERVERS)) bc_order(s, BC_O_SEND, BC_U_RESEARCHER, BC_R_SERVERS);
         } else if (BC_SCP[scp].mobile) {
-            if (bc_count(s, BC_U_MTF, c->room) < 3) bc_order(s, BC_O_SEND, BC_U_MTF, c->room);
+            bc_order(s, BC_O_RECONTAIN, scp, 0);
             if (scp == BC_S173 && bc_count(s, BC_U_GUARD, c->room) < 2) bc_order(s, BC_O_SEND, BC_U_GUARD, c->room);
         }
     }
@@ -56,8 +56,7 @@ static void bot_step(bc_state *s) {
         if (r < 0) r = bot_unit_room(s, BC_U_INSTANCE);
         if (r < 0) r = bot_unit_room(s, BC_U_DCLASS);
         if (r >= 0) {
-            bc_order(s, BC_O_SEND, BC_U_MTF, r);
-            bc_order(s, BC_O_SEND, BC_U_GUARD, r);
+            bc_order(s, BC_O_RESPOND, r, 0);
         }
     }
     /* moles: screen the staff rooms */

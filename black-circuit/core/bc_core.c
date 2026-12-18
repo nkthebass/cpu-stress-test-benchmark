@@ -143,6 +143,27 @@ static int is_hostile(const bc_unit *u) {
     return u->alive && u->state != BC_ST_ARRIVING && (u->type == BC_U_CI || u->type == BC_U_INSTANCE || u->state == BC_ST_HOSTILE);
 }
 static int is_staff(int type) { return type == BC_U_RESEARCHER || type == BC_U_GUARD || type == BC_U_MTF; }
+static int is_armed(const bc_unit *u) { return is_human(u) && !is_hostile(u) && (u->type == BC_U_GUARD || u->type == BC_U_MTF); }
+
+int bc_armed_at(const bc_state *s, int room) {
+    int i, n = 0;
+    for (i = 0; i < BC_MAX_UNITS; i++)
+        if (is_armed(&s->unit[i]) && s->unit[i].room == room) n++;
+    return n;
+}
+
+const char *bc_recontain_hint(int scp) {
+    switch (scp) {
+    case BC_S173: return "RECONTAIN: MTF keep eyes on it (2+)";
+    case BC_S049: return "RECONTAIN: MTF corner it (2+, 30 min)";
+    case BC_S106: return "Lure: D-Class in its chamber, FEMUR";
+    case BC_S939: return "Guards or MTF shoot it back to storage";
+    case BC_S008: return "DECON infected rooms, kill instances";
+    case BC_S079: return "Researcher to Servers to reboot it";
+    case BC_S035: return "Kill the mask's host: RESPOND";
+    default: return "";
+    }
+}
 
 const char *bc_unit_name(int type) {
     static const char *const names[BC_UNIT_TYPES] = {"D-Class", "Researcher", "Guard", "MTF", "CI agent", "SCP-008 instance"};
@@ -307,6 +328,7 @@ static bc_unit *spawn(bc_state *s, int type, int room) {
         u->home = HOME[type];
         u->hp = HP[type];
         u->task = -1;
+        u->hunt = -1;
         u->number = (uint16_t)(type == BC_U_DCLASS ? 9000 + s->nextNumber % 1000 : 100 + s->nextNumber % 900);
         s->nextNumber++;
         return u;
@@ -369,6 +391,7 @@ static void breach(bc_state *s, int scp, const char *cause) {
     s->totalBreaches++;
     s->reputation -= 4;
     say(s, BC_TONE_ALERT, BC_CUE_ALARM, "BREACH: %s %s.", BC_SCP[scp].name, cause);
+    if (scp != BC_S035) say(s, BC_TONE_INFO, BC_CUE_NONE, "%s %s", BC_SCP[scp].name + 4, bc_recontain_hint(scp));
     if (scp == BC_S008) {
         s->contaminated[BC_R_LAB008] = 1;
         s->nextSpread = (int16_t)(s->tick + 6);
@@ -513,6 +536,7 @@ static int tesla_live(const bc_state *s, int room) {
 static void move_unit(bc_state *s, bc_unit *u) {
     int ci = u->type == BC_U_CI, next;
     if (u->room == u->dest) return;
+    if (ci && bc_armed_at(s, u->room)) return; /* pinned down in a firefight */
     next = hop(s, u->room, u->dest, ci);
     if (next < 0) return;
     if (ci && (blocked(s, next) || blocked(s, u->room))) {
@@ -560,6 +584,7 @@ static void hostile_ai(bc_state *s) {
                 say(s, BC_TONE_CI, BC_CUE_NONE, "CI team withdrew through %s.", BC_ROOM[u->goal].name);
                 continue;
             }
+            if (bc_armed_at(s, u->room)) continue; /* held off at the target */
             if (++u->wait >= 3) {
                 int scp = BC_ROOM[u->goal].scp, gate = rnd(s, 2) ? BC_R_GATEA : BC_R_GATEB;
                 if (scp >= 0 && s->scp[scp].state == BC_CONTAINED) {
@@ -598,18 +623,120 @@ static void hostile_ai(bc_state *s) {
     }
 }
 
+/* ------------------------------------------------------------------ security response */
+/* Hops from every room to `room` (-1: unreachable through open doors). */
+static void distances(const bc_state *s, int room, int dist[BC_ROOMS]) {
+    int queue[BC_ROOMS], head = 0, tail = 0, i;
+    for (i = 0; i < BC_ROOMS; i++) dist[i] = -1;
+    dist[room] = 0;
+    queue[tail++] = room;
+    while (head < tail) {
+        int r = queue[head++];
+        for (i = 0; i < s->linkCount[r]; i++) {
+            int n = s->links[r][i];
+            if (dist[n] >= 0 || blocked(s, n)) continue;
+            dist[n] = dist[r] + 1;
+            queue[tail++] = n;
+        }
+    }
+}
+
+static void respond(bc_unit *u, int room, int scp) {
+    if (u->state != BC_ST_RESPOND) u->post = u->room;
+    u->state = BC_ST_RESPOND;
+    u->dest = (uint8_t)room;
+    u->hunt = (int8_t)scp;
+}
+
+static void stand_down(bc_unit *u) {
+    u->state = BC_ST_MOVING;
+    u->dest = u->post;
+    u->hunt = -1;
+}
+
+/* Send up to `want` free units of a type (nearest first, within maxHops) to fight in a room. */
+static int dispatch(bc_state *s, int type, int room, int want, int maxHops, int scp) {
+    int dist[BC_ROOMS], sent = 0;
+    distances(s, room, dist);
+    while (sent < want) {
+        int i, best = -1, bestDist = 1000;
+        for (i = 0; i < BC_MAX_UNITS; i++) {
+            const bc_unit *u = &s->unit[i];
+            int d = dist[u->room];
+            if (u->type != type || !available(u) || u->mole || d < 0 || d > maxHops) continue;
+            if (d < bestDist) { bestDist = d; best = i; }
+        }
+        if (best < 0) break;
+        respond(&s->unit[best], room, scp);
+        sent++;
+    }
+    return sent;
+}
+
+/* Guards answer threats near their posts on their own; responders follow their target and go back when it is over. */
+static void security(bc_state *s) {
+    int room, i;
+    for (room = 0; room < BC_ROOMS; room++) {
+        int hostiles = bc_hostiles_at(s, room), coming = 0, sent;
+        if (!hostiles) continue;
+        for (i = 0; i < BC_MAX_UNITS; i++) {
+            const bc_unit *u = &s->unit[i];
+            if (is_armed(u) && (u->room == room || (u->state == BC_ST_RESPOND && u->dest == room))) coming++;
+        }
+        if (coming > hostiles) continue;
+        sent = dispatch(s, BC_U_GUARD, room, hostiles + 1 - coming, 2, -1);
+        if (sent) say(s, BC_TONE_INFO, BC_CUE_NONE, "%d guard%s responding to %s.", sent, sent > 1 ? "s" : "", BC_ROOM[room].name);
+    }
+    for (i = 0; i < BC_MAX_UNITS; i++) {
+        bc_unit *u = &s->unit[i];
+        if (!u->alive || u->state != BC_ST_RESPOND) continue;
+        if (u->hunt >= 0) {
+            const bc_scp *c = &s->scp[(int)u->hunt];
+            if (c->state != BC_BREACHED) stand_down(u);
+            else u->dest = c->room;
+            continue;
+        }
+        if (u->room != u->dest || bc_hostiles_at(s, u->room)) continue;
+        {   /* this room is clear: take the next threat within two rooms, else go back to post */
+            int dist[BC_ROOMS], r, best = -1;
+            distances(s, u->room, dist);
+            for (r = 0; r < BC_ROOMS; r++)
+                if (dist[r] > 0 && dist[r] <= 2 && bc_hostiles_at(s, r) && (best < 0 || dist[r] < dist[best])) best = r;
+            if (best >= 0) u->dest = (uint8_t)best;
+            else stand_down(u);
+        }
+    }
+}
+
+/* Hostiles shoot armed staff first. */
+static bc_unit *target_for(bc_state *s, int room) {
+    int i, n = 0, pick;
+    for (i = 0; i < BC_MAX_UNITS; i++)
+        if (is_armed(&s->unit[i]) && s->unit[i].room == room) n++;
+    if (!n) return victim(s, room, 0);
+    pick = rnd(s, n);
+    for (i = 0; i < BC_MAX_UNITS; i++)
+        if (is_armed(&s->unit[i]) && s->unit[i].room == room && pick-- == 0) return &s->unit[i];
+    return 0;
+}
+
 /* Armed staff fire on hostiles and SCP-939; hostiles strike back. */
 static void combat(bc_state *s) {
-    int room, i, j, shots = 0;
+    int room, i, j, shots = 0, loud = -1;
     for (room = 0; room < BC_ROOMS; room++) {
-        int hostiles = bc_hostiles_at(s, room), s939 = bc_scp_at(s, room, BC_S939);
+        int hostiles = bc_hostiles_at(s, room), s939 = bc_scp_at(s, room, BC_S939), armed = bc_armed_at(s, room);
+        s->fight[room] = 0;
         if (!hostiles && !s939) continue;
+        if (armed) {
+            s->fight[room] = 1;
+            if (loud < 0 || bc_hostiles_at(s, loud) < hostiles) loud = room;
+        }
         for (i = 0; i < BC_MAX_UNITS; i++) {
             bc_unit *a = &s->unit[i];
             int chance, dmg;
             if (!is_human(a) || a->room != room || is_hostile(a)) continue;
             if (a->type != BC_U_GUARD && a->type != BC_U_MTF) continue;
-            chance = a->type == BC_U_MTF ? 75 : 55;
+            chance = a->type == BC_U_MTF ? 75 : 50 + 12 * s->armory;
             dmg = a->type == BC_U_MTF ? 2 : 1;
             shots++;
             if (rnd(s, 100) >= chance) continue;
@@ -620,6 +747,13 @@ static void combat(bc_state *s) {
                     t->state = BC_ST_MOVING;
                     t->dest = t->home;
                     say(s, BC_TONE_OK, BC_CUE_NONE, "D-%d subdued in %s.", t->number, BC_ROOM[room].name);
+                } else if (t->hp <= dmg && t->type == BC_U_CI && bc_armed_at(s, room) >= 2 && rnd(s, 100) < 40) {
+                    t->alive = 0; /* surrenders */
+                    s->captured++;
+                    s->research += 4;
+                    s->weekResearch += 4;
+                    s->dayResearch += 4;
+                    say(s, BC_TONE_OK, BC_CUE_SUCCESS, "CI agent captured in %s. Intel: +4 RP.", BC_ROOM[room].name);
                 } else if (t->hp <= dmg) {
                     kill_unit(s, t, t->type == BC_U_CI ? "was neutralised" : "was put down");
                 } else {
@@ -640,9 +774,10 @@ static void combat(bc_state *s) {
             if (!is_hostile(h) || h->room != room) continue;
             if (h->type == BC_U_DCLASS) continue;
             if (rnd(s, 100) >= (h->type == BC_U_CI ? 30 : 35)) continue;
-            v = victim(s, room, 0);
+            v = h->type == BC_U_CI ? target_for(s, room) : victim(s, room, 0);
             while (v && is_hostile(v)) v = 0;
             if (!v) continue;
+            if (v->type == BC_U_GUARD && s->armory >= 2 && rnd(s, 3) == 0) continue; /* body armour */
             if (v->hp > 1) { v->hp--; continue; }
             if (h->type == BC_U_INSTANCE && v->type != BC_U_MTF && rnd(s, 2)) {
                 char name[24];
@@ -659,7 +794,10 @@ static void combat(bc_state *s) {
             }
         }
     }
-    if (shots && s->tick % 3 == 0) say(s, BC_TONE_ALERT, BC_CUE_GUNFIRE, "Shots fired on site.");
+    if (loud >= 0 && s->tick % 2 == 0)
+        say(s, BC_TONE_ALERT, BC_CUE_GUNFIRE, "FIREFIGHT in %s: %d staff vs %d.", BC_ROOM[loud].name, bc_armed_at(s, loud),
+            bc_hostiles_at(s, loud) + bc_scp_at(s, loud, BC_S939));
+    (void)shots;
 }
 
 /* ------------------------------------------------------------------ SCP-008 */
@@ -852,7 +990,11 @@ static void moles(bc_state *s) {
 }
 
 static void hourly(bc_state *s) {
-    int scp;
+    int scp, i;
+    for (i = 0; i < BC_MAX_UNITS; i++) { /* the Medical Bay patches up the wounded */
+        bc_unit *u = &s->unit[i];
+        if (is_human(u) && !is_hostile(u) && u->room == BC_R_MEDBAY && u->type <= BC_U_MTF && u->hp < HP[u->type]) u->hp++;
+    }
     /* containment integrity */
     for (scp = 0; scp < BC_SCPS; scp++) {
         bc_scp *c = &s->scp[scp];
@@ -938,6 +1080,8 @@ static void start_day(bc_state *s) {
         bc_unit *u = &s->unit[i];
         if (u->alive && u->state == BC_ST_ARRIVING) u->arrive = 1;
         if (u->alive && u->state == BC_ST_TASK) send_home(u);
+        if (u->alive && u->state == BC_ST_RESPOND) stand_down(u);
+        if (u->alive && u->type <= BC_U_MTF && u->state != BC_ST_HOSTILE) u->hp = HP[u->type]; /* wounds heal overnight */
     }
     s->deconReady = s->femurReady = 0;
     refresh_board(s);
@@ -997,6 +1141,7 @@ void bc_tick(bc_state *s) {
     run_schedule(s);
     move_units(s);
     hostile_ai(s);
+    security(s);
     for (scp = 0; scp < BC_SCPS; scp++) scp_act(s, scp);
     combat(s);
     outbreak(s);
@@ -1045,11 +1190,11 @@ static bc_unit *nearest_available(bc_state *s, int type, int room) {
 }
 
 int bc_order_cost(const bc_state *s, int order, int a) {
-    (void)s;
     switch (order) {
     case BC_O_HIRE:
         return a == BC_U_DCLASS ? BC_COST_D : a == BC_U_RESEARCHER ? BC_COST_RESEARCHER : a == BC_U_GUARD ? BC_COST_GUARD : BC_COST_MTF;
     case BC_O_DECON: return BC_COST_DECON;
+    case BC_O_ARMORY: return BC_COST_ARMORY * (s->armory + 1);
     case BC_O_CHECK: return BC_COST_CHECK;
     default: return 0;
     }
@@ -1104,6 +1249,13 @@ int bc_order_ok(const bc_state *s, int order, int a, int b) {
         return a >= 0 && a < BC_ROOMS && s->contaminated[a] && s->tick >= s->deconReady && s->funds >= BC_COST_DECON;
     case BC_O_CHECK:
         return a >= 0 && a < BC_ROOMS && s->funds >= BC_COST_CHECK && staff_in(s, a) > 0;
+    case BC_O_RESPOND:
+        return a >= 0 && a < BC_ROOMS && bc_count_free(s, BC_U_GUARD) > 0;
+    case BC_O_RECONTAIN:
+        return a >= 0 && a < BC_SCPS && s->scp[a].state == BC_BREACHED && BC_SCP[a].mobile && a != BC_S106 &&
+               bc_count_free(s, BC_U_MTF) > 0;
+    case BC_O_ARMORY:
+        return s->armory < BC_ARMORY_MAX && s->funds >= bc_order_cost(s, order, 0);
     default: return 0;
     }
 }
@@ -1186,6 +1338,25 @@ int bc_order(bc_state *s, int order, int a, int b) {
         recontain(s, BC_S106, ": femur breaker procedure");
         break;
     }
+    case BC_O_RESPOND: {
+        int n = dispatch(s, BC_U_GUARD, a, 6, BC_ROOMS, -1);
+        say(s, BC_TONE_INFO, BC_CUE_CLICK, "%d guard%s responding to %s.", n, n > 1 ? "s" : "", BC_ROOM[a].name);
+        break;
+    }
+    case BC_O_RECONTAIN: {
+        int n = dispatch(s, BC_U_MTF, s->scp[a].room, BC_MAX_UNITS, BC_ROOMS, a);
+        if (!n) { /* behind locked doors: path anyway when they reach them */
+            for (i = 0; i < BC_MAX_UNITS; i++)
+                if (s->unit[i].type == BC_U_MTF && available(&s->unit[i])) { respond(&s->unit[i], s->scp[a].room, a); n++; }
+        }
+        say(s, BC_TONE_INFO, BC_CUE_CLICK, "MTF Epsilon-11 (%d) hunting %s.", n, BC_SCP[a].name);
+        break;
+    }
+    case BC_O_ARMORY:
+        s->funds -= bc_order_cost(s, order, 0);
+        s->armory++;
+        say(s, BC_TONE_OK, BC_CUE_CLICK, "Armory upgraded: guards now carry %s.", s->armory == 1 ? "rifles" : "rifles and armour");
+        break;
     case BC_O_DECON:
         s->funds -= BC_COST_DECON;
         s->contaminated[a] = 0;

@@ -85,7 +85,8 @@ enum {
     BC_ST_MOVING,
     BC_ST_TASK,       /* assigned to a scheduled test */
     BC_ST_HOSTILE,    /* CI agent, SCP-008 instance or rioting D-Class */
-    BC_ST_ARRIVING    /* in transit to a gate */
+    BC_ST_ARRIVING,   /* in transit to a gate */
+    BC_ST_RESPOND     /* guard or MTF answering a threat (or hunting an SCP); returns to `post` after */
 };
 #define BC_MAX_UNITS 112
 
@@ -96,6 +97,8 @@ typedef struct {
     uint8_t wait;     /* ticks held at a locked door, or at the goal */
     int16_t arrive;   /* tick of arrival (BC_ST_ARRIVING) */
     uint16_t number;  /* D-9341, staff number */
+    uint8_t post;     /* BC_ST_RESPOND: room to return to */
+    int8_t hunt;      /* BC_ST_RESPOND: SCP being hunted, or -1 */
 } bc_unit;
 
 /* ------------------------------------------------------------------ tests and tasks */
@@ -154,11 +157,15 @@ enum {
     BC_O_DECON,      /* a: room. Decontamination sweep. */
     BC_O_CHECK,      /* a: room. Background check of the staff there. */
     BC_O_NEXTDAY,    /* begin the next day after the report */
+    BC_O_RESPOND,    /* a: room. Up to 6 of the nearest free guards go and fight there, then return. */
+    BC_O_RECONTAIN,  /* a: SCP. Every free MTF hunts it down (they follow it) and holds it until recontained. */
+    BC_O_ARMORY,     /* upgrade guard weapons (two tiers) */
     BC_ORDERS
 };
 
 enum { BC_COST_D = 40, BC_COST_RESEARCHER = 60, BC_COST_GUARD = 50, BC_COST_MTF = 260,
-       BC_COST_DECON = 35, BC_COST_CHECK = 15, BC_COST_FEMUR = 0 };
+       BC_COST_DECON = 35, BC_COST_CHECK = 15, BC_COST_FEMUR = 0, BC_COST_ARMORY = 200 };
+#define BC_ARMORY_MAX 2
 
 /* ------------------------------------------------------------------ state */
 enum { BC_RUNNING = 0, BC_DAY_OVER, BC_WON, BC_LOST };
@@ -174,6 +181,9 @@ typedef struct {
     uint8_t locked[BC_ROOMS];    /* checkpoint locks */
     uint8_t tesla[BC_ROOMS];     /* tesla gates enabled */
     uint8_t contaminated[BC_ROOMS];
+    uint8_t fight[BC_ROOMS];     /* shots fired there this tick */
+    int armory;                  /* guard weapon tier, 0-BC_ARMORY_MAX */
+    int captured;                /* CI agents taken alive */
     int16_t deconReady, femurReady, nextSpread, raidAt, nextNumber;
     bc_scp scp[BC_SCPS];
     bc_unit unit[BC_MAX_UNITS];
@@ -210,5 +220,9 @@ const bc_event *bc_event_at(const bc_state *s, int index); /* 0 = newest */
 void bc_clock(int tick, char out[6]);                  /* "HH:MM" */
 int bc_test_room(int test);
 const char *bc_unit_name(int type);
+/* One line on how to recontain a breached SCP (fits 40 columns), or "". */
+const char *bc_recontain_hint(int scp);
+/* Armed staff (guards, MTF) in a room. */
+int bc_armed_at(const bc_state *s, int room);
 
 #endif
