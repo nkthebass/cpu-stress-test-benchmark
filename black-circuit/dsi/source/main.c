@@ -6,7 +6,7 @@
  * between two 24 px status strips in the same bitmap.
  * Bottom screen: the shared console UI as a 16-bit bitmap on the sub engine.
  *
- * VRAM: A = textures (63 x 2 KB, 4bpp; 64 fit), F = texture palettes,
+ * VRAM: A and D = textures (2 KB each, 4bpp; 128 fit), F = texture palettes,
  *       B = main BG bitmap, C = sub BG bitmap.
  *
  * The ARM9 has no FPU, so actors are posed by the geometry engine (one matrix
@@ -32,7 +32,7 @@
 #define FEED_H 144
 #define TRIANGLE_BUDGET 1950
 
-static int textures[64];
+static int textures[BC_MAX_SURFACES];
 static uint16_t lightColor[128];          /* light 0-127 -> RGB15 vertex colour */
 static uint16_t hudPixels[256 * 192] __attribute__((aligned(32)));    /* shared HUD canvas (0 = clear) */
 static uint16_t bottomPixels[256 * 192] __attribute__((aligned(32))); /* shared console canvas */
@@ -266,11 +266,14 @@ static void read_input(bc_input *in) {
 }
 
 /* ------------------------------------------------------------------ setup */
+volatile int bcTexturesLoaded; /* textures that got VRAM, read by tests/ds_drive.py */
+
 static void video_setup(void) {
     int i;
     videoSetMode(MODE_5_3D);
     videoSetModeSub(MODE_5_2D);
-    vramSetBankA(VRAM_A_TEXTURE);
+    vramSetBankA(VRAM_A_TEXTURE_SLOT0);
+    vramSetBankD(VRAM_D_TEXTURE_SLOT1); /* A alone holds 64 textures */
     vramSetBankB(VRAM_B_MAIN_BG_0x06000000);
     vramSetBankC(VRAM_C_SUB_BG_0x06200000);
     vramSetBankF(VRAM_F_TEX_PALETTE);
@@ -290,10 +293,12 @@ static void video_setup(void) {
     glClearDepth(GL_MAX_DEPTH);
     glViewport(0, FEED_Y, 255, FEED_Y + FEED_H - 1);
 
-    glGenTextures(BC_SURFACE_COUNT, textures);
-    for (i = 0; i < BC_SURFACE_COUNT; i++) {
+    /* textures[] must hold them all: one past its end is libc's clock pointer, and
+       the next SD write (a save) would read the time through the overwritten pointer. */
+    glGenTextures(BC_SURFACE_COUNT < BC_MAX_SURFACES ? BC_SURFACE_COUNT : BC_MAX_SURFACES, textures);
+    for (i = 0; i < BC_SURFACE_COUNT && i < BC_MAX_SURFACES; i++) {
         glBindTexture(0, textures[i]);
-        glTexImage2D(0, 0, GL_RGB16, 64, 64, 0, TEXGEN_TEXCOORD | GL_TEXTURE_WRAP_S | GL_TEXTURE_WRAP_T, BC_TEX_NDS[i]);
+        bcTexturesLoaded += glTexImage2D(0, 0, GL_RGB16, 64, 64, 0, TEXGEN_TEXCOORD | GL_TEXTURE_WRAP_S | GL_TEXTURE_WRAP_T, BC_TEX_NDS[i]) != 0;
         glColorTableEXT(0, 0, 16, 0, 0, BC_PAL_NDS[i]);
     }
     /* vertex colour = light / 96; palettes are lit for BC_NDS_REFERENCE_LIGHT */

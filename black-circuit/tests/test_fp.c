@@ -12,6 +12,7 @@
 #include <string.h>
 #include "../shared/fp/bc_fp.h"
 #include "../shared/fp/bc_soft.h"
+#include "../shared/bc_assets.h"
 
 static bc_vertex pool[BC_FP_POOL];
 static bc_draw draws[BC_FP_MAX_DRAWS];
@@ -99,6 +100,8 @@ int main(int argc, char **argv) {
     int i, on = 0, behind = 0, ci, kills;
     dir = argc > 1 ? argv[1] : 0;
     setvbuf(stdout, 0, _IONBF, 0);
+    /* every handheld build keeps one texture per surface in a BC_MAX_SURFACES table */
+    assert(BC_SURFACE_COUNT <= BC_MAX_SURFACES);
     bc_fp_init(&g, pool, BC_FP_POOL, 7);
     assert(!g.site.full);
     assert(g.walker.room == BC_R_SECURITY);

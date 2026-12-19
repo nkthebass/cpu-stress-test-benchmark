@@ -38,7 +38,7 @@ static DVLB_s *shaderDvlb;
 static shaderProgram_s program;
 static int uProjection, uScale;
 static C3D_RenderTarget *topTarget, *bottomTarget;
-static C3D_Tex surfaceTex[64];
+static C3D_Tex surfaceTex[BC_MAX_SURFACES];
 static C3D_Tex hudTex, bottomTex;
 
 /* Static meshes copied to linear memory once. */
@@ -341,7 +341,7 @@ int main(void) {
     C3D_TexEnvScale(env, C3D_RGB, GPU_TEVSCALE_2);
     C3D_CullFace(GPU_CULL_NONE); /* rooms are culled at export, actors on the CPU */
 
-    for (i = 0; i < BC_SURFACE_COUNT && i < 64; i++) {
+    for (i = 0; i < BC_SURFACE_COUNT && i < BC_MAX_SURFACES; i++) {
         C3D_TexInit(&surfaceTex[i], 64, 64, GPU_RGB565);
         memcpy(surfaceTex[i].data, BC_TEX_3DS[i], 64 * 64 * 2);
         C3D_TexFlush(&surfaceTex[i]);

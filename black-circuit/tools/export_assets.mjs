@@ -165,6 +165,8 @@ for (const m of models)
   emit(`    {${ref(m.body)}, ${m.legs.length ? "P_" + m.key + "_legs" : "0"}, ${m.arms.length ? "P_" + m.key + "_arms" : "0"}, ${m.legs.length}, ${m.arms.length}},`);
 emit("};");
 emit(`const bc_surface_info BC_SURFACE[${A.surfaces.length}] = {` + A.surfaces.map(s => `{${f(s.emissive)}, ${s.sign ? 1 : 0}}`).join(", ") + "};");
+// The DS holds 128 textures (VRAM A and D) and the handheld builds size their tables to BC_MAX_SURFACES.
+if (A.surfaces.length > 128) throw new Error(`${A.surfaces.length} surfaces: the handhelds hold 128 (BC_MAX_SURFACES)`);
 emit(`const int BC_SURFACE_COUNT = ${A.surfaces.length};`);
 emit(`const uint8_t BC_SHUT_ROOM[12] = {${Array.from({length: 12}, (_, i) => A.SHUT_ROOMS.includes(i) ? 1 : 0).join(",")}};`);
 emit("/* surfaces: " + A.surfaceNames.map((n, i) => `${i}=${n}`).join(" ") + " */");

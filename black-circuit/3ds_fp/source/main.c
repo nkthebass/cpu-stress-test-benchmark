@@ -34,7 +34,7 @@
 static DVLB_s *shaderDvlb;
 static shaderProgram_s program;
 static C3D_RenderTarget *topTarget, *bottomTarget;
-static C3D_Tex surfaceTex[64];
+static C3D_Tex surfaceTex[BC_MAX_SURFACES];
 static C3D_Tex hudTex, bottomTex;
 static C3D_FogLut fogLut;
 
@@ -331,7 +331,7 @@ int main(void) {
     C3D_CullFace(GPU_CULL_NONE);
 
     step("textures...");
-    for (i = 0; i < BC_SURFACE_COUNT && i < 64; i++) {
+    for (i = 0; i < BC_SURFACE_COUNT && i < BC_MAX_SURFACES; i++) {
         if (!C3D_TexInit(&surfaceTex[i], 64, 64, GPU_RGB565)) { fail("out of texture memory"); C3D_Fini(); gfxExit(); return 0; }
         memcpy(surfaceTex[i].data, BC_TEX_3DS[i], 64 * 64 * 2);
         C3D_TexFlush(&surfaceTex[i]);

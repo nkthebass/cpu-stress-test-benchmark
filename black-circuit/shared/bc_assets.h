@@ -83,6 +83,9 @@ static inline int bc_scp_prop(int scp) {
 }
 extern const bc_surface_info BC_SURFACE[];
 extern const int BC_SURFACE_COUNT;
+/* The most surfaces the handheld builds hold: the DS keeps 128 64x64 4bpp textures in VRAM banks A and D
+   (2 KB each). tools/export_assets.mjs and tests/test_fp.c check BC_SURFACE_COUNT against it. */
+#define BC_MAX_SURFACES 128
 extern const uint8_t BC_SHUT_ROOM[12];
 
 /* 3DS: 64x64 RGB565 textures, already in the GPU's tiled (Morton) order, lit at 77/127. */
