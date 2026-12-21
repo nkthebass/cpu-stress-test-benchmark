@@ -16,8 +16,16 @@ GLuint tex_load(const char *name, int mipmap) {
     int size, w, h, bpp, i, topdown;
     GLuint id;
     for (i = 0; i < ntex; i++) if (strcmp(texcache[i].name, name) == 0) return texcache[i].id;
-    sprintf(path, "textures/%s.tga", name);
-    f = (unsigned char *)plat_read_file(path, &size);
+    f = NULL;
+    if (!strncmp(name, "bc_", 3)) {   /* a higher-resolution version, if there is one */
+        sprintf(path, "textures/hd_%s.tga", name + 3);
+        f = (unsigned char *)plat_read_file(path, &size);
+        if (f && mipmap) mipmap = 1;  /* smooth filtering for those */
+    }
+    if (!f) {
+        sprintf(path, "textures/%s.tga", name);
+        f = (unsigned char *)plat_read_file(path, &size);
+    }
     if (!f) return tex_white;
     w = f[12] | (f[13] << 8); h = f[14] | (f[15] << 8); bpp = f[16] / 8; topdown = (f[17] & 0x20) != 0;
     p = f + 18 + f[0];
@@ -44,7 +52,7 @@ GLuint tex_load(const char *name, int mipmap) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
     if (mipmap) {
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mipmap == 1 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR_MIPMAP_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, mipmap == 2 ? GL_NEAREST : GL_LINEAR);
         gluBuild2DMipmaps(GL_TEXTURE_2D, GL_RGBA, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
     } else {
@@ -189,6 +197,8 @@ static struct { GLuint tex; GV *v; int n, cap; } bucket[GEO_BUCKETS];
 static int nbuckets;
 static V3 glights[16]; static int nglights;
 static float gbase, gr = 1, gg = 1, gb = 1;
+static float guo, gvo;   /* texture offset of the next quad's first corner, in repeats */
+void geo_uv_offset(float u, float v) { guo = u; gvo = v; }
 
 void geo_set_lights(const V3 *l, int n, float base, float r, float g, float b) {
     nglights = n > 16 ? 16 : n; memcpy(glights, l, nglights * sizeof(V3));
@@ -242,12 +252,13 @@ void geo_quad(V3 a, V3 b, V3 c, V3 d, GLuint tex, float tu, float tv, float brig
         V3 p10 = vadd(a, vadd(vmul(eu, s1), vmul(ev, t0)));
         V3 p11 = vadd(a, vadd(vmul(eu, s1), vmul(ev, t1)));
         V3 p01 = vadd(a, vadd(vmul(eu, s0), vmul(ev, t1)));
-        float U0 = tu > 0 ? s0 * lu / tu : s0, U1 = tu > 0 ? s1 * lu / tu : s1;
-        float V0 = tv > 0 ? t0 * lv / tv : t0, V1 = tv > 0 ? t1 * lv / tv : t1;
+        float U0 = guo + (tu > 0 ? s0 * lu / tu : s0), U1 = guo + (tu > 0 ? s1 * lu / tu : s1);
+        float V0 = gvo + (tv > 0 ? t0 * lv / tv : t0), V1 = gvo + (tv > 0 ? t1 * lv / tv : t1);
         push(bi, p00, n, U0, V0, bright); push(bi, p10, n, U1, V0, bright); push(bi, p11, n, U1, V1, bright);
         push(bi, p00, n, U0, V0, bright); push(bi, p11, n, U1, V1, bright); push(bi, p01, n, U0, V1, bright);
     }
     (void)c;
+    guo = gvo = 0;
 }
 
 void geo_box(V3 lo, V3 hi, GLuint tex, float ts, float bright) {

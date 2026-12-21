@@ -81,6 +81,7 @@ extern float g_model_tint[3];
 
 /* geometry builder used for rooms and props (display lists) */
 void geo_begin(void);
+void geo_uv_offset(float u, float v);   /* for the next geo_quad only */
 void geo_quad(V3 a, V3 b, V3 c, V3 d, GLuint tex, float tu, float tv, float bright);
 void geo_box(V3 lo, V3 hi, GLuint tex, float tscale, float bright);
 void geo_set_lights(const V3 *lights, int n, float base, float r, float g, float b);

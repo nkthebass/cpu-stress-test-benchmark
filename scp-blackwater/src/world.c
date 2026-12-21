@@ -255,13 +255,18 @@ static void room_props(int r) {
 typedef struct { float s0, s1, h, sill; int heavy; } Gap;
 
 /* draw a wall segment on side: 0=north(z0) 1=south(z1) 2=west(x0) 3=east(x1) from s0..s1 along the wall, y0..y1 */
+/* Texture contract: a wall texture is 2.25 m wide and WALL_H tall (bottom row = floor),
+   floor and ceiling textures are 2.25 m square; all are aligned to world coordinates. */
+#define WALL_TU 2.25f
+#define FLAT_TU 2.25f
 static void wall_seg(Room *R, int side, float s0, float s1, float y0, float y1, GLuint t, float br) {
     if (s1 - s0 < 0.001f || y1 - y0 < 0.001f) return;
+    geo_uv_offset((side == 0 || side == 3 ? s0 : -s1) / WALL_TU, y0 / WALL_H);
     switch (side) {
-    case 0: geo_quad(v3(s0, y0, R->z0), v3(s1, y0, R->z0), v3(s1, y1, R->z0), v3(s0, y1, R->z0), t, 2.25f, 1.8f, br); break;
-    case 1: geo_quad(v3(s1, y0, R->z1), v3(s0, y0, R->z1), v3(s0, y1, R->z1), v3(s1, y1, R->z1), t, 2.25f, 1.8f, br); break;
-    case 2: geo_quad(v3(R->x0, y0, s1), v3(R->x0, y0, s0), v3(R->x0, y1, s0), v3(R->x0, y1, s1), t, 2.25f, 1.8f, br); break;
-    case 3: geo_quad(v3(R->x1, y0, s0), v3(R->x1, y0, s1), v3(R->x1, y1, s1), v3(R->x1, y1, s0), t, 2.25f, 1.8f, br); break;
+    case 0: geo_quad(v3(s0, y0, R->z0), v3(s1, y0, R->z0), v3(s1, y1, R->z0), v3(s0, y1, R->z0), t, WALL_TU, WALL_H, br); break;
+    case 1: geo_quad(v3(s1, y0, R->z1), v3(s0, y0, R->z1), v3(s0, y1, R->z1), v3(s1, y1, R->z1), t, WALL_TU, WALL_H, br); break;
+    case 2: geo_quad(v3(R->x0, y0, s1), v3(R->x0, y0, s0), v3(R->x0, y1, s0), v3(R->x0, y1, s1), t, WALL_TU, WALL_H, br); break;
+    case 3: geo_quad(v3(R->x1, y0, s0), v3(R->x1, y0, s1), v3(R->x1, y1, s1), v3(R->x1, y1, s0), t, WALL_TU, WALL_H, br); break;
     }
 }
 static V3 side_point(Room *R, int side, float s, float y, float inset) {
@@ -398,8 +403,10 @@ static void build_room(int r) {
     geo_begin();
 
     /* floor & ceiling */
-    geo_quad(v3(R->x0, 0, R->z1), v3(R->x1, 0, R->z1), v3(R->x1, 0, R->z0), v3(R->x0, 0, R->z0), tf, 1.5f, 1.5f, 1);
-    geo_quad(v3(R->x0, WALL_H, R->z0), v3(R->x1, WALL_H, R->z0), v3(R->x1, WALL_H, R->z1), v3(R->x0, WALL_H, R->z1), tc, 1.5f, 1.5f, 1);
+    geo_uv_offset(R->x0 / FLAT_TU, -R->z1 / FLAT_TU);
+    geo_quad(v3(R->x0, 0, R->z1), v3(R->x1, 0, R->z1), v3(R->x1, 0, R->z0), v3(R->x0, 0, R->z0), tf, FLAT_TU, FLAT_TU, 1);
+    geo_uv_offset(R->x0 / FLAT_TU, R->z0 / FLAT_TU);
+    geo_quad(v3(R->x0, WALL_H, R->z0), v3(R->x1, WALL_H, R->z0), v3(R->x1, WALL_H, R->z1), v3(R->x0, WALL_H, R->z1), tc, FLAT_TU, FLAT_TU, 1);
     for (i = 0; i < nl; i++)   /* light panels */
         geo_quad(v3(L[i].x - 0.6f, WALL_H - 0.02f, L[i].z - 0.3f), v3(L[i].x + 0.6f, WALL_H - 0.02f, L[i].z - 0.3f),
                  v3(L[i].x + 0.6f, WALL_H - 0.02f, L[i].z + 0.3f), v3(L[i].x - 0.6f, WALL_H - 0.02f, L[i].z + 0.3f), T_light, 0, 0, -1.0f);
