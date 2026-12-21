@@ -4366,7 +4366,7 @@ void game_frame(float dt) {
         update_npcs(dt);
         facility_update(dt);
         /* eyelids: shut quickly while the blink lasts, then open (the blink itself is unchanged) */
-        if (P.blink_closed > 0) lid = clampf((0.18f - P.blink_closed) / 0.03f + 0.4f, 0, 1);
+        if (P.blink_closed > 0) lid = clampf((lid > 0.4f ? lid : 0.4f) + dt / 0.03f, 0, 1);   /* builds up over frames, so holding it shuts fully at any FPS */
         else lid = clampf(lid - dt / 0.11f, 0, 1);
     } else if (state == ST_PAUSE) {
         if (g_keys_hit[VK_ESCAPE] || g_keys_hit[VK_RETURN]) { state = ST_PLAY; plat_set_mouse_capture(1); }
