@@ -1,0 +1,39 @@
+BLACKWATER - SITE 09  credits and licences
+==========================================
+
+This game is licensed CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/)
+because it builds on CC BY-SA 3.0 material. Keep this file with any copy you share.
+
+Map and textures
+  Blackwater floor plan (data/blackwater.json) and the Black Circuit textures
+  (data/textures/bc_*.tga): by the project owner. bc_scp914 is converted from
+  SCP - Containment Breach (CC BY-SA 3.0).
+
+Models (data/models) and sounds (data/sfx)
+  From SCP - Containment Breach by Joonas Rikkonen ("Regalis"), Undertow Games and
+  contributors, CC BY-SA 3.0. https://github.com/Regalis11/scpcb
+  Converted (re-sampled, re-posed, animation baked) by tools/convert_models.py and
+  the ffmpeg step in README.md. Full contributor list: third_party/SCPCB_Credits.txt
+    scp049, scp096, scp106, scp939, mtf, guard, classd, scp0492 models and textures
+    p90: the P90 carried by the MTF model, levelled for first person
+    every .ogg in data/sfx (doors, steps, alarms, SCP voices, MTF radio, ambience)
+
+SCP Foundation
+  Based on the SCP Wiki (https://scp-wiki.wikidot.com), CC BY-SA 3.0:
+    SCP-008 "Zombie Plague" by Lee Byron
+    SCP-012 "A Bad Composition"
+    SCP-035 "Possessive Mask" by Kain Pathos Crow
+    SCP-049 "Plague Doctor" by Gabriel Jade
+    SCP-079 "Old AI"
+    SCP-096 "The Shy Guy" by Dr Dan
+    SCP-106 "The Old Man" by Dr Gears
+    SCP-173 "The Sculpture" by Moto42
+    SCP-914 "The Clockworks" by Dr Gears
+    SCP-939 "With Many Voices" by Adam Smascher
+  The in-game documents are short summaries written for this game.
+  SCP-173 is drawn as an original blocky concrete figure. It does not use the
+  "Untitled 2004" sculpture by Izumi Kato, which is not under CC BY-SA.
+
+Code
+  Game code: written for this project (CC BY-SA 3.0 like the rest).
+  stb_vorbis.c by Sean Barrett: public domain / MIT (third_party/stb_LICENSE.txt).
