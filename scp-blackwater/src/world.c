@@ -6,10 +6,11 @@
 Room  rooms[MAP_ROOMS];
 Door  doors[MAP_EDGES];
 int   nrooms, ndoors;
-#define MAX_WALLS 8192
+#define MAX_WALLS 16384
 Box2  walls[MAX_WALLS];
 int   nwalls;
 int   g_flags;
+int   g_card;
 int   map_start_room = MAP_START, map_exit_rooms[2];
 int   map_grid_w, map_grid_h;
 
@@ -26,7 +27,44 @@ static void add_wall(float x0, float z0, float x1, float z1) {
     if (nwalls >= MAX_WALLS) return;
     walls[nwalls].x0 = x0 < x1 ? x0 : x1; walls[nwalls].x1 = x0 < x1 ? x1 : x0;
     walls[nwalls].z0 = z0 < z1 ? z0 : z1; walls[nwalls].z1 = z0 < z1 ? z1 : z0;
+    walls[nwalls].glass = 0;
     nwalls++;
+}
+/* glass blocks movement but not sight */
+static void add_glass(float x0, float z0, float x1, float z1) {
+    add_wall(x0, z0, x1, z1);
+    if (nwalls) walls[nwalls - 1].glass = 1;
+}
+
+/* ---------------- spatial grid: walls per 4.5 m cell, room per cell ---------------- */
+static int *wg_start, *wg_list, wg_w, wg_h;
+static short *cell_room;
+static int wg_cell(float v, int n) { int c = (int)floorf(v / CELL); return c < 0 ? 0 : c >= n ? n - 1 : c; }
+static void build_grids(void) {
+    int i, x, z, total = 0;
+    int *cnt;
+    wg_w = map_grid_w + 1; wg_h = map_grid_h + 1;
+    cnt = (int *)calloc(wg_w * wg_h, sizeof(int));
+    wg_start = (int *)calloc(wg_w * wg_h + 1, sizeof(int));
+    for (i = 0; i < nwalls; i++)
+        for (z = wg_cell(walls[i].z0 - 0.6f, wg_h); z <= wg_cell(walls[i].z1 + 0.6f, wg_h); z++)
+            for (x = wg_cell(walls[i].x0 - 0.6f, wg_w); x <= wg_cell(walls[i].x1 + 0.6f, wg_w); x++) { cnt[z * wg_w + x]++; total++; }
+    for (i = 0; i < wg_w * wg_h; i++) wg_start[i + 1] = wg_start[i] + cnt[i];
+    wg_list = (int *)malloc(sizeof(int) * (total + 1));
+    memset(cnt, 0, sizeof(int) * wg_w * wg_h);
+    for (i = 0; i < nwalls; i++)
+        for (z = wg_cell(walls[i].z0 - 0.6f, wg_h); z <= wg_cell(walls[i].z1 + 0.6f, wg_h); z++)
+            for (x = wg_cell(walls[i].x0 - 0.6f, wg_w); x <= wg_cell(walls[i].x1 + 0.6f, wg_w); x++) {
+                int c = z * wg_w + x;
+                wg_list[wg_start[c] + cnt[c]++] = i;
+            }
+    free(cnt);
+    cell_room = (short *)malloc(sizeof(short) * wg_w * wg_h);
+    for (i = 0; i < wg_w * wg_h; i++) cell_room[i] = -1;
+    for (i = 0; i < nrooms; i++) {
+        const MapRoom *m = &map_rooms[i];
+        for (z = m->y; z < m->y + m->h; z++) for (x = m->x; x < m->x + m->w; x++) cell_room[z * wg_w + x] = (short)i;
+    }
 }
 
 /* ---------------- textures used by the world ---------------- */
@@ -138,7 +176,17 @@ static void room_props(int r) {
     char s = R->sector;
     if (R->corridor) return;
     prop_room = r;
-    if (strstr(n, "Cell") || strstr(n, "Holding")) {
+    if (!strncmp(n, "Cell ", 5)) {
+        bed(R->x0 + 0.7f, R->z1 - 1.3f, 0);
+        prop(v3(R->x1 - 0.7f, 0, R->z1 - 0.7f), v3(R->x1 - 0.15f, 0.45f, R->z1 - 0.15f), T_sheet, 1, 1, 1);
+    } else if (strstr(n, "914")) {
+        /* SCP-914 is drawn by the game; this is its footprint: intake booth, works, output booth */
+        add_wall(cx - 6.0f, R->z0, cx - 2.6f, R->z0 + 3.0f);
+        add_wall(cx - 2.3f, R->z0, cx + 2.3f, R->z0 + 1.8f);
+        add_wall(cx + 2.6f, R->z0, cx + 6.0f, R->z0 + 3.0f);
+    } else if ((strstr(n, "SCP-") && !strstr(n, "Filtration")) || strstr(n, "Observation") || strstr(n, "Checkpoint")) {
+        /* chambers are kept bare */
+    } else if (strstr(n, "Cell") || strstr(n, "Holding")) {
         bed(R->x0 + 1.2f, R->z0 + 1.5f, 0); bed(R->x0 + 2.6f, R->z0 + 1.5f, 0); bed(R->x1 - 1.2f, R->z0 + 1.5f, 0);
         prop(v3(R->x1 - 1.0f, 0, R->z1 - 1.0f), v3(R->x1 - 0.3f, 0.45f, R->z1 - 0.3f), T_sheet, 1, 1, 1);
     } else if (strstr(n, "Mess") || strstr(n, "Day room") || strstr(n, "Briefing")) {
@@ -203,7 +251,7 @@ static void room_props(int r) {
 }
 
 /* ---------------- room shell ---------------- */
-typedef struct { float s0, s1, h; int heavy; } Gap;
+typedef struct { float s0, s1, h, sill; int heavy; } Gap;
 
 /* draw a wall segment on side: 0=north(z0) 1=south(z1) 2=west(x0) 3=east(x1) from s0..s1 along the wall, y0..y1 */
 static void wall_seg(Room *R, int side, float s0, float s1, float y0, float y1, GLuint t, float br) {
@@ -293,8 +341,17 @@ static void build_room(int r) {
             if (D->vertical) { ds = fabsf(D->pos.x - R->x0) < 0.5f ? 2 : fabsf(D->pos.x - R->x1) < 0.5f ? 3 : -1; c = D->pos.z; }
             else { ds = fabsf(D->pos.z - R->z0) < 0.5f ? 0 : fabsf(D->pos.z - R->z1) < 0.5f ? 1 : -1; c = D->pos.x; }
             if (ds != side || ng >= 8) continue;
-            g[ng].s0 = c - D->width / 2; g[ng].s1 = c + D->width / 2; g[ng].h = D->height; g[ng].heavy = D->heavy; ng++;
+            g[ng].s0 = c - D->width / 2; g[ng].s1 = c + D->width / 2; g[ng].h = D->height; g[ng].heavy = D->heavy; g[ng].sill = 0; ng++;
             if (D->type == E_HALL) { g[ng - 1].heavy = -1; continue; }
+            if (D->type == E_WINDOW) {
+                float a = c - D->width/2, b = c + D->width/2, sl = D->sill, tp = D->height;
+                g[ng - 1].heavy = -2; g[ng - 1].sill = sl;
+                wall_box(R, side, a - 0.12f, a, sl, tp, 0.06f, T_steel, 1);
+                wall_box(R, side, b, b + 0.12f, sl, tp, 0.06f, T_steel, 1);
+                wall_box(R, side, a - 0.12f, b + 0.12f, sl - 0.1f, sl, 0.14f, T_steel, 1);
+                wall_box(R, side, a - 0.12f, b + 0.12f, tp, tp + 0.1f, 0.06f, T_steel, 1);
+                continue;
+            }
             /* frame and sign, on this room's side */
             wall_box(R, side, c - D->width/2 - 0.18f, c - D->width/2, 0, D->height + 0.15f, 0.08f, D->heavy ? T_hazard : T_steel, 1);
             wall_box(R, side, c + D->width/2, c + D->width/2 + 0.18f, 0, D->height + 0.15f, 0.08f, D->heavy ? T_hazard : T_steel, 1);
@@ -314,13 +371,16 @@ static void build_room(int r) {
         for (k = 0; k < ng; k++) {
             wall_seg(R, side, cur, g[k].s0, 0, WALL_H, tw, 1);
             wall_seg(R, side, g[k].s0, g[k].s1, g[k].h, WALL_H, tw, 1);
+            if (g[k].sill > 0) wall_seg(R, side, g[k].s0, g[k].s1, 0, g[k].sill, tw, 1);
             cur = g[k].s1;
         }
         wall_seg(R, side, cur, hi, 0, WALL_H, tw, 1);
         /* skirting */
         cur = lo;
         for (k = 0; k <= ng; k++) {
-            float e = k < ng ? g[k].s0 - (g[k].heavy < 0 ? 0 : 0.18f) : hi;
+            float e;
+            if (k < ng && g[k].heavy == -2) continue;   /* skirting runs on under a window */
+            e = k < ng ? g[k].s0 - (g[k].heavy < 0 ? 0 : 0.18f) : hi;
             if (e > cur) wall_box(R, side, cur, e, 0, 0.14f, 0.03f, T_dark, 1);
             if (k < ng) cur = g[k].s1 + (g[k].heavy < 0 ? 0 : 0.18f);
         }
@@ -335,6 +395,12 @@ static void build_room(int r) {
                 if (side == 3) add_wall(R->x1, cur, R->x1 + WALL_T, e);
             }
             if (k < ng) cur = g[k].s1;
+        }
+        for (k = 0; k < ng; k++) if (g[k].heavy == -2) {   /* glass: blocks you, not your eyes */
+            if (side == 0) add_glass(g[k].s0, R->z0 - WALL_T, g[k].s1, R->z0);
+            if (side == 1) add_glass(g[k].s0, R->z1, g[k].s1, R->z1 + WALL_T);
+            if (side == 2) add_glass(R->x0 - WALL_T, g[k].s0, R->x0, g[k].s1);
+            if (side == 3) add_glass(R->x1, g[k].s0, R->x1 + WALL_T, g[k].s1);
         }
     }
     for (i = 0; i < R->ndoors; i++) {
@@ -368,17 +434,18 @@ static GLuint build_door_frames(void) {
         Door *D = &doors[d];
         float hw = D->width / 2, t = WALL_T;
         V3 c = D->pos;
+        float y0 = D->type == E_WINDOW ? D->sill : 0.0f;
         if (D->type == E_HALL) continue;
         if (D->vertical) {
-            geo_quad(v3(c.x - t, 0.005f, c.z + hw), v3(c.x + t, 0.005f, c.z + hw), v3(c.x + t, 0.005f, c.z - hw), v3(c.x - t, 0.005f, c.z - hw), T_steel, 1, 1, 1);
+            geo_quad(v3(c.x - t, y0 + 0.005f, c.z + hw), v3(c.x + t, y0 + 0.005f, c.z + hw), v3(c.x + t, y0 + 0.005f, c.z - hw), v3(c.x - t, y0 + 0.005f, c.z - hw), T_steel, 1, 1, 1);
             geo_quad(v3(c.x - t, D->height, c.z - hw), v3(c.x + t, D->height, c.z - hw), v3(c.x + t, D->height, c.z + hw), v3(c.x - t, D->height, c.z + hw), T_steel, 1, 1, 1);
-            geo_quad(v3(c.x - t, 0, c.z - hw), v3(c.x + t, 0, c.z - hw), v3(c.x + t, D->height, c.z - hw), v3(c.x - t, D->height, c.z - hw), T_steel, 1, 1, 1);
-            geo_quad(v3(c.x + t, 0, c.z + hw), v3(c.x - t, 0, c.z + hw), v3(c.x - t, D->height, c.z + hw), v3(c.x + t, D->height, c.z + hw), T_steel, 1, 1, 1);
+            geo_quad(v3(c.x - t, y0, c.z - hw), v3(c.x + t, y0, c.z - hw), v3(c.x + t, D->height, c.z - hw), v3(c.x - t, D->height, c.z - hw), T_steel, 1, 1, 1);
+            geo_quad(v3(c.x + t, y0, c.z + hw), v3(c.x - t, y0, c.z + hw), v3(c.x - t, D->height, c.z + hw), v3(c.x + t, D->height, c.z + hw), T_steel, 1, 1, 1);
         } else {
-            geo_quad(v3(c.x - hw, 0.005f, c.z + t), v3(c.x + hw, 0.005f, c.z + t), v3(c.x + hw, 0.005f, c.z - t), v3(c.x - hw, 0.005f, c.z - t), T_steel, 1, 1, 1);
+            geo_quad(v3(c.x - hw, y0 + 0.005f, c.z + t), v3(c.x + hw, y0 + 0.005f, c.z + t), v3(c.x + hw, y0 + 0.005f, c.z - t), v3(c.x - hw, y0 + 0.005f, c.z - t), T_steel, 1, 1, 1);
             geo_quad(v3(c.x - hw, D->height, c.z - t), v3(c.x + hw, D->height, c.z - t), v3(c.x + hw, D->height, c.z + t), v3(c.x - hw, D->height, c.z + t), T_steel, 1, 1, 1);
-            geo_quad(v3(c.x - hw, 0, c.z + t), v3(c.x - hw, 0, c.z - t), v3(c.x - hw, D->height, c.z - t), v3(c.x - hw, D->height, c.z + t), T_steel, 1, 1, 1);
-            geo_quad(v3(c.x + hw, 0, c.z - t), v3(c.x + hw, 0, c.z + t), v3(c.x + hw, D->height, c.z + t), v3(c.x + hw, D->height, c.z - t), T_steel, 1, 1, 1);
+            geo_quad(v3(c.x - hw, y0, c.z + t), v3(c.x - hw, y0, c.z - t), v3(c.x - hw, D->height, c.z - t), v3(c.x - hw, D->height, c.z + t), T_steel, 1, 1, 1);
+            geo_quad(v3(c.x + hw, y0, c.z - t), v3(c.x + hw, y0, c.z + t), v3(c.x + hw, D->height, c.z + t), v3(c.x + hw, D->height, c.z - t), T_steel, 1, 1, 1);
         }
     }
     return geo_end();
@@ -409,7 +476,9 @@ void world_build(void) {
         D->pos = v3(e->px * CELL, 0, e->py * CELL);
         D->heavy = e->type != E_OPEN || rooms[e->a].sector != rooms[e->b].sector ||
                    (rooms[e->a].sector == 'H' && rooms[e->b].sector == 'H' && (i & 1));
+        D->level = e->level;
         D->width = D->heavy ? 2.4f : 1.5f; D->height = D->heavy ? 3.0f : 2.4f;
+        if (e->type == E_WINDOW) { D->width = 3.4f; D->height = 2.6f; D->sill = 1.0f; D->heavy = 0; }
         if (e->type == E_HALL) {
             /* the whole shared stretch of wall is open */
             const MapRoom *ma = &map_rooms[e->a], *mb = &map_rooms[e->b];
@@ -423,40 +492,50 @@ void world_build(void) {
     }
     for (i = 0; i < nrooms; i++) build_room(i);
     frames_list = build_door_frames();
+    build_grids();
 }
 
 int room_at(V3 p) {
-    int i;
-    for (i = 0; i < nrooms; i++)
-        if (p.x >= rooms[i].x0 - 0.01f && p.x <= rooms[i].x1 + 0.01f && p.z >= rooms[i].z0 - 0.01f && p.z <= rooms[i].z1 + 0.01f) return i;
+    int cx = (int)floorf(p.x / CELL), cz = (int)floorf(p.z / CELL), i;
+    if (cx < 0 || cz < 0 || cx >= wg_w || cz >= wg_h) return -1;
+    i = cell_room[cz * wg_w + cx];
+    if (i >= 0 && p.x >= rooms[i].x0 - 0.01f && p.x <= rooms[i].x1 + 0.01f && p.z >= rooms[i].z0 - 0.01f && p.z <= rooms[i].z1 + 0.01f) return i;
     return -1;
 }
 
 /* ---------------- doors ---------------- */
-int door_usable(int d, int from, int flags, int is_player) {
+int door_usable(int d, int from, int card, int is_player) {
     Door *D = &doors[d];
     (void)is_player;
+    if (D->type == E_WINDOW) return 0;
     if (D->broken) return 1;
-    if (D->lock079 > 0) return 0;
+    if (D->lock079 > 0 || D->script_lock) return 0;
     switch (D->type) {
     case E_OPEN: return 1;
-    case E_ID: return (flags & F_ID) != 0;
-    case E_POWER: return (g_flags & F_POWER) && (flags & F_ID);
+    case E_KEY: return card >= D->level;
+    case E_LOCK: return (g_flags & F_UNLOCKED) && (g_flags & F_POWER) && card >= D->level;
     case E_SEAL: return !(g_flags & F_POWER);
-    case E_BOTH: return (g_flags & F_POWER) && (flags & F_OVERRIDE);
+    case E_EXIT: return (g_flags & F_POWER) && card >= D->level;
     case E_DROP: return from == D->a || from < 0;
     case E_HALL: return 1;
     }
     return 0;
 }
-const char *door_reason(int d, int flags) {
+const char *door_reason(int d, int card) {
     Door *D = &doors[d];
+    static char b[96];
+    if (D->script_lock) return "Locked. It's controlled from the observation booth.";
     if (D->lock079 > 0) return "The door will not respond. Something is overriding it.";
     switch (D->type) {
-    case E_ID: if (!(flags & F_ID)) return "A keycard is required."; break;
-    case E_POWER: if (!(g_flags & F_POWER)) return "The reader is dead. No power."; if (!(flags & F_ID)) return "A keycard is required."; break;
+    case E_KEY: sprintf(b, card ? "Your Level %d card is not enough. Level %d required." : "A keycard is required (Level %d).", card ? card : D->level, D->level); return b;
+    case E_LOCK:
+        if (!(g_flags & F_UNLOCKED)) return "CHECKPOINT LOCKDOWN. Lift it from Containment Controls.";
+        if (!(g_flags & F_POWER)) return "The checkpoint motors are dead. Main power is down - restart the Generator.";
+        sprintf(b, "Level %d keycard required.", D->level); return b;
     case E_SEAL: return "Sealed. The checkpoint locked down when power came back.";
-    case E_BOTH: if (!(g_flags & F_POWER)) return "The reader is dead. No power."; return "Access denied. This gate needs an override.";
+    case E_EXIT:
+        if (!(g_flags & F_POWER)) return "The gate is dead. It needs main power.";
+        sprintf(b, "Access denied. The gate needs a Level %d keycard.", D->level); return b;
     case E_DROP: return "One-way door. It only opens from the other side.";
     }
     return "Locked.";
@@ -468,6 +547,7 @@ void doors_update(float dt) {
         Door *D = &doors[d];
         float sp = D->heavy ? 0.7f : 1.4f;
         if (D->type == E_HALL) { D->open = D->target = 1; D->lock079 = 0; continue; }
+        if (D->type == E_WINDOW) { D->open = D->target = 0; continue; }
         if (D->lock079 > 0) D->lock079 -= dt;
         if (D->type == E_SEAL && (g_flags & F_POWER) && !D->broken) D->target = 0;
         if (D->autoclose > 0) { D->autoclose -= dt; if (D->autoclose <= 0) D->target = 0; }
@@ -480,7 +560,7 @@ void doors_update(float dt) {
 static int door_box(int d, Box2 *b) {
     Door *D = &doors[d];
     float hw = D->width / 2;
-    if (D->open > 0.75f) return 0;
+    if (D->open > 0.75f || D->type == E_WINDOW || D->type == E_HALL) return 0;
     if (D->vertical) { b->x0 = D->pos.x - 0.12f; b->x1 = D->pos.x + 0.12f; b->z0 = D->pos.z - hw; b->z1 = D->pos.z + hw; }
     else { b->x0 = D->pos.x - hw; b->x1 = D->pos.x + hw; b->z0 = D->pos.z - 0.12f; b->z1 = D->pos.z + 0.12f; }
     return 1;
@@ -505,8 +585,9 @@ int collide_move(V3 *p, float r, int ignore_doors) {
     int it, i, hit = 0;
     Box2 b;
     for (it = 0; it < 2; it++) {
-        for (i = 0; i < nwalls; i++) {
-            const Box2 *w = &walls[i];
+        int cx = wg_cell(p->x, wg_w), cz = wg_cell(p->z, wg_h), k;
+        for (k = wg_start[cz * wg_w + cx]; k < wg_start[cz * wg_w + cx + 1]; k++) {
+            const Box2 *w = &walls[wg_list[k]];
             if (p->x + r < w->x0 || p->x - r > w->x1 || p->z + r < w->z0 || p->z - r > w->z1) continue;
             hit |= push_out(p, r, w);
         }
@@ -539,11 +620,20 @@ int line_clear(V3 a, V3 b) {
     int i;
     float mnx = a.x < b.x ? a.x : b.x, mxx = a.x > b.x ? a.x : b.x, mnz = a.z < b.z ? a.z : b.z, mxz = a.z > b.z ? a.z : b.z;
     Box2 bx;
-    for (i = 0; i < nwalls; i++) {
-        const Box2 *w = &walls[i];
-        if (w->x1 < mnx || w->x0 > mxx || w->z1 < mnz || w->z0 > mxz) continue;
-        if (w->x1 - w->x0 < 1.2f && w->z1 - w->z0 < 1.2f) continue;   /* small props don't block sight */
-        if (seg_box(a, b, w)) return 0;
+    static int stamp[MAX_WALLS], cur;
+    int x, z, x0 = wg_cell(mnx, wg_w), x1 = wg_cell(mxx, wg_w), z0 = wg_cell(mnz, wg_h), z1 = wg_cell(mxz, wg_h);
+    cur++;
+    for (z = z0; z <= z1; z++) for (x = x0; x <= x1; x++) {
+        int k;
+        for (k = wg_start[z * wg_w + x]; k < wg_start[z * wg_w + x + 1]; k++) {
+            const Box2 *w = &walls[wg_list[k]];
+            if (stamp[wg_list[k]] == cur) continue;
+            stamp[wg_list[k]] = cur;
+            if (w->glass) continue;
+            if (w->x1 < mnx || w->x0 > mxx || w->z1 < mnz || w->z0 > mxz) continue;
+            if (w->x1 - w->x0 < 1.2f && w->z1 - w->z0 < 1.2f) continue;   /* small props don't block sight */
+            if (seg_box(a, b, w)) return 0;
+        }
     }
     for (i = 0; i < ndoors; i++) if (door_box(i, &bx) && doors[i].open < 0.4f) {
         if (bx.x1 < mnx || bx.x0 > mxx || bx.z1 < mnz || bx.z0 > mxz) continue;
@@ -553,13 +643,16 @@ int line_clear(V3 a, V3 b) {
 }
 
 /* BFS over rooms. npc_kind: 0 human/MTF (flags), 1 173 (plain doors), 2 049 (plain + ID), 3 animals (only open doors), 4 096 (all) */
-static int can_pass(int d, int from, int flags, int kind) {
+static int can_pass(int d, int from, int card, int kind) {
     Door *D = &doors[d];
+    if (D->type == E_WINDOW) return 0;
+    if (D->type == E_HALL) return 1;
     if (D->broken || D->open > 0.75f) return D->type != E_DROP || from == D->a || D->open > 0.75f;
+    if (D->script_lock && kind != 4) return 0;
     switch (kind) {
-    case 0: return door_usable(d, from, flags, 0);
+    case 0: return door_usable(d, from, card, 0);
     case 1: return (D->type == E_OPEN || (D->type == E_DROP && from == D->a)) && D->lock079 <= 0;
-    case 2: return (D->type == E_OPEN || D->type == E_ID || (D->type == E_DROP && from == D->a)) && D->lock079 <= 0;
+    case 2: return (D->type == E_OPEN || (D->type == E_KEY && D->level <= 3) || (D->type == E_DROP && from == D->a)) && D->lock079 <= 0;
     case 3: return 0;
     case 4: return D->type != E_DROP || from == D->a;
     }
@@ -567,6 +660,7 @@ static int can_pass(int d, int from, int flags, int kind) {
 }
 
 int find_path_next(int from, int to, int flags, int kind, V3 *wp, int *door_out) {
+    /* flags: keycard level for humans */
     static int prev[MAP_ROOMS], pdoor[MAP_ROOMS], queue[MAP_ROOMS];
     int qh = 0, qt = 0, i, r;
     if (from < 0 || to < 0) return 0;
@@ -583,6 +677,7 @@ int find_path_next(int from, int to, int flags, int kind, V3 *wp, int *door_out)
         }
     }
     if (prev[to] == -2) return 0;
+    if (!wp) return 1;
     r = to;
     while (prev[r] != from) r = prev[r];
     *door_out = pdoor[r];
@@ -594,6 +689,13 @@ int find_path_next(int from, int to, int flags, int kind, V3 *wp, int *door_out)
         wp->y = 0;
     }
     return 1;
+}
+
+int room_reachable(int from, int to, int card) {
+    int d;
+    if (from < 0 || to < 0) return 0;
+    if (from == to) return 1;
+    return find_path_next(from, to, card, 0, NULL, &d);
 }
 
 /* ---------------- drawing ---------------- */
@@ -641,7 +743,7 @@ void door_draw_all(V3 eye) {
     int d, side;
     for (d = 0; d < ndoors; d++) {
         Door *D = &doors[d];
-        if (D->type == E_HALL) continue;
+        if (D->type == E_HALL || D->type == E_WINDOW) continue;
         if (fabsf(D->pos.x - eye.x) > 34 || fabsf(D->pos.z - eye.z) > 34) continue;
         float hw = D->width / 2, ov = 0.12f, off = D->open * (hw + 0.02f), th = 0.09f, k, top;
         V3 c = D->pos;
@@ -663,10 +765,11 @@ void door_draw_all(V3 eye) {
         for (side = -1; side <= 1; side += 2) {
             GLuint lamp;
             V3 p;
-            int usable = door_usable(d, side < 0 ? (D->vertical ? (c.x > rooms[D->a].x1 ? D->b : D->a) : D->a) : -1, 7, 0);
+            int usable = door_usable(d, side < 0 ? (D->vertical ? (c.x > rooms[D->a].x1 ? D->b : D->a) : D->a) : -1, g_card, 0);
             k = side * (WALL_T + 0.04f);
             lamp = D->lock079 > 0 ? T_blue : (D->type == E_OPEN || D->type == E_DROP) ? T_green : usable ? T_green : T_red;
-            if ((D->type == E_POWER || D->type == E_BOTH) && !(g_flags & F_POWER)) lamp = T_dark;
+            if ((D->type == E_LOCK || D->type == E_EXIT) && !(g_flags & F_POWER)) lamp = T_dark;
+            if (D->type == E_LOCK && !(g_flags & F_UNLOCKED)) lamp = T_red;
             if (D->vertical) p = v3(c.x + k, 1.25f, c.z + hw + 0.45f);
             else p = v3(c.x - hw - 0.45f, 1.25f, c.z + k);
             glColor3f(0.7f, 0.7f, 0.7f);
@@ -677,4 +780,23 @@ void door_draw_all(V3 eye) {
             else slab(v3(p.x - 0.04f, p.y + 0.06f, p.z - 0.06f), v3(p.x + 0.04f, p.y + 0.11f, p.z + 0.06f), lamp);
         }
     }
+}
+
+/* glass in the observation windows, drawn last so what is behind it shows through */
+void window_draw_all(V3 eye) {
+    int d;
+    glDisable(GL_LIGHTING); glDisable(GL_TEXTURE_2D);
+    glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE);
+    glColor4f(0.55f, 0.7f, 0.75f, 0.18f);
+    glBegin(GL_QUADS);
+    for (d = 0; d < ndoors; d++) {
+        Door *D = &doors[d];
+        float hw = D->width / 2, y0 = D->sill, y1 = D->height;
+        V3 c = D->pos;
+        if (D->type != E_WINDOW || fabsf(c.x - eye.x) > 34 || fabsf(c.z - eye.z) > 34) continue;
+        if (D->vertical) { glVertex3f(c.x, y0, c.z - hw); glVertex3f(c.x, y0, c.z + hw); glVertex3f(c.x, y1, c.z + hw); glVertex3f(c.x, y1, c.z - hw); }
+        else { glVertex3f(c.x - hw, y0, c.z); glVertex3f(c.x + hw, y0, c.z); glVertex3f(c.x + hw, y1, c.z); glVertex3f(c.x - hw, y1, c.z); }
+    }
+    glEnd();
+    glDepthMask(GL_TRUE); glDisable(GL_BLEND); glEnable(GL_TEXTURE_2D); glEnable(GL_LIGHTING);
 }

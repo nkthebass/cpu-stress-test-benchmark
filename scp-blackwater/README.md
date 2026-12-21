@@ -15,69 +15,77 @@ It works on Windows XP SP2/SP3 and on every later 32- or 64-bit Windows.
 |---|---|
 | WASD / Shift / Ctrl | move / run / crouch (crouching is silent) |
 | Space | blink (you also blink automatically: watch the meter) |
-| E | use doors, pick things up, start the generator, turn SCP-914's dial |
-| Q | run SCP-914 (in Lab 02) |
+| E | use doors, pick things up, work SCP-914 (intake, dial, key), levers and consoles |
+| 1-4 | choose what to put in SCP-914's intake |
 | F | flashlight |
 | Left mouse / R | fire / reload the P90 |
-| H | first aid kit |
-| M or Tab | site map |
+| H | heal: first aid kit, or an SCP-500 pill when badly hurt |
+| M or Tab | map (the full site map needs an S-NAV) |
 | Esc | pause (+/- change mouse sensitivity) |
 | Alt+Enter or F11 | fullscreen |
 
-**How a run goes:** you are D-0917 and the site starts on a normal morning. The power
-is on, every SCP is in its chamber, and guards, researchers and other Class-D are
-going about their routines. The line at the top of the screen always says what to do
-next, and the arrow under it points to the room you need (it is also highlighted on
-the map). Report to Roll call, fetch the supply crate from Stores and carry it to
-the Kitchen. Soon after that, the turbine fails and the breach starts.
-(If you dawdle, it fails on its own after about six minutes. Press **B** on the title
-screen to skip straight to the breach.)
+**How a run goes** (about 20-30 minutes; longer the first time):
+
+1. You are D-0917, waiting in Cell 4. The PA calls you for SCP-173 testing and a guard
+   walks you and two other Class-D across Light Containment to 173's chamber.
+2. During the test the power fails. In the blackouts SCP-173 kills the other two,
+   then the researcher and guard in the observation booth. The chamber door's maglock
+   fails and lets you out. 173 is gone.
+3. Take the researcher's **Level 1 keycard** in the booth. Keycards open doors up to
+   their level (the reader lamp is green when yours is enough).
+4. Find **SCP-914** (Lab 02, east Light Containment). Put your card in the intake,
+   leave the dial on FINE and wind the key: the card comes back one level higher. Do it
+   until you have **Level 3** for **Checkpoint A**. The Admin offices keep an **S-NAV**
+   (full site map). 173 will find you again on the way.
+5. Heavy Containment is in lockdown. The only way east is through **SCP-096's** room.
+   Walk behind it and never look at its face.
+6. **SCP-049** leaves its chamber when you reach the east half. A researcher in
+   Observation 049 dropped a **Level 4** card. Lift the lockdown at
+   **Containment Controls**, then restart the **Generator** in the power wing
+   (SCP-939 is loose there: crouch).
+7. **Checkpoint B** opens into the Entrance Zone. The **Security chief's** office
+   holds a **Level 5** card. Leave by **Gate A** (surface) or **Gate B** (rail).
+
+Press **B** on the title screen to skip the opening and start at the breach.
 
 **The site** has three zones, south to north:
 
-- **Light Containment** (start): the D-class block (cells, roll call, mess, kitchen,
-  showers), the Watch desk, SCP-173's chamber, SCP-012 and SCP-914 in Lab 02.
-- **Heavy Containment**, behind **Checkpoint A** (needs ID): SCP-049, SCP-096,
-  SCP-106's pressure pit and femur breaker, SCP-939 cold storage, SCP-008, SCP-035,
-  SCP-079's scan room, the Vault, a Tesla gate, and the power plant with the Generator.
-- **Entrance Zone**, behind **Checkpoint B** (needs ID and main power): Security HQ,
-  offices, the armory, and the two exits, **Gate A** (surface) and **Gate B** (rail).
-
-**After the breach**, get the **ID card** (the Watch desk guard drops it), the
-**override** (Vault) and **power** (Generator), then leave by Gate A or Gate B. Both
-gates need power and the override. While the power is out, a maintenance crawlway
-joins Heavy Containment to the Entrance Zone. A drop shaft by the Generator leads
-one way back down into Light Containment.
+- **Light Containment** (start): the cell block, SCP-173's chamber, SCP-914, SCP-012,
+  SCP-1162, labs, offices, mess hall, clinic.
+- **Heavy Containment**, behind **Checkpoint A** (Level 3): the west half has SCP-106's
+  pressure pit and femur breaker, SCP-008, SCP-035 and the Vault; SCP-096's room is
+  the only way into the east half, which has SCP-049, SCP-079, Containment Controls,
+  the Tesla gate and the power wing with SCP-939.
+- **Entrance Zone**, behind **Checkpoint B** (lockdown lifted, main power, Level 3):
+  Security HQ, offices, the armory (P90) and the two gates (main power, Level 5).
 
 ## How the site behaves
 
 - **Normal operations:** chambers are sealed and staff walk their routes. The PA
   makes routine announcements. Researchers flee once things go wrong.
-- **Breach:** the power fails, the alarm sounds, the PA orders an evacuation and the
-  lighting drops to emergency red. The magnetic locks release, so chamber and
-  cell-block doors open. The SCPs get out over the next minute or so. They don't
-  all appear at once.
-- **SCP-173** leaves its chamber about 40 s into the breach and kills staff it
-  catches unobserved. It moves only when nobody is looking at it. If you blink or look away
-  while it is close, it snaps your neck. It opens ordinary doors but not keycard doors.
-- **SCP-106** breaks out every few minutes, rises out of the floor near you and
-  walks straight through walls. If it catches you, it drags you into its pocket
-  dimension, and you come out hurt somewhere else in the site.
-- **SCP-049** speaks when it sees you ("I sense the disease in you"), follows you
-  through doors (including ID doors), and its touch kills. Bullets do nothing.
-  People it reaches become **049-2** a little later. They shamble after you and can be shot.
-- **SCP-096** sits crying in its cell in Heavy Containment. If its *face* is on screen, it is
+- **Breach:** the power fails, the klaxon sounds and the lights drop to red emergency
+  lighting. Heavy Containment locks down. Light and Heavy Containment security did
+  not survive the first minutes; their bodies carry useful things.
+- **SCP-173** moves only when nobody is looking. It turns up again in Light
+  Containment after you use SCP-914 and may find you later. If you blink or look away
+  while it is close, it snaps your neck.
+- **SCP-106** comes up through the floor a few minutes into the breach and every
+  few minutes after. It walks through walls. If it catches you, it drags you into
+  its pocket dimension and you come out hurt somewhere else in the same zone.
+- **SCP-049** speaks when it sees you, follows you through doors, and its touch
+  kills. People it reaches rise as **049-2**, which can be shot.
+- **SCP-096** sits crying with its face to the wall. If its *face* is on screen, it is
   distressed for about 25 s, then charges at you through every door. Don't look.
-- **SCP-939** is blind and hunts by sound. Running and gunfire carry far, and
-  crouching is silent. It calls out in the voices of its victims to lure you.
-- **SCP-079** is in the door system. Every minute or two it locks a door near you,
-  flickers the lights and talks over the PA.
-- **SCP-914** (Lab 02): put your ID card through on VERY FINE for a 50/50 chance of
-  an override chip, or of slag.
-- **SCP-012** pulls you toward it if you look at it; **SCP-035** is not something to wear.
-- **Security** in Egress shoots Class-D on sight. When power returns, **MTF
-  Epsilon-11 "Nine-Tailed Fox"** is announced, enters at the Surface and sweeps toward you.
-- A **Tesla gate** in a Heavy Containment hallway fires on a 4-second cycle once the power is on.
+- **SCP-939** is blind and hunts by sound; crouching is silent. It calls out in the
+  voices of its victims.
+- **SCP-079** is in the door system: it locks doors near you and talks over the PA.
+- **SCP-914**: ROUGH and COARSE break things down, 1:1 swaps, FINE improves (a card
+  goes up one level, a first aid kit becomes two), VERY FINE is unpredictable.
+  Keycards, first aid kits, P90 magazines and the S-NAV can go in.
+- **SCP-1162** gives you something for something; reach in with nothing and it takes
+  blood. **SCP-012** pulls you toward it. **SCP-035** asks to be worn. Don't.
+- **Nine-Tailed Fox** arrive at Gate A after main power returns and shoot Class-D.
+- The **Tesla gate** fires on a 4-second cycle while main power is on.
 
 **Optional original SCP-173:** if `data/models/scp173.bwm` and
 `data/textures/173texture.tga` are present, the game uses the SCP: Containment Breach

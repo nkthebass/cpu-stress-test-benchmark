@@ -91,11 +91,13 @@ GLuint geo_end(void);   /* returns display list */
 #define WALL_H 3.6f
 #define WALL_T 0.25f
 typedef struct { const char *id, *name; int x, y, w, h, token; } MapRoom;
-typedef struct { int a, b, type, vertical; float px, py; } MapEdge;
-enum { E_OPEN, E_ID, E_POWER, E_SEAL, E_BOTH, E_DROP, E_HALL };   /* E_HALL: open corridor joint, no door */
-enum { F_ID = 1, F_OVERRIDE = 2, F_POWER = 4 };
+typedef struct { int a, b, type, vertical; float px, py; int level; } MapEdge;
+/* E_KEY: keycard >= level. E_LOCK: Checkpoint B (lockdown lifted, main power, keycard).
+   E_EXIT: gates (main power, keycard). E_HALL: open corridor joint. E_WINDOW: glass. */
+enum { E_OPEN, E_KEY, E_LOCK, E_SEAL, E_EXIT, E_DROP, E_HALL, E_WINDOW };
+enum { F_POWER = 4, F_UNLOCKED = 8 };   /* main power on; Heavy Containment lockdown lifted */
 
-typedef struct { float x0, z0, x1, z1; } Box2;
+typedef struct { float x0, z0, x1, z1; int glass; } Box2;
 typedef struct {
     int a, b, type, vertical;
     V3 pos;               /* centre of doorway on floor */
@@ -105,6 +107,9 @@ typedef struct {
     int broken;           /* SCP-096 tore it open */
     float autoclose;
     int heavy;
+    int level;            /* keycard level for E_KEY / E_LOCK / E_EXIT */
+    int script_lock;      /* held shut by the story */
+    float sill;           /* windows: bottom of the glass */
 } Door;
 typedef struct {
     float x0, z0, x1, z1;      /* interior bounds */
@@ -122,19 +127,22 @@ extern int   nrooms, ndoors;
 extern Box2  walls[];
 extern int   nwalls;
 extern int   g_flags;
+extern int   g_card;              /* the player's keycard level, for reader lamps */
 extern int   map_start_room, map_exit_rooms[2];
 extern const MapRoom *map_room_def(int i);
 extern int map_grid_w, map_grid_h;
 void  world_build(void);
 int   room_at(V3 p);
-int   door_usable(int d, int from_room, int flags, int is_player);
-const char *door_reason(int d, int flags);
+int   door_usable(int d, int from_room, int card, int is_player);
+const char *door_reason(int d, int card);
 int   collide_move(V3 *p, float radius, int ignore_doors);
 int   line_clear(V3 a, V3 b);        /* 2D line of sight through walls & closed doors */
-int   find_path_next(int from, int to, int flags, int npc_kind, V3 *waypoint, int *door_out);
+int   find_path_next(int from, int to, int card, int npc_kind, V3 *waypoint, int *door_out);
+int   room_reachable(int from, int to, int card);
 void  world_draw(V3 eye, float yaw);
 void  doors_update(float dt);
 void  door_draw_all(V3 eye);
+void  window_draw_all(V3 eye);
 int   room_by_id(const char *id);
 V3    room_center(int r);
 V3    room_random_point(int r, float margin);
