@@ -5,8 +5,11 @@ This game is licensed CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3
 because it builds on CC BY-SA 3.0 material. Keep this file with any copy you share.
 
 Map and textures
-  Blackwater floor plan (data/blackwater.json) and the Black Circuit textures
-  (data/textures/bc_*.tga): by the project owner. bc_scp914 is converted from
+  Site-09 floor plan (tools/site_layout.py -> data/site09.json): an original layout
+  made for this game. It follows the usual SCP-site structure (Light, Heavy and
+  Entrance zones with checkpoints) and is sized like an SCP - Containment Breach
+  facility. The earlier Blackwater plan (data/blackwater.json) and the Black Circuit
+  textures (data/textures/bc_*.tga) are by the project owner. bc_scp914 is converted from
   SCP - Containment Breach (CC BY-SA 3.0).
 
 Models (data/models) and sounds (data/sfx)

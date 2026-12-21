@@ -91,7 +91,7 @@ static const char *docs[] = {
  "SCP-939  (Keter)\nPack predators, eyeless, hunting by sound.\nThey imitate the voices of people they\nhave killed to lure prey. Move slowly and\nquietly near the power plant.",
  "SCP-079  (Euclid)\nA sentient AI on an old microcomputer, kept\noff the network. During the breach it has\nreached the door controllers. Expect doors\nto lock and lights to fail at random.",
  "SCP-914  (Safe)\nA clockwork 'refiner'. Place an item in the\nintake, choose ROUGH, COARSE, 1:1, FINE or\nVERY FINE, and collect the result. Very Fine\nresults are unpredictable.",
- "SITE-09 BREACH PROTOCOL\nOn loss of main power the west checkpoint\nstays open for evacuation. When the generator\nis restarted it seals automatically. Exit gates\nneed main power AND the vault override.\nMTF Epsilon-11 deploys on power restoration.",
+ "SITE-09 BREACH PROTOCOL\nOn loss of main power the maintenance crawlway\nfrom Heavy Containment to the Entrance Zone\nunseals for evacuation. It locks again when the\ngenerator restarts; Checkpoint B then opens to ID.\nGates A and B need main power AND the vault\noverride. MTF Epsilon-11 deploys at Gate A.",
  "SCP-012  (Euclid)\nAn unfinished musical score. People near it\nfeel compelled to finish it in their own\nblood. Do not approach. Look away and leave.",
 };
 #define NDOCS (int)(sizeof docs / sizeof docs[0])
@@ -129,7 +129,13 @@ static void add_item(int kind, int room, V3 pos) {
 }
 static void add_doc(int room, V3 pos, int doc) { doc_of_item[nitems] = doc; add_item(I_DOC, room, pos); }
 
-static int R(const char *id) { return room_by_id(id); }
+/* a room by id ("L4") or by its full name ("Watch desk") */
+static int R(const char *id) {
+    int i = room_by_id(id);
+    if (i >= 0) return i;
+    for (i = 0; i < nrooms; i++) if (!strcmp(map_room_def(i)->name, id)) return i;
+    return -1;
+}
 
 /* ---------------- setup ---------------- */
 static Npc *staff(int kind, const char *room, const char *route) {
@@ -156,61 +162,66 @@ static void new_game(void) {
     mtf_spawned = 0; s106_cd = 1e9f; s079_cd = 1e9f; mtf_cd = 0; amb_cd = 25; flicker = 0; ambient_fade = 1;
     show_map = 0; showdoc = -1; msg_timer = sub_timer = 0;
     snd_stop_all(); amb_voice = alarm_voice = s096_voice = s106_voice = tesla_voice = -1;
-    for (i = 0; i < ndoors; i++) { doors[i].open = doors[i].target = 0; doors[i].broken = 0; doors[i].lock079 = 0; doors[i].autoclose = 0; }
+    for (i = 0; i < ndoors; i++) { doors[i].open = doors[i].target = doors[i].type == E_HALL; doors[i].broken = 0; doors[i].lock079 = 0; doors[i].autoclose = 0; }
     for (i = 0; i < nrooms; i++) rooms[i].visited = 0;
     rooms[P.room].visited = 1;
     nnpc = 0; nitems = 0;
 
-    r_watch = R("L11"); r_vault = R("H3"); r_gen = R("P16"); r_096 = R("H10"); r_106 = R("H4"); r_049 = R("R4");
-    r_173 = R("H9"); r_012 = R("H7"); r_035 = R("H1"); r_914 = R("R5"); r_079 = R("R2"); r_tesla = R("C2"); r_armory = R("E14");
+    r_watch = R("Watch desk"); r_vault = R("Vault"); r_gen = R("Generator"); r_096 = R("SCP-096 cell");
+    r_106 = R("SCP-106 Pressure pit"); r_049 = R("SCP-049 chamber"); r_173 = R("SCP-173 chamber"); r_012 = R("SCP-012 room");
+    r_035 = R("SCP-035 chamber"); r_914 = R("Lab 02 - SCP-914"); r_079 = R("SCP-079 Scan room"); r_tesla = R("Tesla gate");
+    r_armory = R("Armory");
 
     /* --- the anomalies, all in their chambers --- */
-    n = spawn(N_173, r_173, vadd(room_center(r_173), v3(2.5f, 0, -2))); n->contained = 1;
-    n = spawn(N_096, r_096, vadd(room_center(r_096), v3(4, 0, -1))); n->yaw = PI; n->contained = 1;
+    n = spawn(N_173, r_173, vadd(room_center(r_173), v3(2.5f, 0, -1.5f))); n->contained = 1;
+    n = spawn(N_096, r_096, vadd(room_center(r_096), v3(5, 0, -2))); n->yaw = PI; n->contained = 1;
     n = spawn(N_049, r_049, room_center(r_049)); n->contained = 1;
-    n = spawn(N_939, R("P6"), room_center(R("P6"))); n->contained = 1;
-    n = spawn(N_939, R("P14"), room_center(R("P14"))); n->contained = 1;
+    n = spawn(N_939, R("SCP-939 cold storage"), vadd(room_center(R("SCP-939 cold storage")), v3(0, 0, -4))); n->contained = 1;
+    n = spawn(N_939, R("SCP-939 cold storage"), vadd(room_center(R("SCP-939 cold storage")), v3(0, 0, 4))); n->contained = 1;
     n = spawn(N_106, r_106, room_center(r_106)); n->alive = 0;
 
-    /* --- staff going about their day --- */
-    n = staff(N_GUARD, "L15", NULL); n->pos = vadd(room_center(R("L15")), v3(0, 0, -2.5f)); n->yaw = PI; n->state = 0;   /* roll call officer */
-    n = staff(N_GUARD, "L11", NULL); n->pos = vadd(room_center(r_watch), v3(-1.5f, 0, -2.0f)); n->yaw = PI;               /* watch desk */
-    staff(N_GUARD, "L6", "L6 L10 L14 L15 L16 L12 L8 L7");
-    staff(N_GUARD, "C2", "C1 C2 C3 C5 C8 C7 C6 C4");
-    staff(N_GUARD, "E15", "E15 E12 E7 E11 E14");
-    staff(N_GUARD, "E9", NULL);
-    staff(N_GUARD, "S3", "S3 S2 S7 S6 S1");
-    staff(N_GUARD, "H12", "H12 H9 H6 H5 H8");
-    staff(N_STAFF, "R5", "R5 R4 R1 R2 R6");
-    staff(N_STAFF, "R7", "R7 R8 R9 R6 R5");
-    staff(N_STAFF, "R3", "R3 R4 R7");
-    staff(N_STAFF, "H5", "H5 H6 H7 H10");
-    staff(N_STAFF, "E7", "E7 E6 E3 E4");
-    staff(N_STAFF, "P2", "P2 P4 P5 P8 P9");
-    staff(N_STAFF, "E8", NULL);
-    staff(N_CLASSD, "L6", NULL); staff(N_CLASSD, "L6", NULL);
-    staff(N_CLASSD, "L10", "L10 L6 L2 L3 L7");
-    staff(N_CLASSD, "L18", NULL);
-    staff(N_CLASSD, "S6", "S6 S7 S2");
+    /* --- staff going about their day (routes are room ids; see data/site09.json) --- */
+    n = staff(N_GUARD, "Roll call", NULL); n->pos = vadd(room_center(R("Roll call")), v3(0, 0, -2.5f)); n->yaw = PI; n->state = 0;   /* roll call officer */
+    n = staff(N_GUARD, "Watch desk", NULL); n->pos = vadd(room_center(r_watch), v3(-1.5f, 0, -2.0f)); n->yaw = PI;                   /* watch desk */
+    staff(N_GUARD, "Mess hall", "L7 L1 L2 L3 L9 L10 L11 L17");      /* Light Containment patrol */
+    staff(N_GUARD, "Checkpoint A", NULL);
+    staff(N_GUARD, "Transfer bay", "H16 H12 H11 H8 H3 H7");        /* Heavy Containment patrol */
+    staff(N_GUARD, "Containment Controls", "H6 H10 H9 H5 H14");
+    staff(N_GUARD, "Security HQ", "E2 E8 E13 E15 E14 E11");        /* Entrance Zone */
+    staff(N_GUARD, "Checkpoint B", NULL);
+    staff(N_GUARD, "Gate A - Surface", NULL);
+    staff(N_GUARD, "Loading dock", "S1 S2 S3 S4 S5");
+    staff(N_STAFF, "Lab 02 - SCP-914", "R3 R4 R5 R2");
+    staff(N_STAFF, "Admin offices", "R1 R2 H24 R1");
+    staff(N_STAFF, "Observation 096", "H5 H9 H6 H10");
+    staff(N_STAFF, "Isolation hall", "H12 H14 H17 H16");
+    staff(N_STAFF, "Turbine hall", "P1 P2 P3 P4 P6 P5");
+    staff(N_STAFF, "Offices", "E13 E11 E9 E8 E12");
+    staff(N_STAFF, "Director's office", NULL);
+    staff(N_CLASSD, "Mess hall", NULL); staff(N_CLASSD, "Mess hall", NULL);
+    staff(N_CLASSD, "Day room", "L1 L7 L5 L6 L2");
+    staff(N_CLASSD, "Cell block B", NULL);
+    staff(N_CLASSD, "Workshop", "S8 L17 S9");
 
     /* items that exist from the start; the ID card and P90 appear when the watch guard dies */
-    add_item(I_CRATE, R("L13"), vadd(room_center(R("L13")), v3(0, 0, 1.5f)));
-    add_item(I_AMMO, R("E14"), vadd(room_center(R("E14")), v3(1, 0.02f, 0)));
-    add_item(I_AMMO, R("C4"), vadd(room_center(R("C4")), v3(1.0f, 0.02f, 1.0f)));
-    add_item(I_AMMO, R("P2"), vadd(room_center(R("P2")), v3(0, 0.79f, -2.8f)));
+    add_item(I_CRATE, R("Stores"), vadd(room_center(R("Stores")), v3(0, 0, 1.0f)));
+    add_item(I_AMMO, r_armory, vadd(room_center(r_armory), v3(1, 0.02f, 0)));
+    add_item(I_AMMO, R("Transfer bay"), vadd(room_center(R("Transfer bay")), v3(1.0f, 0.02f, 1.0f)));
+    add_item(I_AMMO, R("Exciter room"), vadd(room_center(R("Exciter room")), v3(0, 0.02f, 2.0f)));
+    add_item(I_AMMO, R("Security HQ"), vadd(room_center(R("Security HQ")), v3(-2, 0.02f, 1.5f)));
     add_item(I_OVERRIDE, r_vault, vadd(room_center(r_vault), v3(0, 1.0f, -2.5f)));
-    add_item(I_MEDKIT, R("L1"), vadd(room_center(R("L1")), v3(1, 0.55f, -2.3f)));
-    add_item(I_MEDKIT, R("R8"), vadd(room_center(R("R8")), v3(-2, 0.55f, -2.3f)));
-    add_item(I_MEDKIT, R("E13"), vadd(room_center(R("E13")), v3(0, 0.55f, -2.3f)));
-    add_doc(R("L12"), vadd(room_center(R("L12")), v3(-4, 0.79f, -2.8f)), 0);
-    add_doc(R("H5"), vadd(room_center(R("H5")), v3(0, 0.02f, 1)), 1);
-    add_doc(R("R3"), vadd(room_center(R("R3")), v3(1, 0.02f, -1)), 2);
-    add_doc(R("H13"), vadd(room_center(R("H13")), v3(0, 0.02f, 2)), 3);
-    add_doc(R("P2"), vadd(room_center(R("P2")), v3(1.5f, 0.79f, -2.8f)), 4);
-    add_doc(R("R6"), vadd(room_center(R("R6")), v3(-1.5f, 0.79f, -2.8f)), 5);
-    add_doc(r_914, vadd(room_center(r_914), v3(-2, 0.79f, 1.0f)), 6);
-    add_doc(R("L16"), vadd(room_center(R("L16")), v3(0, 0.02f, 0)), 7);
-    add_doc(R("H6"), vadd(room_center(R("H6")), v3(-3, 0.02f, 0)), 8);
+    add_item(I_MEDKIT, R("Clinic"), vadd(room_center(R("Clinic")), v3(1, 0.55f, -2.3f)));
+    add_item(I_MEDKIT, R("Decon"), vadd(room_center(R("Decon")), v3(0, 0.02f, 1.5f)));
+    add_item(I_MEDKIT, R("Infirmary"), vadd(room_center(R("Infirmary")), v3(0, 0.55f, -2.3f)));
+    add_doc(R("Observation 173"), vadd(room_center(R("Observation 173")), v3(0, 0.02f, 1)), 0);
+    add_doc(R("Femur breaker"), vadd(room_center(R("Femur breaker")), v3(0, 0.02f, 1)), 1);
+    add_doc(R("Isolation hall"), vadd(room_center(R("Isolation hall")), v3(-2, 0.02f, 0)), 2);
+    add_doc(R("Observation 096"), vadd(room_center(R("Observation 096")), v3(1, 0.02f, 1)), 3);
+    add_doc(R("Sample cold storage"), vadd(room_center(R("Sample cold storage")), v3(0, 0.02f, 1)), 4);
+    add_doc(R("Containment Controls"), vadd(room_center(R("Containment Controls")), v3(1.5f, 0.02f, 1.5f)), 5);
+    add_doc(r_914, vadd(room_center(r_914), v3(-2, 0.02f, 3.0f)), 6);
+    add_doc(R("Briefing room"), vadd(room_center(R("Briefing room")), v3(0, 0.02f, 0)), 7);
+    add_doc(R("Records"), vadd(room_center(R("Records")), v3(1, 0.02f, 1)), 8);
 
     amb_voice = snd_play(S("amb_vent"), 0.25f, 0, 1);
     state = ST_PLAY;
@@ -708,6 +719,7 @@ static int nearest_door(float maxd) {
     for (i = 0; i < ndoors; i++) {
         V3 c = doors[i].pos, to;
         float d;
+        if (doors[i].type == E_HALL) continue;
         c.y = 1.2f;
         to = vsub(c, e); d = vlen(to);
         if (d > bd + 1.2f) continue;
@@ -770,7 +782,7 @@ static void interact(void) {
         gen_on = 1; g_flags |= F_POWER; power_time = game_time;
         snd_play(S("lever"), 1, 0, 0);
         snd_play(S("generator"), 1, 0, 0);
-        message("The generator spins up. Main power restored. The west checkpoint seals.");
+        message("The generator spins up. Main power restored. The crawlway seals and Checkpoint B unlocks.");
     } else if (what == 3) {
         s914_setting = (s914_setting + 1) % 5;
         snd_play(S("lever"), 0.7f, 0, 0);
@@ -832,18 +844,18 @@ static void prologue_update(float dt) {
     static const char *pa[] = {
         "PA: Reminder: Heavy Containment is restricted to cleared personnel.",
         "PA: Dr. Halvorsen to Lab 02. Dr. Halvorsen to Lab 02.",
-        "PA: Scheduled maintenance on the Tesla gate in the North walk is complete.",
+        "PA: Scheduled maintenance on the Heavy Containment Tesla gate is complete.",
         "PA: SCP-173 chamber cleaning rota is posted at Booking.",
         "PA: Turbine hall reports pressure fluctuations. Maintenance, please respond.",
     };
-    int r15 = R("L15"), r5 = R("L5");
+    int r15 = R("Roll call"), r5 = R("Kitchen");
     /* staff announcements */
     pa_cd -= dt;
     if (pa_cd <= 0 && phase < 3) { pa_cd = 40 + frand() * 20; snd_play(S("mtf_beep"), 0.5f, 0, 0); say(pa[pa_step++ % 5], 5); }
     if (phase == 0 && P.room == r15) {
         phase = 1;
         snd_play(S("mtf_beep"), 0.3f, 0, 0);
-        say("Officer: Count's done. You're on supply duty - grab the crate from Stores (L13) and take it to the Kitchen (L5).", 8);
+        say("Officer: Count's done. You're on supply duty - grab the crate from Stores and take it to the Kitchen. Follow the arrow.", 8);
     }
     if (phase <= 2 && carrying && P.room == r5) {
         phase = 3; carrying = 0;
@@ -854,7 +866,7 @@ static void prologue_update(float dt) {
     if (breach_at < 0 && game_time > 360) breach_at = game_time + 10;
     if (breach_at > 0) {
         float t = breach_at - game_time;
-        if (t < 9 && t + dt >= 9) { snd_play(S("mtf_beep"), 0.5f, 0, 0); say("PA: Generator fault in the Turbine hall. All maintenance staff to P16.", 5); flicker = 1.0f; }
+        if (t < 9 && t + dt >= 9) { snd_play(S("mtf_beep"), 0.5f, 0, 0); say("PA: Generator fault in the Turbine hall. All maintenance staff to the Generator.", 5); flicker = 1.0f; }
         if (t < 3 && t + dt >= 3) { flicker = 2.5f; snd_play(S("lightswitch"), 0.8f, 0, 0); }
         if (t <= 0) do_breach();
     }
@@ -864,21 +876,22 @@ static void prologue_update(float dt) {
 static const char *objective(void) {
     if (!breached) {
         switch (phase) {
-        case 0: target_room = R("L15"); return "Report to Roll call (L15) for morning count.";
-        case 1: target_room = carrying ? R("L5") : R("L13"); return carrying ? "Deliver the supply crate to the Kitchen (L5)." : "Pick up the supply crate in Stores (L13).";
-        case 2: target_room = R("L5"); return "Deliver the supply crate to the Kitchen (L5).";
+        case 0: target_room = R("Roll call"); return "Report to Roll call for morning count.";
+        case 1: target_room = carrying ? R("Kitchen") : R("Stores"); return carrying ? "Deliver the supply crate to the Kitchen." : "Pick up the supply crate in Stores.";
+        case 2: target_room = R("Kitchen"); return "Deliver the supply crate to the Kitchen.";
         default: target_room = -1; return "Stay put. Something is wrong with the power.";
         }
     }
-    if (!(g_flags & F_ID)) { target_room = r_watch; return "BREACH. Get an ID card: the Watch desk guard (L11) carried one."; }
-    if (!(g_flags & F_POWER) && !(g_flags & F_OVERRIDE)) { target_room = r_vault; return "Get the override from the Vault (H3) while the west checkpoint is still open, then restart the Generator (P16)."; }
-    if (!(g_flags & F_POWER)) { target_room = r_gen; return "Restart the Generator (P16), down in the southeast power plant."; }
-    if (!(g_flags & F_OVERRIDE)) { target_room = r_vault; return "Get the Vault override (H3). The west checkpoint is sealed now - go round through Research."; }
+    if (!(g_flags & F_ID)) { target_room = r_watch; return "BREACH. Get an ID card: the Watch desk guard carried one."; }
+    if (P.room >= 0 && map_room_def(P.room)->y >= 23 && !(g_flags & F_OVERRIDE)) { target_room = R("Checkpoint A"); return "Leave Light Containment through Checkpoint A (your ID opens it)."; }
+    if (!(g_flags & F_OVERRIDE)) { target_room = r_vault; return "Get the override from the Vault in Heavy Containment."; }
+    if (!(g_flags & F_POWER)) { target_room = r_gen; return "Restart the Generator in the power plant (Heavy Containment, southeast)."; }
+    if (P.room >= 0 && map_room_def(P.room)->y >= 11) { target_room = R("Checkpoint B"); return "Power is back. Checkpoint B to the Entrance Zone is open."; }
     {
         V3 a = room_center(map_exit_rooms[0]), b = room_center(map_exit_rooms[1]);
         target_room = dist2d(P.pos, a) < dist2d(P.pos, b) ? map_exit_rooms[0] : map_exit_rooms[1];
     }
-    return "Exit gates are live. Reach the Rail platform (E1) or the Surface (E18).";
+    return "Gates are live. Get out through Gate A (surface) or Gate B (rail).";
 }
 
 /* ---------------- facility events ---------------- */
@@ -889,7 +902,7 @@ static void facility_update(float dt) {
 
     /* MTF Epsilon-11 deploy after power comes back (or after 10 minutes) */
     if (!mtf_spawned && ((g_flags & F_POWER && game_time - power_time > 25) || game_time > breach_at + 600)) {
-        int r = R("E18"), k;
+        int r = R("Gate A - Surface"), k;
         mtf_spawned = 1;
         snd_play(S("mtf_announce"), 1, 0, 0);
         say("INTERCOM: Mobile Task Force unit Epsilon-11, designated Nine-Tailed Fox, has entered the facility.", 8);
@@ -901,7 +914,9 @@ static void facility_update(float dt) {
     if (s079_cd <= 0 && game_time > breach_at + 30) {
         s079_cd = 70 + frand() * 60;
         if (P.room >= 0 && rooms[P.room].ndoors) {
-            int d = rooms[P.room].doors[rand() % rooms[P.room].ndoors];
+            int d = rooms[P.room].doors[rand() % rooms[P.room].ndoors], tries = 0;
+            while (doors[d].type == E_HALL && tries++ < 12) d = rooms[P.room].doors[rand() % rooms[P.room].ndoors];
+            if (doors[d].type == E_HALL) return;
             doors[d].target = 0; doors[d].lock079 = 10;
             snd_play_at(S("door_079"), doors[d].pos, 1, 25, 0);
             snd_play(S(rand() & 1 ? "s079_broadcast1" : "s079_broadcast2"), 0.7f, 0, 0);
@@ -911,7 +926,7 @@ static void facility_update(float dt) {
     }
     if (flicker > 0) flicker -= dt;
 
-    /* tesla gate in the north walk, live only with power */
+    /* tesla gate in the Heavy Containment hallway, live only with power */
     if ((g_flags & F_POWER) && r_tesla >= 0) {
         V3 c = room_center(r_tesla);
         float ph;
@@ -920,8 +935,13 @@ static void facility_update(float dt) {
         if (tesla_voice < 0) tesla_voice = snd_play_at(S("tesla_idle"), c, 0.5f, 15, 1);
         if (ph >= 2.0f && ph - dt < 2.0f) snd_play_at(S("tesla_windup"), c, 0.9f, 20, 0);
         if (ph >= 2.8f && ph - dt < 2.8f) snd_play_at(S("tesla_shock"), c, 1, 25, 0);
-        if (ph > 2.8f && ph < 3.3f && fabsf(P.pos.x - c.x) < 0.9f && P.room == r_tesla) kill_player("Electrocuted by the Tesla gate. Site security works as designed.");
-        for (i = 0; i < nnpc; i++) if (ph > 2.8f && ph < 3.3f && npc[i].alive && npc[i].room == r_tesla && fabsf(npc[i].pos.x - c.x) < 0.9f && npc[i].hp < 1e8f) { npc[i].alive = 0; }
+        {
+            int vert = rooms[r_tesla].z1 - rooms[r_tesla].z0 > rooms[r_tesla].x1 - rooms[r_tesla].x0;   /* walked through north-south */
+            #define TESLA_OFF(p) (vert ? fabsf((p).z - c.z) : fabsf((p).x - c.x))
+            if (ph > 2.8f && ph < 3.3f && TESLA_OFF(P.pos) < 0.9f && P.room == r_tesla) kill_player("Electrocuted by the Tesla gate. Site security works as designed.");
+            for (i = 0; i < nnpc; i++) if (ph > 2.8f && ph < 3.3f && npc[i].alive && npc[i].room == r_tesla && TESLA_OFF(npc[i].pos) < 0.9f && npc[i].hp < 1e8f) { npc[i].alive = 0; }
+            #undef TESLA_OFF
+        }
     }
 
     /* SCP-012 compulsion */
@@ -1158,27 +1178,33 @@ static void draw_props_dynamic(void) {
         glColor3f(2.0f, 2.0f, 2.0f);
         draw_box(v3(c.x - 0.42f, 1.07f, c.z - 3.1f), v3(c.x + 0.42f, 1.72f, c.z - 3.08f), T_face079);
     }
-    /* tesla gate */
+    /* tesla gate: drawn in local space (passage along local x), turned to fit its hallway */
     if (r_tesla >= 0) {
+        Room *T = &rooms[r_tesla];
         V3 c = room_center(r_tesla);
-        float ph = fmodf(tesla_t, 4.0f);
+        int vert = T->z1 - T->z0 > T->x1 - T->x0;
+        float hs = (vert ? T->x1 - T->x0 : T->z1 - T->z0) / 2, ph = fmodf(tesla_t, 4.0f);
+        glPushMatrix();
+        glTranslatef(c.x, 0, c.z);
+        if (vert) glRotatef(90, 0, 1, 0);
         glColor3f(0.8f, 0.8f, 0.8f);
-        draw_box(v3(c.x - 0.4f, 0, rooms[r_tesla].z0), v3(c.x + 0.4f, WALL_H, rooms[r_tesla].z0 + 0.6f), T_steel);
-        draw_box(v3(c.x - 0.4f, 0, rooms[r_tesla].z1 - 0.6f), v3(c.x + 0.4f, WALL_H, rooms[r_tesla].z1), T_steel);
-        draw_box(v3(c.x - 0.4f, WALL_H - 0.5f, rooms[r_tesla].z0), v3(c.x + 0.4f, WALL_H, rooms[r_tesla].z1), T_hazard);
+        draw_box(v3(-0.4f, 0, -hs), v3(0.4f, WALL_H, -hs + 0.6f), T_steel);
+        draw_box(v3(-0.4f, 0, hs - 0.6f), v3(0.4f, WALL_H, hs), T_steel);
+        draw_box(v3(-0.4f, WALL_H - 0.5f, -hs), v3(0.4f, WALL_H, hs), T_hazard);
         if ((g_flags & F_POWER) && ph > 2.8f && ph < 3.3f) {
             int k;
             glDisable(GL_LIGHTING); glDisable(GL_TEXTURE_2D); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE);
             glColor4f(0.5f, 0.7f, 1.0f, 0.8f);
             glBegin(GL_LINES);
             for (k = 0; k < 40; k++) {
-                float z = rooms[r_tesla].z0 + 0.6f + frand() * (rooms[r_tesla].z1 - rooms[r_tesla].z0 - 1.2f);
-                glVertex3f(c.x + (frand() - 0.5f) * 0.3f, WALL_H - 0.5f, z);
-                glVertex3f(c.x + (frand() - 0.5f) * 0.3f, frand() * WALL_H, z + (frand() - 0.5f));
+                float z = -hs + 0.6f + frand() * (2 * hs - 1.2f);
+                glVertex3f((frand() - 0.5f) * 0.3f, WALL_H - 0.5f, z);
+                glVertex3f((frand() - 0.5f) * 0.3f, frand() * WALL_H, z + (frand() - 0.5f));
             }
             glEnd();
             glDisable(GL_BLEND); glEnable(GL_TEXTURE_2D); glEnable(GL_LIGHTING);
         }
+        glPopMatrix();
     }
     /* vault shelf with the override */
     if (r_vault >= 0) {
@@ -1330,7 +1356,7 @@ static void draw_world(void) {
     setup_lights();
     world_draw(e, P.yaw);
     glDisable(GL_CULL_FACE);
-    door_draw_all();
+    door_draw_all(eye_pos());
     draw_props_dynamic();
     draw_npcs();
     draw_viewmodel();
@@ -1345,10 +1371,12 @@ static void bar(float x, float y, float w, float v, float r, float g, float b, c
 }
 
 static void draw_map(void) {
-    float cs = 30, ox, oy;
+    float cs, ox, oy;
     int i;
     char buf[64];
-    ox = g_win_w / 2 - 14 * cs / 2; oy = g_win_h / 2 - 10 * cs / 2;
+    cs = (g_win_w - 80.0f) / map_grid_w;
+    if ((g_win_h - 130.0f) / map_grid_h < cs) cs = (g_win_h - 130.0f) / map_grid_h;
+    ox = g_win_w / 2 - map_grid_w * cs / 2; oy = g_win_h / 2 - map_grid_h * cs / 2 + 10;
     draw_rect(0, 0, (float)g_win_w, (float)g_win_h, 0.03f, 0.05f, 0.08f, 0.85f);
     draw_text(ox, oy - 34, 2, "BLACKWATER - SITE 09", 1, 0.86f, 0.52f, 1);
     for (i = 0; i < nrooms; i++) {
@@ -1357,21 +1385,23 @@ static void draw_map(void) {
         float k = rooms[i].visited ? 0.55f : 0.18f;
         float r = k, g = k, b = k;
         switch (m->id[0]) { case 'L': r *= 1.3f; break; case 'H': b *= 1.4f; break; case 'R': g *= 1.3f; break; case 'P': r *= 1.4f; g *= 1.2f; break; case 'E': b *= 1.5f; g *= 1.2f; break; }
-        draw_rect(x + 2, y + 2, w - 4, h - 4, r, g, b, 0.9f);
+        if (rooms[i].corridor) { r *= 0.8f; g *= 0.8f; b *= 0.8f; draw_rect(x, y, w, h, r, g, b, 0.9f); }
+        else draw_rect(x + 1.5f, y + 1.5f, w - 3, h - 3, r, g, b, 0.95f);
         if (i == target_room) draw_rect(x + 3, y + 3, w - 6, h - 6, 0.9f, 0.75f, 0.3f, 0.35f + 0.25f * sinf(game_time * 5));
         if (i == P.room) draw_rect(x + w / 2 - 5, y + h / 2 - 5, 10, 10, 1, 0.75f, 0.3f, 1);
-        if (rooms[i].visited || i == P.room) draw_text(x + 4, y + 4, 1, m->id, 1, 1, 1, 0.8f);
-        if (m->token && !(g_flags & m->token)) draw_text(x + 4, y + h - 13, 1, m->token == 1 ? "ID" : m->token == 2 ? "OVR" : "PWR", 1, 0.86f, 0.52f, 1);
-        if (i == map_exit_rooms[0] || i == map_exit_rooms[1]) draw_text(x + 4, y + h - 13, 1, "EXIT", 0.5f, 1, 0.7f, 1);
+        if (!rooms[i].corridor && (rooms[i].visited || i == P.room)) draw_text(x + 3, y + 3, 0.8f, m->id, 1, 1, 1, 0.8f);
+        if (m->token && !(g_flags & m->token)) draw_text(x + 3, y + h - 11, 0.8f, m->token == 1 ? "ID" : m->token == 2 ? "OVR" : "PWR", 1, 0.86f, 0.52f, 1);
+        if (i == map_exit_rooms[0] || i == map_exit_rooms[1]) draw_text(x + 3, y + h - 11, 0.8f, "EXIT", 0.5f, 1, 0.7f, 1);
     }
     for (i = 0; i < ndoors; i++) {
         float x = ox + doors[i].pos.x / CELL * cs, y = oy + doors[i].pos.z / CELL * cs;
         int ok = door_usable(i, doors[i].a, g_flags, 1) || doors[i].type == E_OPEN;
-        draw_rect(x - 3, y - 3, 6, 6, ok ? 0.5f : 1, ok ? 0.9f : 0.3f, ok ? 0.6f : 0.25f, 1);
+        if (doors[i].type == E_HALL) continue;
+        draw_rect(x - 2.5f, y - 2.5f, 5, 5, ok ? 0.5f : 1, ok ? 0.9f : 0.3f, ok ? 0.6f : 0.25f, 1);
     }
     sprintf(buf, "Doors crossed: %d", doors_crossed);
-    draw_text(ox, oy + 10 * cs + 10, 1.5f, buf, 0.7f, 0.8f, 0.85f, 1);
-    draw_text(ox, oy + 10 * cs + 28, 1.5f, "[M] close map", 0.7f, 0.8f, 0.85f, 1);
+    draw_text(ox, oy + map_grid_h * cs + 8, 1.3f, buf, 0.7f, 0.8f, 0.85f, 1);
+    draw_text(ox + 260, oy + map_grid_h * cs + 8, 1.3f, "[M] close map", 0.7f, 0.8f, 0.85f, 1);
 }
 
 static void draw_hud(void) {

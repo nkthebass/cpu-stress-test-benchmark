@@ -87,12 +87,12 @@ void geo_set_lights(const V3 *lights, int n, float base, float r, float g, float
 GLuint geo_end(void);   /* returns display list */
 
 /* ---------------- world (world.c) ---------------- */
-#define CELL 9.0f
+#define CELL 4.5f
 #define WALL_H 3.6f
 #define WALL_T 0.25f
 typedef struct { const char *id, *name; int x, y, w, h, token; } MapRoom;
 typedef struct { int a, b, type, vertical; float px, py; } MapEdge;
-enum { E_OPEN, E_ID, E_POWER, E_SEAL, E_BOTH, E_DROP };
+enum { E_OPEN, E_ID, E_POWER, E_SEAL, E_BOTH, E_DROP, E_HALL };   /* E_HALL: open corridor joint, no door */
 enum { F_ID = 1, F_OVERRIDE = 2, F_POWER = 4 };
 
 typedef struct { float x0, z0, x1, z1; } Box2;
@@ -111,8 +111,9 @@ typedef struct {
     char sector;
     GLuint list;
     int visited;
-    int ndoors, doors[8];
-    V3 lights[8]; int nlights;
+    int ndoors, doors[12];
+    V3 lights[16]; int nlights;
+    int corridor;              /* hallway tile: no props, drawn thin on the map */
 } Room;
 
 extern Room  rooms[];
@@ -123,6 +124,7 @@ extern int   nwalls;
 extern int   g_flags;
 extern int   map_start_room, map_exit_rooms[2];
 extern const MapRoom *map_room_def(int i);
+extern int map_grid_w, map_grid_h;
 void  world_build(void);
 int   room_at(V3 p);
 int   door_usable(int d, int from_room, int flags, int is_player);
@@ -132,7 +134,7 @@ int   line_clear(V3 a, V3 b);        /* 2D line of sight through walls & closed 
 int   find_path_next(int from, int to, int flags, int npc_kind, V3 *waypoint, int *door_out);
 void  world_draw(V3 eye, float yaw);
 void  doors_update(float dt);
-void  door_draw_all(void);
+void  door_draw_all(V3 eye);
 int   room_by_id(const char *id);
 V3    room_center(int r);
 V3    room_random_point(int r, float margin);

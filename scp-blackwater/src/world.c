@@ -6,11 +6,12 @@
 Room  rooms[MAP_ROOMS];
 Door  doors[MAP_EDGES];
 int   nrooms, ndoors;
-#define MAX_WALLS 4096
+#define MAX_WALLS 8192
 Box2  walls[MAX_WALLS];
 int   nwalls;
 int   g_flags;
 int   map_start_room = MAP_START, map_exit_rooms[2];
+int   map_grid_w, map_grid_h;
 
 const MapRoom *map_room_def(int i) { return &map_rooms[i]; }
 int room_by_id(const char *id) { int i; for (i = 0; i < nrooms; i++) if (strcmp(map_rooms[i].id, id) == 0) return i; return -1; }
@@ -135,6 +136,7 @@ static void room_props(int r) {
     float cx = (R->x0 + R->x1) / 2, cz = (R->z0 + R->z1) / 2, w = R->x1 - R->x0;
     const char *n = map_rooms[r].name;
     char s = R->sector;
+    if (R->corridor) return;
     prop_room = r;
     if (strstr(n, "Cell") || strstr(n, "Holding")) {
         bed(R->x0 + 1.2f, R->z0 + 1.5f, 0); bed(R->x0 + 2.6f, R->z0 + 1.5f, 0); bed(R->x1 - 1.2f, R->z0 + 1.5f, 0);
@@ -251,7 +253,7 @@ static void build_room(int r) {
     GLuint tw = T_wall, tf = T_floor, tc = T_ceiling;
     float tr = 1, tg = 1, tb = 1, base = 0.28f;
     int side, i;
-    V3 L[8]; int nl = 0;
+    V3 L[16]; int nl = 0;
     float x, z;
 
     switch (s) {
@@ -269,7 +271,7 @@ static void build_room(int r) {
 
     for (x = R->x0 + 2.25f; x < R->x1; x += 4.5f)
         for (z = R->z0 + 2.25f; z < R->z1; z += 4.5f)
-            if (nl < 8) L[nl++] = v3(x, WALL_H - 0.3f, z);
+            if (nl < 16) L[nl++] = v3(x, WALL_H - 0.3f, z);
     memcpy(R->lights, L, sizeof L); R->nlights = nl;
     geo_set_lights(L, nl, base, tr, tg, tb);
     geo_begin();
@@ -292,6 +294,7 @@ static void build_room(int r) {
             else { ds = fabsf(D->pos.z - R->z0) < 0.5f ? 0 : fabsf(D->pos.z - R->z1) < 0.5f ? 1 : -1; c = D->pos.x; }
             if (ds != side || ng >= 8) continue;
             g[ng].s0 = c - D->width / 2; g[ng].s1 = c + D->width / 2; g[ng].h = D->height; g[ng].heavy = D->heavy; ng++;
+            if (D->type == E_HALL) { g[ng - 1].heavy = -1; continue; }
             /* frame and sign, on this room's side */
             wall_box(R, side, c - D->width/2 - 0.18f, c - D->width/2, 0, D->height + 0.15f, 0.08f, D->heavy ? T_hazard : T_steel, 1);
             wall_box(R, side, c + D->width/2, c + D->width/2 + 0.18f, 0, D->height + 0.15f, 0.08f, D->heavy ? T_hazard : T_steel, 1);
@@ -299,8 +302,9 @@ static void build_room(int r) {
             {
                 int sg = sign_for(D->a == r ? D->b : D->a, R->doors[k]);
                 float sw = 0.55f;
-                V3 p0 = side_point(R, side, c - sw, D->height + 0.22f, 0.03f), p1 = side_point(R, side, c + sw, D->height + 0.22f, 0.03f);
-                V3 p2 = side_point(R, side, c + sw, D->height + 0.76f, 0.03f), p3 = side_point(R, side, c - sw, D->height + 0.76f, 0.03f);
+                float sy = D->height + 0.76f > WALL_H - 0.04f ? WALL_H - 0.04f - 0.54f : D->height + 0.22f;
+                V3 p0 = side_point(R, side, c - sw, sy, 0.03f), p1 = side_point(R, side, c + sw, sy, 0.03f);
+                V3 p2 = side_point(R, side, c + sw, sy + 0.54f, 0.03f), p3 = side_point(R, side, c - sw, sy + 0.54f, 0.03f);
                 if (side == 0 || side == 3) geo_quad(p0, p1, p2, p3, T_sign[sg], 0, 0, 1.3f);
                 else geo_quad(p1, p0, p3, p2, T_sign[sg], 0, 0, 1.3f);
             }
@@ -316,9 +320,9 @@ static void build_room(int r) {
         /* skirting */
         cur = lo;
         for (k = 0; k <= ng; k++) {
-            float e = k < ng ? g[k].s0 - 0.18f : hi;
+            float e = k < ng ? g[k].s0 - (g[k].heavy < 0 ? 0 : 0.18f) : hi;
             if (e > cur) wall_box(R, side, cur, e, 0, 0.14f, 0.03f, T_dark, 1);
-            if (k < ng) cur = g[k].s1 + 0.18f;
+            if (k < ng) cur = g[k].s1 + (g[k].heavy < 0 ? 0 : 0.18f);
         }
         /* collision boxes from the interior face to the cell boundary */
         cur = lo - WALL_T;
@@ -331,6 +335,23 @@ static void build_room(int r) {
                 if (side == 3) add_wall(R->x1, cur, R->x1 + WALL_T, e);
             }
             if (k < ng) cur = g[k].s1;
+        }
+    }
+    for (i = 0; i < R->ndoors; i++) {
+        Door *D = &doors[R->doors[i]];
+        float hw = D->width / 2, t = WALL_T, H = WALL_H;
+        V3 c = D->pos;
+        if (D->type != E_HALL || D->a != r) continue;
+        if (D->vertical) {
+            geo_quad(v3(c.x - t, 0.0f, c.z + hw), v3(c.x + t, 0.0f, c.z + hw), v3(c.x + t, 0.0f, c.z - hw), v3(c.x - t, 0.0f, c.z - hw), tf, 1.5f, 1.5f, 1);
+            geo_quad(v3(c.x - t, H, c.z - hw), v3(c.x + t, H, c.z - hw), v3(c.x + t, H, c.z + hw), v3(c.x - t, H, c.z + hw), tc, 1.5f, 1.5f, 1);
+            geo_quad(v3(c.x + t, 0, c.z - hw), v3(c.x - t, 0, c.z - hw), v3(c.x - t, H, c.z - hw), v3(c.x + t, H, c.z - hw), tw, 2.25f, 1.8f, 1);
+            geo_quad(v3(c.x - t, 0, c.z + hw), v3(c.x + t, 0, c.z + hw), v3(c.x + t, H, c.z + hw), v3(c.x - t, H, c.z + hw), tw, 2.25f, 1.8f, 1);
+        } else {
+            geo_quad(v3(c.x - hw, 0.0f, c.z + t), v3(c.x + hw, 0.0f, c.z + t), v3(c.x + hw, 0.0f, c.z - t), v3(c.x - hw, 0.0f, c.z - t), tf, 1.5f, 1.5f, 1);
+            geo_quad(v3(c.x - hw, H, c.z - t), v3(c.x + hw, H, c.z - t), v3(c.x + hw, H, c.z + t), v3(c.x - hw, H, c.z + t), tc, 1.5f, 1.5f, 1);
+            geo_quad(v3(c.x - hw, 0, c.z - t), v3(c.x - hw, 0, c.z + t), v3(c.x - hw, H, c.z + t), v3(c.x - hw, H, c.z - t), tw, 2.25f, 1.8f, 1);
+            geo_quad(v3(c.x + hw, 0, c.z + t), v3(c.x + hw, 0, c.z - t), v3(c.x + hw, H, c.z - t), v3(c.x + hw, H, c.z + t), tw, 2.25f, 1.8f, 1);
         }
     }
     room_props(r);
@@ -347,6 +368,7 @@ static GLuint build_door_frames(void) {
         Door *D = &doors[d];
         float hw = D->width / 2, t = WALL_T;
         V3 c = D->pos;
+        if (D->type == E_HALL) continue;
         if (D->vertical) {
             geo_quad(v3(c.x - t, 0.005f, c.z + hw), v3(c.x + t, 0.005f, c.z + hw), v3(c.x + t, 0.005f, c.z - hw), v3(c.x - t, 0.005f, c.z - hw), T_steel, 1, 1, 1);
             geo_quad(v3(c.x - t, D->height, c.z - hw), v3(c.x + t, D->height, c.z - hw), v3(c.x + t, D->height, c.z + hw), v3(c.x - t, D->height, c.z + hw), T_steel, 1, 1, 1);
@@ -375,6 +397,9 @@ void world_build(void) {
         R->x0 = m->x * CELL + WALL_T; R->x1 = (m->x + m->w) * CELL - WALL_T;
         R->z0 = m->y * CELL + WALL_T; R->z1 = (m->y + m->h) * CELL - WALL_T;
         R->sector = m->id[0];
+        R->corridor = strstr(m->name, "Hallway") != NULL || strstr(m->name, "Corridor") != NULL || strstr(m->name, "Junction") != NULL;
+        if (m->x + m->w > map_grid_w) map_grid_w = m->x + m->w;
+        if (m->y + m->h > map_grid_h) map_grid_h = m->y + m->h;
     }
     for (i = 0; i < ndoors; i++) {
         const MapEdge *e = &map_edges[i];
@@ -385,8 +410,16 @@ void world_build(void) {
         D->heavy = e->type != E_OPEN || rooms[e->a].sector != rooms[e->b].sector ||
                    (rooms[e->a].sector == 'H' && rooms[e->b].sector == 'H' && (i & 1));
         D->width = D->heavy ? 2.4f : 1.5f; D->height = D->heavy ? 3.0f : 2.4f;
-        if (rooms[e->a].ndoors < 8) rooms[e->a].doors[rooms[e->a].ndoors++] = i;
-        if (rooms[e->b].ndoors < 8) rooms[e->b].doors[rooms[e->b].ndoors++] = i;
+        if (e->type == E_HALL) {
+            /* the whole shared stretch of wall is open */
+            const MapRoom *ma = &map_rooms[e->a], *mb = &map_rooms[e->b];
+            float lo, hi;
+            if (e->vertical) { lo = (float)(ma->y > mb->y ? ma->y : mb->y); hi = (float)(ma->y + ma->h < mb->y + mb->h ? ma->y + ma->h : mb->y + mb->h); }
+            else { lo = (float)(ma->x > mb->x ? ma->x : mb->x); hi = (float)(ma->x + ma->w < mb->x + mb->w ? ma->x + ma->w : mb->x + mb->w); }
+            D->width = (hi - lo) * CELL - 2 * WALL_T; D->height = WALL_H; D->heavy = 0; D->open = D->target = 1;
+        }
+        if (rooms[e->a].ndoors < 12) rooms[e->a].doors[rooms[e->a].ndoors++] = i;
+        if (rooms[e->b].ndoors < 12) rooms[e->b].doors[rooms[e->b].ndoors++] = i;
     }
     for (i = 0; i < nrooms; i++) build_room(i);
     frames_list = build_door_frames();
@@ -412,6 +445,7 @@ int door_usable(int d, int from, int flags, int is_player) {
     case E_SEAL: return !(g_flags & F_POWER);
     case E_BOTH: return (g_flags & F_POWER) && (flags & F_OVERRIDE);
     case E_DROP: return from == D->a || from < 0;
+    case E_HALL: return 1;
     }
     return 0;
 }
@@ -433,6 +467,7 @@ void doors_update(float dt) {
     for (d = 0; d < ndoors; d++) {
         Door *D = &doors[d];
         float sp = D->heavy ? 0.7f : 1.4f;
+        if (D->type == E_HALL) { D->open = D->target = 1; D->lock079 = 0; continue; }
         if (D->lock079 > 0) D->lock079 -= dt;
         if (D->type == E_SEAL && (g_flags & F_POWER) && !D->broken) D->target = 0;
         if (D->autoclose > 0) { D->autoclose -= dt; if (D->autoclose <= 0) D->target = 0; }
@@ -602,10 +637,12 @@ static void slab(V3 lo, V3 hi, GLuint t) {
     glEnd();
 }
 
-void door_draw_all(void) {
+void door_draw_all(V3 eye) {
     int d, side;
     for (d = 0; d < ndoors; d++) {
         Door *D = &doors[d];
+        if (D->type == E_HALL) continue;
+        if (fabsf(D->pos.x - eye.x) > 34 || fabsf(D->pos.z - eye.z) > 34) continue;
         float hw = D->width / 2, ov = 0.12f, off = D->open * (hw + 0.02f), th = 0.09f, k, top;
         V3 c = D->pos;
         GLuint t = D->heavy ? T_heavydoor : T_door;
