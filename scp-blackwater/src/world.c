@@ -345,13 +345,13 @@ static void build_room(int r) {
         if (D->vertical) {
             geo_quad(v3(c.x - t, 0.0f, c.z + hw), v3(c.x + t, 0.0f, c.z + hw), v3(c.x + t, 0.0f, c.z - hw), v3(c.x - t, 0.0f, c.z - hw), tf, 1.5f, 1.5f, 1);
             geo_quad(v3(c.x - t, H, c.z - hw), v3(c.x + t, H, c.z - hw), v3(c.x + t, H, c.z + hw), v3(c.x - t, H, c.z + hw), tc, 1.5f, 1.5f, 1);
-            geo_quad(v3(c.x + t, 0, c.z - hw), v3(c.x - t, 0, c.z - hw), v3(c.x - t, H, c.z - hw), v3(c.x + t, H, c.z - hw), tw, 2.25f, 1.8f, 1);
-            geo_quad(v3(c.x - t, 0, c.z + hw), v3(c.x + t, 0, c.z + hw), v3(c.x + t, H, c.z + hw), v3(c.x - t, H, c.z + hw), tw, 2.25f, 1.8f, 1);
+            geo_quad(v3(c.x - t, 0, c.z - hw), v3(c.x + t, 0, c.z - hw), v3(c.x + t, H, c.z - hw), v3(c.x - t, H, c.z - hw), tw, 2.25f, 1.8f, 1);
+            geo_quad(v3(c.x + t, 0, c.z + hw), v3(c.x - t, 0, c.z + hw), v3(c.x - t, H, c.z + hw), v3(c.x + t, H, c.z + hw), tw, 2.25f, 1.8f, 1);
         } else {
             geo_quad(v3(c.x - hw, 0.0f, c.z + t), v3(c.x + hw, 0.0f, c.z + t), v3(c.x + hw, 0.0f, c.z - t), v3(c.x - hw, 0.0f, c.z - t), tf, 1.5f, 1.5f, 1);
             geo_quad(v3(c.x - hw, H, c.z - t), v3(c.x + hw, H, c.z - t), v3(c.x + hw, H, c.z + t), v3(c.x - hw, H, c.z + t), tc, 1.5f, 1.5f, 1);
-            geo_quad(v3(c.x - hw, 0, c.z - t), v3(c.x - hw, 0, c.z + t), v3(c.x - hw, H, c.z + t), v3(c.x - hw, H, c.z - t), tw, 2.25f, 1.8f, 1);
-            geo_quad(v3(c.x + hw, 0, c.z + t), v3(c.x + hw, 0, c.z - t), v3(c.x + hw, H, c.z - t), v3(c.x + hw, H, c.z + t), tw, 2.25f, 1.8f, 1);
+            geo_quad(v3(c.x - hw, 0, c.z + t), v3(c.x - hw, 0, c.z - t), v3(c.x - hw, H, c.z - t), v3(c.x - hw, H, c.z + t), tw, 2.25f, 1.8f, 1);
+            geo_quad(v3(c.x + hw, 0, c.z - t), v3(c.x + hw, 0, c.z + t), v3(c.x + hw, H, c.z + t), v3(c.x + hw, H, c.z - t), tw, 2.25f, 1.8f, 1);
         }
     }
     room_props(r);
@@ -372,13 +372,13 @@ static GLuint build_door_frames(void) {
         if (D->vertical) {
             geo_quad(v3(c.x - t, 0.005f, c.z + hw), v3(c.x + t, 0.005f, c.z + hw), v3(c.x + t, 0.005f, c.z - hw), v3(c.x - t, 0.005f, c.z - hw), T_steel, 1, 1, 1);
             geo_quad(v3(c.x - t, D->height, c.z - hw), v3(c.x + t, D->height, c.z - hw), v3(c.x + t, D->height, c.z + hw), v3(c.x - t, D->height, c.z + hw), T_steel, 1, 1, 1);
-            geo_quad(v3(c.x + t, 0, c.z - hw), v3(c.x - t, 0, c.z - hw), v3(c.x - t, D->height, c.z - hw), v3(c.x + t, D->height, c.z - hw), T_steel, 1, 1, 1);
-            geo_quad(v3(c.x - t, 0, c.z + hw), v3(c.x + t, 0, c.z + hw), v3(c.x + t, D->height, c.z + hw), v3(c.x - t, D->height, c.z + hw), T_steel, 1, 1, 1);
+            geo_quad(v3(c.x - t, 0, c.z - hw), v3(c.x + t, 0, c.z - hw), v3(c.x + t, D->height, c.z - hw), v3(c.x - t, D->height, c.z - hw), T_steel, 1, 1, 1);
+            geo_quad(v3(c.x + t, 0, c.z + hw), v3(c.x - t, 0, c.z + hw), v3(c.x - t, D->height, c.z + hw), v3(c.x + t, D->height, c.z + hw), T_steel, 1, 1, 1);
         } else {
             geo_quad(v3(c.x - hw, 0.005f, c.z + t), v3(c.x + hw, 0.005f, c.z + t), v3(c.x + hw, 0.005f, c.z - t), v3(c.x - hw, 0.005f, c.z - t), T_steel, 1, 1, 1);
             geo_quad(v3(c.x - hw, D->height, c.z - t), v3(c.x + hw, D->height, c.z - t), v3(c.x + hw, D->height, c.z + t), v3(c.x - hw, D->height, c.z + t), T_steel, 1, 1, 1);
-            geo_quad(v3(c.x - hw, 0, c.z - t), v3(c.x - hw, 0, c.z + t), v3(c.x - hw, D->height, c.z + t), v3(c.x - hw, D->height, c.z - t), T_steel, 1, 1, 1);
-            geo_quad(v3(c.x + hw, 0, c.z + t), v3(c.x + hw, 0, c.z - t), v3(c.x + hw, D->height, c.z - t), v3(c.x + hw, D->height, c.z + t), T_steel, 1, 1, 1);
+            geo_quad(v3(c.x - hw, 0, c.z + t), v3(c.x - hw, 0, c.z - t), v3(c.x - hw, D->height, c.z - t), v3(c.x - hw, D->height, c.z + t), T_steel, 1, 1, 1);
+            geo_quad(v3(c.x + hw, 0, c.z - t), v3(c.x + hw, 0, c.z + t), v3(c.x + hw, D->height, c.z + t), v3(c.x + hw, D->height, c.z - t), T_steel, 1, 1, 1);
         }
     }
     return geo_end();
