@@ -47,6 +47,8 @@ static volatile int aud_running;
 
 void plat_lock_audio(int lock) { if (lock) EnterCriticalSection(&aud_cs); else LeaveCriticalSection(&aud_cs); }
 
+static FILE *aud_log;
+static long aud_buffers;
 static DWORD WINAPI audio_thread(LPVOID p) {
     int i;
     (void)p;
@@ -59,6 +61,13 @@ static DWORD WINAPI audio_thread(LPVOID p) {
                 LeaveCriticalSection(&aud_cs);
                 whdr[i].dwFlags &= ~WHDR_DONE;
                 waveOutWrite(wout, &whdr[i], sizeof(WAVEHDR));
+                aud_buffers++;
+                if (aud_log && aud_buffers % 20 == 0) {
+                    int k, peak = 0;
+                    for (k = 0; k < AUD_FRAMES * 2; k++) { int v = wbuf[i][k] < 0 ? -wbuf[i][k] : wbuf[i][k]; if (v > peak) peak = v; }
+                    { extern int snd_debug_active(char *); static char b[1024]; int na = snd_debug_active(b);
+                    fprintf(aud_log, "buf %ld peak %d voices %d %s\n", aud_buffers, peak, na, b); fflush(aud_log); }
+                }
             }
         }
     }
@@ -85,6 +94,7 @@ static void audio_init(void) {
         memset(wbuf[i], 0, sizeof wbuf[i]);
         waveOutWrite(wout, &whdr[i], sizeof(WAVEHDR));
     }
+    if (g_test_script && strstr(g_test_script, "audiolog")) aud_log = fopen("audio.log", "w");
     aud_running = 1;
     aud_thread = CreateThread(NULL, 0, audio_thread, NULL, 0, &tid);
     SetThreadPriority(aud_thread, THREAD_PRIORITY_ABOVE_NORMAL);

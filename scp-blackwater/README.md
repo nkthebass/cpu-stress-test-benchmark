@@ -23,24 +23,38 @@ It works on Windows XP SP2/SP3 and on every later 32- or 64-bit Windows.
 | Esc | pause (+/- change mouse sensitivity) |
 | Alt+Enter or F11 | fullscreen |
 
-**Goal:** the Blackwater rules carry over. Get the **ID card** (Watch desk, L11), the
-**override** (Vault, H3) and **power** (Generator, P16), then leave by the **Rail
-platform** (E1) or the **Surface** (E18).
+**How a run goes:** you are D-0917 and the site starts on a normal morning. The power
+is on, every SCP is in its chamber, and guards, researchers and other Class-D are
+going about their routines. The line at the top of the screen always says what to do
+next, and the arrow under it points to the room you need (it is also highlighted on
+the map). Report to Roll call (L15), fetch the supply crate from Stores (L13) and
+carry it to the Kitchen (L5). Soon after that, the turbine fails and the breach starts.
+(If you dawdle, it fails on its own after about six minutes. Press **B** on the title
+screen to skip straight to the breach.)
+
+**After the breach** the Blackwater rules apply. Get the **ID card** (the Watch desk
+guard in L11 drops it), the **override** (Vault, H3) and **power** (Generator, P16),
+then leave by the **Rail platform** (E1) or the **Surface** (E18).
 Door types: keycard (needs ID), power (needs the generator), seal (the west
 checkpoint, open only while the power is off), both (power + override) and one-way.
 
 ## How the site behaves
 
-- **Breach:** the power fails a few seconds in, the alarm sounds, the PA orders an
-  evacuation and the lighting drops to emergency red. The cell-block doors open.
-- **SCP-173** moves only when nobody is looking at it. If you blink or look away
+- **Normal operations:** chambers are sealed and staff walk their routes. The PA
+  makes routine announcements. Researchers flee once things go wrong.
+- **Breach:** the power fails, the alarm sounds, the PA orders an evacuation and the
+  lighting drops to emergency red. The magnetic locks release, so chamber and
+  cell-block doors open. The SCPs get out over the next minute or so. They don't
+  all appear at once.
+- **SCP-173** leaves its chamber (H9) about 40 s into the breach and kills staff it
+  catches unobserved. It moves only when nobody is looking at it. If you blink or look away
   while it is close, it snaps your neck. It opens ordinary doors but not keycard doors.
 - **SCP-106** breaks out every few minutes, rises out of the floor near you and
   walks straight through walls. If it catches you, it drags you into its pocket
   dimension, and you come out hurt somewhere else in the site.
 - **SCP-049** speaks when it sees you ("I sense the disease in you"), follows you
   through doors (including ID doors), and its touch kills. Bullets do nothing.
-  Its **049-2** instances shamble around the research wing and can be shot.
+  People it reaches become **049-2** a little later. They shamble after you and can be shot.
 - **SCP-096** sits crying in the Test gallery. If its *face* is on screen, it is
   distressed for about 25 s, then charges at you through every door. Don't look.
 - **SCP-939** is blind and hunts by sound. Running and gunfire carry far, and

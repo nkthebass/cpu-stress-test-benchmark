@@ -23,6 +23,7 @@ static inline V3 vmul(V3 a, float s) { return v3(a.x*s, a.y*s, a.z*s); }
 static inline float vdot(V3 a, V3 b) { return a.x*b.x+a.y*b.y+a.z*b.z; }
 static inline float vlen(V3 a) { return sqrtf(vdot(a, a)); }
 static inline V3 vnorm(V3 a) { float l = vlen(a); return l > 1e-6f ? vmul(a, 1.0f/l) : a; }
+static inline V3 vcross(V3 a, V3 b) { return v3(a.y*b.z - a.z*b.y, a.z*b.x - a.x*b.z, a.x*b.y - a.y*b.x); }
 static inline float dist2d(V3 a, V3 b) { float dx = a.x-b.x, dz = a.z-b.z; return sqrtf(dx*dx+dz*dz); }
 static inline float clampf(float v, float a, float b) { return v < a ? a : v > b ? b : v; }
 static inline float frand(void) { return (float)rand() / (float)RAND_MAX; }
@@ -76,6 +77,7 @@ void   draw_rect(float x, float y, float w, float h, float r, float g, float b, 
 void   begin_2d(void);
 void   end_2d(void);
 extern GLuint tex_white;
+extern float g_model_tint[3];
 
 /* geometry builder used for rooms and props (display lists) */
 void geo_begin(void);

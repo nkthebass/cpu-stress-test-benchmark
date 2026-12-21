@@ -10,16 +10,16 @@ SRC = sys.argv[1]           # .../scpcb/GFX/npcs
 OUT = sys.argv[2]           # data dir
 os.makedirs(OUT + '/models', exist_ok=True); os.makedirs(OUT + '/textures', exist_ok=True)
 
+# MTF2.b3d and zombie1.b3d are left out: their rigs contain duplicate skeletons and
+# weights over 1, and bake into garbage. MTF and 049-2 reuse the guard / D-class rigs.
 # name: (file, target height m, clips [(name, first, last, nframes, fps, loop)], keep brushes or None, texsize)
 MODELS = {
  'scp049': ('scp-049.b3d', 1.95, [('idle',269,345,6,4,1),('walk',358,393,10,9,1),('grab',537,600,8,8,0)], None, 256),
  'scp096': ('scp096.b3d', 2.45, [('idle',936,1263,8,3,1),('walk',1383,1456,10,9,1),('rage',737,906,12,5,0),('run',907,935,8,14,1)], None, 256),
  'scp106': ('106_2.b3d', 1.95, [('idle',284,284,1,1,1),('walk',284,333,10,8,1),('rise',110,259,12,6,0)], None, 256),
  'scp939': ('scp-939.b3d', 1.25, [('idle',290,405,6,3,1),('walk',644,683,10,9,1),('run',449,464,6,14,1),('attack',18,68,8,12,0)], None, 256),
- 'mtf':    ('MTF2.b3d', 1.85, [('idle',78,193,6,3,1),('walk',488,522,10,9,1),('aim',346,351,1,1,1),('shoot',1374,1383,3,20,0)], None, 256),
  'guard':  ('guard.b3d', 1.82, [('walk',1,38,10,9,1),('run',39,76,8,12,1),('idle',77,201,6,3,1),('aim',302,344,4,4,1)], None, 256),
  'classd': ('classd.b3d', 1.78, [('idle',210,235,4,3,1),('walk',236,260,8,9,1),('run',301,319,6,12,1)], None, 256),
- 'scp0492':('zombie1.b3d', 1.80, [('idle',778,926,6,3,1),('walk',936,1017,10,8,1)], None, 256),
  # the P90 carried by the MTF model, posed at rest, used as the player's weapon
  'p90':    ('MTF2.b3d', None, [('rest',None,None,1,1,1)], [1], 256),
 }

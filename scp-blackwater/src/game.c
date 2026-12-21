@@ -22,7 +22,14 @@ typedef struct {
     float cough;
 } Player;
 static Player P;
-static float game_time, breach_time, power_time = -1;
+static float game_time, power_time = -1;
+static int breached;          /* 0 = normal operations (prologue), 1 = containment breach */
+static float breach_at = -1;  /* game time the breach was scheduled for */
+static int phase;             /* prologue step */
+static int carrying;          /* holding the supply crate */
+static float pa_cd;
+static int pa_step;
+static int target_room = -1;  /* objective marker */
 static const char *death_cause = "";
 static int doors_crossed;
 static float msg_timer; static char msg[256];
@@ -35,26 +42,31 @@ static int test_shots, test_frame;
 static float vm_rx = 0, vm_ry = 0, vm_rz = 180;
 
 /* ---------------- NPCs ---------------- */
-enum { N_173, N_106, N_049, N_0492, N_096, N_939, N_GUARD, N_MTF, N_CLASSD, N_CORPSE };
+enum { N_173, N_106, N_049, N_0492, N_096, N_939, N_GUARD, N_MTF, N_CLASSD, N_CORPSE, N_STAFF };
 typedef struct {
     int kind, alive, room, clip, path_door;
     V3 pos, target, wp;
     float yaw, anim, hp, timer, timer2, speed, think, voice_cd, step_cd;
     int state, voice, seen_player;
     Model *model;
+    GLuint skin;              /* texture override (researchers reuse the D-class rig) */
+    float tint[3];
+    int route[8], nroute, ridx; /* rooms walked in a loop during normal operations */
+    int contained;            /* SCP still in its chamber */
+    float rise_at;            /* corpse touched by SCP-049 rises as 049-2 */
 } Npc;
-#define MAX_NPC 32
+#define MAX_NPC 48
 static Npc npc[MAX_NPC];
 static int nnpc;
 static Model *m049, *m096, *m106, *m939, *mmtf, *mguard, *mclassd, *m0492, *mp90;
 
 typedef struct { int kind; V3 pos; int taken; int room; } Item;
-enum { I_IDCARD, I_OVERRIDE, I_P90, I_AMMO, I_MEDKIT, I_DOC };
+enum { I_IDCARD, I_OVERRIDE, I_P90, I_AMMO, I_MEDKIT, I_DOC, I_CRATE };
 #define MAX_ITEMS 40
 static Item items[MAX_ITEMS]; static int nitems;
 static int doc_of_item[MAX_ITEMS];
 
-static GLuint T_stone, T_rebar, T_paint, T_orange, T_skin, T_score, T_mask035, T_914, T_card, T_doc, T_muzzle, T_glow, T_steel, T_dark, T_tar, T_hazard, T_monitor, T_face079, T_light, T_flesh;
+static GLuint T_scientist, T_crate, T_stone, T_rebar, T_paint, T_orange, T_skin, T_score, T_mask035, T_914, T_card, T_doc, T_muzzle, T_glow, T_steel, T_dark, T_tar, T_hazard, T_monitor, T_face079, T_light, T_flesh;
 
 /* fixed things in rooms */
 static int r_gen, r_vault, r_watch, r_096, r_106, r_049, r_173, r_012, r_035, r_914, r_079, r_tesla, r_armory;
@@ -95,14 +107,16 @@ static Npc *spawn(int kind, int room, V3 pos) {
     memset(n, 0, sizeof *n);
     n->kind = kind; n->alive = 1; n->room = room; n->pos = pos; n->target = pos; n->voice = -1; n->path_door = -1;
     n->yaw = frand() * 6.28f; n->anim = frand() * 5;
+    n->tint[0] = n->tint[1] = n->tint[2] = 1;
     switch (kind) {
     case N_049: n->model = m049; n->hp = 1e9f; break;
-    case N_0492: n->model = m0492; n->hp = 60; break;
+    case N_0492: n->model = mclassd; n->hp = 60; n->tint[0] = 0.55f; n->tint[1] = 0.68f; n->tint[2] = 0.5f; break;
     case N_096: n->model = m096; n->hp = 1e9f; break;
     case N_106: n->model = m106; n->hp = 1e9f; break;
     case N_939: n->model = m939; n->hp = 140; break;
     case N_GUARD: n->model = mguard; n->hp = 70; break;
-    case N_MTF: n->model = mmtf; n->hp = 100; break;
+    case N_MTF: n->model = mguard; n->hp = 100; n->tint[0] = 0.35f; n->tint[1] = 0.37f; n->tint[2] = 0.4f; break;
+    case N_STAFF: n->model = mclassd; n->hp = 40; n->skin = T_scientist; break;
     case N_CLASSD: n->model = mclassd; n->hp = 40; break;
     case N_CORPSE: n->model = mguard; n->hp = 0; break;
     case N_173: n->model = NULL; n->hp = 1e9f; break;
@@ -118,53 +132,69 @@ static void add_doc(int room, V3 pos, int doc) { doc_of_item[nitems] = doc; add_
 static int R(const char *id) { return room_by_id(id); }
 
 /* ---------------- setup ---------------- */
+static Npc *staff(int kind, const char *room, const char *route) {
+    /* route: space separated room ids walked in a loop */
+    int r = R(room);
+    Npc *n = spawn(kind, r, room_random_point(r, 1.5f));
+    char buf[64], *t;
+    if (!n || !route) return n;
+    strncpy(buf, route, 63); buf[63] = 0;
+    for (t = strtok(buf, " "); t && n->nroute < 8; t = strtok(NULL, " ")) n->route[n->nroute++] = R(t);
+    n->ridx = rand() % (n->nroute ? n->nroute : 1);
+    return n;
+}
+
 static void new_game(void) {
     int i;
-    V3 c;
+    Npc *n;
     memset(&P, 0, sizeof P);
     P.room = map_start_room; P.pos = room_center(P.room); P.pos.z += 2; P.yaw = 0;
-    P.hp = 100; P.stamina = 1; P.blink = 1; P.flashlight = 1;
-    g_flags = 0; game_time = 0; breach_time = 6; power_time = -1; gen_on = 0; doors_crossed = 0;
-    mtf_spawned = 0; s106_cd = 150; s079_cd = 60; mtf_cd = 0; amb_cd = 5;
+    P.hp = 100; P.stamina = 1; P.blink = 1; P.flashlight = 0;
+    /* normal operations: main power is on, the site is running */
+    g_flags = F_POWER; game_time = 0; power_time = 0; gen_on = 1; doors_crossed = 0;
+    breached = 0; breach_at = -1; phase = 0; carrying = 0; pa_cd = 6; pa_step = 0;
+    mtf_spawned = 0; s106_cd = 1e9f; s079_cd = 1e9f; mtf_cd = 0; amb_cd = 25; flicker = 0; ambient_fade = 1;
     show_map = 0; showdoc = -1; msg_timer = sub_timer = 0;
     snd_stop_all(); amb_voice = alarm_voice = s096_voice = s106_voice = tesla_voice = -1;
     for (i = 0; i < ndoors; i++) { doors[i].open = doors[i].target = 0; doors[i].broken = 0; doors[i].lock079 = 0; doors[i].autoclose = 0; }
     for (i = 0; i < nrooms; i++) rooms[i].visited = 0;
-    /* the containment chambers were opened by the breach */
+    rooms[P.room].visited = 1;
     nnpc = 0; nitems = 0;
 
     r_watch = R("L11"); r_vault = R("H3"); r_gen = R("P16"); r_096 = R("H10"); r_106 = R("H4"); r_049 = R("R4");
     r_173 = R("H9"); r_012 = R("H7"); r_035 = R("H1"); r_914 = R("R5"); r_079 = R("R2"); r_tesla = R("C2"); r_armory = R("E14");
 
-    /* SCP-173 - breached from Cage 04, already loose in the intake block */
-    spawn(N_173, R("L12"), vadd(room_center(R("L12")), v3(3, 0, 0)));
-    /* SCP-096 sits in the test gallery */
-    { Npc *n = spawn(N_096, r_096, vadd(room_center(r_096), v3(4, 0, -1))); n->yaw = PI; }
-    /* SCP-049 in genetics, two 049-2 instances in the research wing */
-    spawn(N_049, r_049, room_center(r_049));
-    spawn(N_0492, R("R7"), room_random_point(R("R7"), 1.5f));
-    spawn(N_0492, R("R8"), room_random_point(R("R8"), 1.5f));
-    /* SCP-939 pack in the wet part of the power plant */
-    spawn(N_939, R("P6"), room_center(R("P6")));
-    spawn(N_939, R("P14"), room_center(R("P14")));
-    /* SCP-106 starts sealed in its lead chamber and breaks out later */
-    { Npc *n = spawn(N_106, r_106, room_center(r_106)); n->state = 0; n->alive = 0; }
-    /* security */
-    spawn(N_GUARD, R("E15"), room_random_point(R("E15"), 1.5f));
-    spawn(N_GUARD, R("E9"), room_center(R("E9")));
-    spawn(N_GUARD, R("E11"), room_center(R("E11")));
-    /* fellow Class-D */
-    spawn(N_CLASSD, R("L15"), room_center(R("L15")));
-    spawn(N_CLASSD, R("L6"), room_random_point(R("L6"), 2));
-    spawn(N_CLASSD, R("S6"), room_center(R("S6")));
-    /* the watch desk guard did not make it */
-    { Npc *n = spawn(N_CORPSE, r_watch, vadd(room_center(r_watch), v3(-1.5f, 0, 1.2f))); n->alive = 0; n->yaw = 0.7f; }
-    { Npc *n = spawn(N_CORPSE, R("C4"), vadd(room_center(R("C4")), v3(1.5f, 0, 0))); n->alive = 0; n->yaw = 2; n->model = mclassd; }
-    { Npc *n = spawn(N_CORPSE, R("R3"), vadd(room_center(R("R3")), v3(0, 0, 1.0f))); n->alive = 0; n->yaw = 4; }
+    /* --- the anomalies, all in their chambers --- */
+    n = spawn(N_173, r_173, vadd(room_center(r_173), v3(2.5f, 0, -2))); n->contained = 1;
+    n = spawn(N_096, r_096, vadd(room_center(r_096), v3(4, 0, -1))); n->yaw = PI; n->contained = 1;
+    n = spawn(N_049, r_049, room_center(r_049)); n->contained = 1;
+    n = spawn(N_939, R("P6"), room_center(R("P6"))); n->contained = 1;
+    n = spawn(N_939, R("P14"), room_center(R("P14"))); n->contained = 1;
+    n = spawn(N_106, r_106, room_center(r_106)); n->alive = 0;
 
-    c = room_center(r_watch);
-    add_item(I_IDCARD, r_watch, vadd(c, v3(-1.5f, 0.79f, -2.8f)));
-    add_item(I_P90, r_watch, vadd(c, v3(-0.6f, 0.02f, 1.6f)));
+    /* --- staff going about their day --- */
+    n = staff(N_GUARD, "L15", NULL); n->pos = vadd(room_center(R("L15")), v3(0, 0, -2.5f)); n->yaw = PI; n->state = 0;   /* roll call officer */
+    n = staff(N_GUARD, "L11", NULL); n->pos = vadd(room_center(r_watch), v3(-1.5f, 0, -2.0f)); n->yaw = PI;               /* watch desk */
+    staff(N_GUARD, "L6", "L6 L10 L14 L15 L16 L12 L8 L7");
+    staff(N_GUARD, "C2", "C1 C2 C3 C5 C8 C7 C6 C4");
+    staff(N_GUARD, "E15", "E15 E12 E7 E11 E14");
+    staff(N_GUARD, "E9", NULL);
+    staff(N_GUARD, "S3", "S3 S2 S7 S6 S1");
+    staff(N_GUARD, "H12", "H12 H9 H6 H5 H8");
+    staff(N_STAFF, "R5", "R5 R4 R1 R2 R6");
+    staff(N_STAFF, "R7", "R7 R8 R9 R6 R5");
+    staff(N_STAFF, "R3", "R3 R4 R7");
+    staff(N_STAFF, "H5", "H5 H6 H7 H10");
+    staff(N_STAFF, "E7", "E7 E6 E3 E4");
+    staff(N_STAFF, "P2", "P2 P4 P5 P8 P9");
+    staff(N_STAFF, "E8", NULL);
+    staff(N_CLASSD, "L6", NULL); staff(N_CLASSD, "L6", NULL);
+    staff(N_CLASSD, "L10", "L10 L6 L2 L3 L7");
+    staff(N_CLASSD, "L18", NULL);
+    staff(N_CLASSD, "S6", "S6 S7 S2");
+
+    /* items that exist from the start; the ID card and P90 appear when the watch guard dies */
+    add_item(I_CRATE, R("L13"), vadd(room_center(R("L13")), v3(0, 0, 1.5f)));
     add_item(I_AMMO, R("E14"), vadd(room_center(R("E14")), v3(1, 0.02f, 0)));
     add_item(I_AMMO, R("C4"), vadd(room_center(R("C4")), v3(1.0f, 0.02f, 1.0f)));
     add_item(I_AMMO, R("P2"), vadd(room_center(R("P2")), v3(0, 0.79f, -2.8f)));
@@ -185,7 +215,7 @@ static void new_game(void) {
     amb_voice = snd_play(S("amb_vent"), 0.25f, 0, 1);
     state = ST_PLAY;
     plat_set_mouse_capture(1);
-    message("Holding cell L17. Something has happened - the doors are open.");
+    say("PA: Good morning, Site-09. Class-D personnel, report to Roll call for morning count.", 6);
 }
 
 void game_init(void) {
@@ -203,7 +233,8 @@ void game_init(void) {
     world_build();
     for (i = 0; preload[i]; i++) S(preload[i]);
     m049 = model_load("scp049"); m096 = model_load("scp096"); m106 = model_load("scp106"); m939 = model_load("scp939");
-    mmtf = model_load("mtf"); mguard = model_load("guard"); mclassd = model_load("classd"); m0492 = model_load("scp0492");
+    mguard = model_load("guard"); mclassd = model_load("classd"); mmtf = mguard; m0492 = mclassd;
+    T_scientist = tex_load("scientist", 1); T_crate = tex_load("bc_tan", 2);
     mp90 = model_load("p90");
     T_stone = tex_load("bc_stone", 2); T_orange = tex_load("bc_orange", 2); T_skin = tex_load("bc_skin", 2);
     T_score = tex_load("bc_score012", 2); T_mask035 = tex_load("bc_mask035", 2); T_914 = tex_load("bc_scp914", 2);
@@ -297,12 +328,25 @@ static int test_has(const char *k) { return g_test_script && strstr(g_test_scrip
 static void update_173(Npc *n, float dt) {
     float d = dist2d(n->pos, P.pos);
     int seen = (P.blink_closed <= 0) && player_sees(n->pos, 1.0f, 0.55f) && d < 30;
-    if (game_time < breach_time || test_has("freeze")) return;
+    if (n->contained || !breached || game_time < breach_at + 40 || test_has("freeze")) return;
     n->seen_player = seen;
+    /* anyone else standing next to it while you aren't watching */
+    if (!seen) {
+        int k;
+        for (k = 0; k < nnpc; k++) {
+            Npc *v = &npc[k];
+            if (!v->alive || (v->kind != N_STAFF && v->kind != N_CLASSD && v->kind != N_GUARD)) continue;
+            if (dist2d(v->pos, n->pos) < 3.0f && frand() < dt) {
+                n->pos = vadd(v->pos, vmul(vnorm(vsub(n->pos, v->pos)), 0.7f));
+                v->alive = 0; v->kind = N_CORPSE;
+                snd_play_at(S("s173_snap2"), v->pos, 1, 25, 0);
+            }
+        }
+    }
     if (seen) { n->timer = 0; if (n->voice >= 0) { snd_stop(n->voice); n->voice = -1; } return; }
     /* unobserved: it moves - very fast up close */
     {
-        float sp = d < 14 ? 11.0f : 3.2f;
+        float sp = d < 14 ? 11.0f : 2.2f;
         V3 old = n->pos;
         if (P.room >= 0 && (n->room == P.room || line_clear(n->pos, P.pos) || d < 14)) npc_goto(n, P.pos, sp, dt);
         else if (P.room >= 0) npc_goto(n, room_center(P.room), sp, dt);
@@ -356,8 +400,26 @@ static void update_106(Npc *n, float dt) {
 static void update_049(Npc *n, float dt) {
     float d = dist2d(n->pos, P.pos);
     int sees = d < 20 && line_clear(n->pos, P.pos);
-    if (game_time < breach_time) return;
+    if (n->contained || !breached) { n->clip = 0; return; }
     if (sees) { n->target = P.pos; n->state = 1; n->timer = 8; }
+    else {
+        /* it "cures" anyone it can reach; the corpse rises as SCP-049-2 */
+        int k;
+        for (k = 0; k < nnpc; k++) {
+            Npc *v = &npc[k];
+            if (!v->alive || (v->kind != N_STAFF && v->kind != N_CLASSD && v->kind != N_GUARD)) continue;
+            if (dist2d(v->pos, n->pos) < 12 && line_clear(v->pos, n->pos)) {
+                n->clip = 1;
+                npc_goto(n, v->pos, 1.75f, dt);
+                if (dist2d(v->pos, n->pos) < 0.9f) {
+                    v->alive = 0; v->kind = N_CORPSE; v->rise_at = game_time + 25;
+                    npc_voice(n, "s049_kidnap", 1, 20);
+                }
+                if (n->voice >= 0) snd_set_pos(n->voice, v3(n->pos.x, 1.6f, n->pos.z));
+                return;
+            }
+        }
+    }
     n->voice_cd -= dt;
     if (n->state == 1) {
         n->clip = 1;
@@ -424,6 +486,7 @@ static void update_939(Npc *n, float dt) {
     float d = dist2d(n->pos, P.pos);
     /* blind: hunts by sound */
     int hears = d < P.noise;
+    if (n->contained) { n->clip = 0; return; }
     n->voice_cd -= dt;
     if (hears) { n->target = P.pos; n->state = 1; n->timer = 6; if (n->voice_cd < 3) { npc_voice(n, "s939_alert", 1, 30); n->voice_cd = 10; } }
     if (n->state == 1) {
@@ -462,12 +525,38 @@ static void update_human(Npc *n, float dt) {
     int sees = d < 24 && line_clear(n->pos, P.pos) && player_sees(n->pos, 1.5f, -1.0f);
     float face;
     n->voice_cd -= dt; n->timer -= dt; n->timer2 -= dt;
+    if (!breached) {
+        /* normal operations: walk the daily route, chat, ignore the player */
+        if (n->nroute) {
+            if (n->think <= 0) {
+                n->think = 4 + frand() * 5;
+                n->target = room_random_point(n->route[n->ridx], 1.5f);
+                n->ridx = (n->ridx + 1) % n->nroute;
+            }
+            if (npc_goto(n, n->target, 1.4f, dt)) { n->think -= dt; n->clip = model_clip(n->model, "idle"); }
+            else n->clip = model_clip(n->model, "walk");
+        } else {
+            n->clip = model_clip(n->model, "idle");
+            if (d < 6) n->yaw += clampf(angdiff(atan2f(P.pos.x - n->pos.x, -(P.pos.z - n->pos.z)), n->yaw), -2 * dt, 2 * dt);
+        }
+        return;
+    }
+    if (n->kind == N_STAFF) {
+        /* researchers run for the exits */
+        n->think -= dt;
+        if (n->think <= 0) {
+            n->think = 6 + frand() * 6;
+            if (rooms[n->room].ndoors) { int dd = rooms[n->room].doors[rand() % rooms[n->room].ndoors]; n->target = room_center(doors[dd].a == n->room ? doors[dd].b : doors[dd].a); }
+        }
+        n->clip = npc_goto(n, n->target, 3.0f, dt) ? model_clip(n->model, "idle") : model_clip(n->model, "run");
+        return;
+    }
     if (n->kind == N_CLASSD) {
         /* panicking Class-D: run around */
         n->think -= dt;
         if (n->think <= 0) { n->think = 4 + frand() * 5; n->target = room_random_point(n->room, 1.2f);
             if (frand() < 0.3f) { int dd = rooms[n->room].doors[rand() % rooms[n->room].ndoors]; n->target = room_center(doors[dd].a == n->room ? doors[dd].b : doors[dd].a); } }
-        n->clip = npc_goto(n, n->target, 2.6f, dt) ? 0 : 2;
+        n->clip = npc_goto(n, n->target, 2.6f, dt) ? model_clip(n->model, "idle") : model_clip(n->model, "run");
         return;
     }
     if (sees) { n->target = P.pos; n->state = 1; n->seen_player = 1; }
@@ -506,6 +595,12 @@ static void update_npcs(float dt) {
         Npc *n = &npc[i];
         V3 before = n->pos;
         if (n->kind == N_106) { update_106(n, dt); n->anim += dt; continue; }
+        if (n->kind == N_CORPSE && n->rise_at > 0 && game_time > n->rise_at) {
+            /* SCP-049's "cure" takes effect */
+            n->rise_at = 0; n->kind = N_0492; n->alive = 1; n->hp = 60; n->state = 0;
+            n->model = mclassd; n->skin = 0; n->tint[0] = 0.55f; n->tint[1] = 0.68f; n->tint[2] = 0.5f;
+            snd_play_at(S("s0492_breath"), n->pos, 1, 15, 0);
+        }
         if (!n->alive) continue;
         switch (n->kind) {
         case N_173: update_173(n, dt); break;
@@ -622,10 +717,11 @@ static const char *interact_prompt(int *what, int *idx) {
             case I_AMMO: return "[E] Take P90 magazine";
             case I_MEDKIT: return "[E] Take first aid kit";
             case I_DOC: return "[E] Read document";
+            case I_CRATE: return "[E] Pick up the supply crate";
             }
         }
     }
-    if (P.room == r_gen && dist2d(P.pos, room_center(r_gen)) < 3.2f && !gen_on) { *what = 2; return "[E] Start the generator"; }
+    if (breached && P.room == r_gen && dist2d(P.pos, room_center(r_gen)) < 3.2f && !gen_on) { *what = 2; return "[E] Start the generator"; }
     if (P.room == r_914) {
         V3 c = room_center(r_914);
         if (dist2d(P.pos, v3(c.x + 2.5f, 0, c.z - 1.5f)) < 2.2f) { *what = 3; return "[E] Turn 914's dial   [Q] Run 914"; }
@@ -650,6 +746,7 @@ static void interact(void) {
         case I_AMMO: P.mags++; message("P90 magazine."); break;
         case I_MEDKIT: P.medkits++; message("First aid kit. [H] to use."); break;
         case I_DOC: showdoc = doc_of_item[idx]; showdoc_timer = 12; P.docs |= 1 << showdoc; break;
+        case I_CRATE: carrying = 1; if (phase < 2) phase = 2; message("You lift the crate. It's heavy - you can't run while carrying it."); break;
         }
     } else if (what == 2) {
         gen_on = 1; g_flags |= F_POWER; power_time = game_time;
@@ -680,20 +777,99 @@ static void interact(void) {
     }
 }
 
+
+/* ---------------- normal operations, then the breach ---------------- */
+static void do_breach(void) {
+    int i;
+    breached = 1; breach_at = game_time;
+    g_flags = 0; gen_on = 0; power_time = -1; ambient_fade = 0;
+    carrying = 0;
+    snd_play(S("blackout"), 1, 0, 0);
+    alarm_voice = snd_play(S("alarm2"), 0.35f, 0, 1);
+    say("PA: Main power lost. Containment breach in Heavy Containment. All personnel evacuate. Class-D are to be detained.", 9);
+    /* without power the magnetic locks on the chambers release */
+    for (i = 0; i < ndoors; i++) {
+        Door *D = &doors[i];
+        char sa = rooms[D->a].sector, sb = rooms[D->b].sector;
+        if (D->type == E_OPEN && (sa == 'H' || sb == 'H' || sa == 'L' || sb == 'L')) D->target = 1;
+    }
+    for (i = 0; i < nnpc; i++) {
+        Npc *n = &npc[i];
+        n->contained = 0; n->state = 0; n->think = frand() * 2;
+        /* the watch-desk guard is caught in the first seconds */
+        if (n->kind == N_GUARD && n->room == r_watch) {
+            V3 c = room_center(r_watch);
+            n->alive = 0; n->kind = N_CORPSE; n->pos = vadd(c, v3(-1.5f, 0, 1.2f)); n->yaw = 0.7f;
+            add_item(I_IDCARD, r_watch, vadd(c, v3(-1.5f, 0.79f, -2.8f)));
+            add_item(I_P90, r_watch, vadd(c, v3(-0.6f, 0.02f, 1.6f)));
+        }
+    }
+    s106_cd = 200; s079_cd = 60; amb_cd = 10;
+    P.flashlight = 1;
+    message("The lights die. Sirens. Your flashlight comes on. [F] toggles it.");
+}
+
+static void prologue_update(float dt) {
+    static const char *pa[] = {
+        "PA: Reminder: Heavy Containment is restricted to cleared personnel.",
+        "PA: Dr. Halvorsen to Lab 02. Dr. Halvorsen to Lab 02.",
+        "PA: Scheduled maintenance on the Tesla gate in the North walk is complete.",
+        "PA: SCP-173 chamber cleaning rota is posted at Booking.",
+        "PA: Turbine hall reports pressure fluctuations. Maintenance, please respond.",
+    };
+    int r15 = R("L15"), r5 = R("L5");
+    /* staff announcements */
+    pa_cd -= dt;
+    if (pa_cd <= 0 && phase < 3) { pa_cd = 40 + frand() * 20; snd_play(S("mtf_beep"), 0.5f, 0, 0); say(pa[pa_step++ % 5], 5); }
+    if (phase == 0 && P.room == r15) {
+        phase = 1;
+        snd_play(S("mtf_beep"), 0.3f, 0, 0);
+        say("Officer: Count's done. You're on supply duty - grab the crate from Stores (L13) and take it to the Kitchen (L5).", 8);
+    }
+    if (phase <= 2 && carrying && P.room == r5) {
+        phase = 3; carrying = 0;
+        say("Cook: Put it down there. ...Did the lights just flicker?", 5);
+        breach_at = game_time + 14;
+    }
+    /* nobody waits forever: the turbine fails on its own after a while */
+    if (breach_at < 0 && game_time > 360) breach_at = game_time + 10;
+    if (breach_at > 0) {
+        float t = breach_at - game_time;
+        if (t < 9 && t + dt >= 9) { snd_play(S("mtf_beep"), 0.5f, 0, 0); say("PA: Generator fault in the Turbine hall. All maintenance staff to P16.", 5); flicker = 1.0f; }
+        if (t < 3 && t + dt >= 3) { flicker = 2.5f; snd_play(S("lightswitch"), 0.8f, 0, 0); }
+        if (t <= 0) do_breach();
+    }
+    if (flicker > 0) flicker -= dt;
+}
+
+static const char *objective(void) {
+    if (!breached) {
+        switch (phase) {
+        case 0: target_room = R("L15"); return "Report to Roll call (L15) for morning count.";
+        case 1: target_room = carrying ? R("L5") : R("L13"); return carrying ? "Deliver the supply crate to the Kitchen (L5)." : "Pick up the supply crate in Stores (L13).";
+        case 2: target_room = R("L5"); return "Deliver the supply crate to the Kitchen (L5).";
+        default: target_room = -1; return "Stay put. Something is wrong with the power.";
+        }
+    }
+    if (!(g_flags & F_ID)) { target_room = r_watch; return "BREACH. Get an ID card: the Watch desk guard (L11) carried one."; }
+    if (!(g_flags & F_POWER) && !(g_flags & F_OVERRIDE)) { target_room = r_vault; return "Get the override from the Vault (H3) while the west checkpoint is still open, then restart the Generator (P16)."; }
+    if (!(g_flags & F_POWER)) { target_room = r_gen; return "Restart the Generator (P16), down in the southeast power plant."; }
+    if (!(g_flags & F_OVERRIDE)) { target_room = r_vault; return "Get the Vault override (H3). The west checkpoint is sealed now - go round through Research."; }
+    {
+        V3 a = room_center(map_exit_rooms[0]), b = room_center(map_exit_rooms[1]);
+        target_room = dist2d(P.pos, a) < dist2d(P.pos, b) ? map_exit_rooms[0] : map_exit_rooms[1];
+    }
+    return "Exit gates are live. Reach the Rail platform (E1) or the Surface (E18).";
+}
+
 /* ---------------- facility events ---------------- */
 static void facility_update(float dt) {
     int i;
-    /* breach: alarm, lights fail */
-    if (game_time >= breach_time && game_time - dt < breach_time) {
-        snd_play(S("blackout"), 1, 0, 0);
-        alarm_voice = snd_play(S("alarm2"), 0.35f, 0, 1);
-        say("INTERCOM: Containment breach. All personnel, follow evacuation procedure.", 6);
-        for (i = 0; i < ndoors; i++) if (doors[i].type == E_OPEN && (rooms[doors[i].a].sector == 'L' || rooms[doors[i].b].sector == 'L')) doors[i].target = 1;
-    }
+    if (!breached) { prologue_update(dt); return; }
     if (alarm_voice >= 0 && (g_flags & F_POWER) && game_time - power_time > 30) { snd_stop(alarm_voice); alarm_voice = -1; }
 
     /* MTF Epsilon-11 deploy after power comes back (or after 10 minutes) */
-    if (!mtf_spawned && ((g_flags & F_POWER && game_time - power_time > 25) || game_time > 600)) {
+    if (!mtf_spawned && ((g_flags & F_POWER && game_time - power_time > 25) || game_time > breach_at + 600)) {
         int r = R("E18"), k;
         mtf_spawned = 1;
         snd_play(S("mtf_announce"), 1, 0, 0);
@@ -703,7 +879,7 @@ static void facility_update(float dt) {
 
     /* SCP-079: locks doors near the player and talks on the PA */
     s079_cd -= dt;
-    if (s079_cd <= 0 && game_time > breach_time + 30) {
+    if (s079_cd <= 0 && game_time > breach_at + 30) {
         s079_cd = 70 + frand() * 60;
         if (P.room >= 0 && rooms[P.room].ndoors) {
             int d = rooms[P.room].doors[rand() % rooms[P.room].ndoors];
@@ -764,7 +940,7 @@ static void player_update(float dt) {
     if (g_keys['D']) mv = vadd(mv, r);
     if (g_keys['A']) mv = vsub(mv, r);
     P.crouched = g_keys[VK_CONTROL] || g_keys['C'];
-    running = g_keys[VK_SHIFT] && P.stamina > 0.05f && !P.crouched && vlen(mv) > 0;
+    running = g_keys[VK_SHIFT] && P.stamina > 0.05f && !P.crouched && vlen(mv) > 0 && !carrying;
     speed = P.crouched ? 1.2f : running ? 4.6f : 2.5f;
     if (P.pd_timer > 0) speed *= 0.5f;
     P.stamina = clampf(P.stamina + (running ? -0.12f : 0.08f) * dt, 0, 1);
@@ -844,22 +1020,57 @@ static void draw_box(V3 lo, V3 hi, GLuint t) {
     glEnd();
 }
 
-/* SCP-173: original blocky design for this game - poured concrete, rebar, spray paint */
+/* tapered block: bottom w0 x d0 at y0, top w1 x d1 at y1, top shifted by (ox, oz) */
+static void slab(float cx, float cz, float y0, float w0, float d0, float y1, float w1, float d1, float ox, float oz, GLuint t) {
+    V3 p[8]; int i;
+    static const int f[6][4] = {{4,5,7,6},{1,0,2,3},{5,1,3,7},{0,4,6,2},{6,7,3,2},{0,1,5,4}};
+    for (i = 0; i < 8; i++) {
+        int top = i & 2;
+        float w = top ? w1 : w0, d = top ? d1 : d0;
+        p[i] = v3(cx + (top ? ox : 0) + (i & 1 ? w : -w) * 0.5f, top ? y1 : y0, cz + (top ? oz : 0) + (i & 4 ? d : -d) * 0.5f);
+    }
+    glBindTexture(GL_TEXTURE_2D, t);
+    glBegin(GL_QUADS);
+    for (i = 0; i < 6; i++) {
+        V3 n = vnorm(vcross(vsub(p[f[i][1]], p[f[i][0]]), vsub(p[f[i][3]], p[f[i][0]])));
+        glNormal3f(n.x, n.y, n.z);
+        glTexCoord2f(0, 0); glVertex3f(p[f[i][0]].x, p[f[i][0]].y, p[f[i][0]].z);
+        glTexCoord2f(1, 0); glVertex3f(p[f[i][1]].x, p[f[i][1]].y, p[f[i][1]].z);
+        glTexCoord2f(1, 1); glVertex3f(p[f[i][2]].x, p[f[i][2]].y, p[f[i][2]].z);
+        glTexCoord2f(0, 1); glVertex3f(p[f[i][3]].x, p[f[i][3]].y, p[f[i][3]].z);
+    }
+    glEnd();
+}
+
+/* SCP-173: an original design for this game (not the Kato sculpture): a hunched,
+   roughly cast concrete figure, slab limbs, rebar showing through, spray-painted */
 static void draw_173(void) {
-    glColor3f(0.85f, 0.83f, 0.78f);
-    draw_box(v3(-0.22f, 0, -0.16f), v3(-0.05f, 0.85f, 0.12f), T_stone);       /* legs */
-    draw_box(v3(0.05f, 0, -0.16f), v3(0.22f, 0.85f, 0.12f), T_stone);
-    draw_box(v3(-0.3f, 0.85f, -0.2f), v3(0.3f, 1.65f, 0.18f), T_stone);        /* torso */
-    draw_box(v3(-0.45f, 0.95f, -0.12f), v3(-0.3f, 1.6f, 0.1f), T_stone);       /* arms */
-    draw_box(v3(0.3f, 0.95f, -0.12f), v3(0.45f, 1.6f, 0.1f), T_stone);
-    draw_box(v3(-0.04f, 1.65f, -0.04f), v3(0.04f, 1.75f, 0.04f), T_rebar);    /* rebar neck */
-    draw_box(v3(-0.2f, 1.75f, -0.2f), v3(0.2f, 2.1f, 0.18f), T_stone);        /* head block */
-    draw_box(v3(-0.06f, 1.9f, -0.22f), v3(0.07f, 2.0f, -0.2f), T_rebar);
-    glColor3f(1.2f, 0.9f, 0.6f);
-    draw_box(v3(-0.16f, 1.78f, -0.215f), v3(0.15f, 1.83f, -0.2f), T_paint);  /* paint streaks */
-    draw_box(v3(-0.25f, 1.2f, -0.205f), v3(0.05f, 1.27f, -0.19f), T_flesh);
-    draw_box(v3(0.1f, 1.35f, -0.205f), v3(0.24f, 1.55f, -0.19f), T_paint);
-    draw_box(v3(-0.12f, 0.2f, -0.17f), v3(-0.08f, 0.6f, -0.16f), T_rebar);
+    glColor3f(0.86f, 0.84f, 0.79f);
+    /* stubby splayed legs on a broken pour */
+    slab(0, 0, 0, 0.62f, 0.5f, 0.06f, 0.6f, 0.48f, 0, 0, T_stone);
+    slab(-0.15f, 0, 0.06f, 0.2f, 0.24f, 0.72f, 0.15f, 0.18f, 0.03f, -0.02f, T_stone);
+    slab(0.15f, 0.02f, 0.06f, 0.21f, 0.23f, 0.72f, 0.16f, 0.18f, -0.03f, -0.03f, T_stone);
+    /* hips, then a heavy torso that leans forward */
+    slab(0, -0.01f, 0.7f, 0.42f, 0.28f, 0.9f, 0.46f, 0.3f, 0, -0.01f, T_stone);
+    slab(0, -0.02f, 0.9f, 0.44f, 0.3f, 1.62f, 0.6f, 0.34f, 0, -0.07f, T_stone);
+    /* long arms hanging almost to the knees, uneven */
+    slab(-0.36f, -0.08f, 0.78f, 0.12f, 0.14f, 1.56f, 0.15f, 0.17f, 0.02f, 0.02f, T_stone);
+    slab(0.37f, -0.09f, 0.7f, 0.13f, 0.15f, 1.56f, 0.15f, 0.17f, -0.03f, 0.03f, T_stone);
+    slab(-0.36f, -0.08f, 0.62f, 0.17f, 0.17f, 0.8f, 0.13f, 0.15f, 0, 0, T_stone);   /* blunt fists */
+    slab(0.37f, -0.09f, 0.55f, 0.18f, 0.18f, 0.72f, 0.14f, 0.15f, 0, 0, T_stone);
+    /* short rebar neck and a flat, forward-tilted wedge of a head */
+    slab(0, -0.09f, 1.62f, 0.07f, 0.07f, 1.74f, 0.07f, 0.07f, 0, -0.03f, T_rebar);
+    slab(0, -0.13f, 1.72f, 0.32f, 0.26f, 2.02f, 0.26f, 0.18f, 0.02f, -0.05f, T_stone);
+    /* rebar poking out of the shoulders and back */
+    slab(-0.22f, 0.05f, 1.55f, 0.03f, 0.03f, 1.82f, 0.03f, 0.03f, -0.06f, 0.05f, T_rebar);
+    slab(0.2f, 0.08f, 1.5f, 0.03f, 0.03f, 1.76f, 0.03f, 0.03f, 0.07f, 0.06f, T_rebar);
+    slab(0.05f, 0.12f, 1.1f, 0.03f, 0.03f, 1.3f, 0.03f, 0.03f, 0.02f, 0.14f, T_rebar);
+    /* spray paint: a crude red band where eyes would be, a mouth slash, smears on the body */
+    glColor3f(1.25f, 0.82f, 0.55f);
+    slab(0, -0.27f, 1.88f, 0.24f, 0.01f, 1.94f, 0.23f, 0.01f, 0.01f, -0.005f, T_paint);
+    slab(0.03f, -0.265f, 1.78f, 0.12f, 0.01f, 1.81f, 0.1f, 0.01f, 0, 0, T_paint);
+    slab(-0.06f, -0.19f, 1.15f, 0.22f, 0.01f, 1.24f, 0.2f, 0.01f, 0, -0.02f, T_flesh);
+    slab(0.14f, -0.21f, 1.32f, 0.12f, 0.01f, 1.52f, 0.1f, 0.01f, 0, -0.03f, T_paint);
 }
 
 static void draw_props_dynamic(void) {
@@ -881,6 +1092,7 @@ static void draw_props_dynamic(void) {
         case I_AMMO: draw_box(v3(-0.12f, 0, -0.04f), v3(0.12f, 0.05f, 0.04f), T_dark); break;
         case I_MEDKIT: glColor3f(1.4f, 1.4f, 1.4f); draw_box(v3(-0.15f, 0, -0.1f), v3(0.15f, 0.12f, 0.1f), T_paint); break;
         case I_DOC: draw_box(v3(-0.1f, 0, -0.14f), v3(0.1f, 0.006f, 0.14f), T_doc); break;
+        case I_CRATE: glPopMatrix(); glPushMatrix(); glTranslatef(p.x, 0, p.z); draw_box(v3(-0.35f, 0, -0.25f), v3(0.35f, 0.45f, 0.25f), T_crate); break;
         }
         glPopMatrix();
     }
@@ -969,6 +1181,8 @@ static void draw_npcs(void) {
         glPushMatrix();
         glTranslatef(n->pos.x, n->pos.y, n->pos.z);
         glRotatef(-n->yaw * DEG, 0, 1, 0);
+        /* the human rigs from SCP:CB face +Z after conversion; the SCP rigs face -Z */
+        if (n->model == mguard || n->model == mmtf || n->model == mclassd || n->model == m0492) glRotatef(180, 0, 1, 0);
         if (n->kind == N_173) draw_173();
         else if (n->kind == N_106) {
             float rise = n->state == 1 ? clampf(n->timer / 3.0f, 0, 1) : 1;
@@ -981,11 +1195,21 @@ static void draw_npcs(void) {
             glTranslatef(0, -1.9f * (1 - rise), 0);
             model_draw(n->model, model_clip(n->model, n->state == 1 ? "rise" : "walk"), n->anim, 0.8f);
         } else if (n->kind == N_CORPSE || (!n->alive && (n->kind == N_939 || n->kind == N_0492))) {
+            GLuint keep = n->model->sub[0].tex;
             glRotatef(-90, 1, 0, 0);
             glTranslatef(0, -0.35f, 0.15f);
+            if (n->skin) n->model->sub[0].tex = n->skin;
+            g_model_tint[0] = n->tint[0]; g_model_tint[1] = n->tint[1]; g_model_tint[2] = n->tint[2];
             model_draw(n->model, model_clip(n->model, "idle"), 0, bright * 0.7f);
+            g_model_tint[0] = g_model_tint[1] = g_model_tint[2] = 1;
+            n->model->sub[0].tex = keep;
         } else if (n->model) {
+            GLuint keep = n->model->sub[0].tex;
+            if (n->skin) n->model->sub[0].tex = n->skin;
+            g_model_tint[0] = n->tint[0]; g_model_tint[1] = n->tint[1]; g_model_tint[2] = n->tint[2];
             model_draw(n->model, n->clip, n->anim, bright);
+            g_model_tint[0] = g_model_tint[1] = g_model_tint[2] = 1;
+            n->model->sub[0].tex = keep;
         }
         glPopMatrix();
     }
@@ -994,6 +1218,15 @@ static void draw_npcs(void) {
 static void draw_viewmodel(void) {
     float bob = sinf(P.bob) * 0.012f, bob2 = fabsf(cosf(P.bob)) * 0.01f;
     float lower = P.reload > 0 ? sinf(clampf(P.reload / 2.2f, 0, 1) * PI) * 0.25f : 0;
+    if (carrying) {
+        glClear(GL_DEPTH_BUFFER_BIT);
+        glMatrixMode(GL_MODELVIEW); glPushMatrix(); glLoadIdentity();
+        glTranslatef(0, -0.42f - bob2, -0.55f);
+        glColor3f(1, 1, 1);
+        draw_box(v3(-0.33f, -0.2f, -0.22f), v3(0.33f, 0.2f, 0.22f), T_crate);
+        glPopMatrix();
+        return;
+    }
     if (!P.has_gun || !mp90) return;
     glClear(GL_DEPTH_BUFFER_BIT);
     glMatrixMode(GL_MODELVIEW);
@@ -1033,7 +1266,7 @@ static void setup_lights(void) {
     if (g_flags & F_POWER) {
         ambient_fade = clampf(ambient_fade + 0.02f, 0, 1);
     } else ambient_fade = 0;
-    if (game_time < breach_time) k = 1;
+    if (!breached) k = 1;
     else if (!(g_flags & F_POWER)) k = 0;
     else k = ambient_fade;
     if (flicker > 0 && rand() % 3 == 0) k *= 0.2f;
@@ -1113,6 +1346,7 @@ static void draw_map(void) {
         float r = k, g = k, b = k;
         switch (m->id[0]) { case 'L': r *= 1.3f; break; case 'H': b *= 1.4f; break; case 'R': g *= 1.3f; break; case 'P': r *= 1.4f; g *= 1.2f; break; case 'E': b *= 1.5f; g *= 1.2f; break; }
         draw_rect(x + 2, y + 2, w - 4, h - 4, r, g, b, 0.9f);
+        if (i == target_room) draw_rect(x + 3, y + 3, w - 6, h - 6, 0.9f, 0.75f, 0.3f, 0.35f + 0.25f * sinf(game_time * 5));
         if (i == P.room) draw_rect(x + w / 2 - 5, y + h / 2 - 5, 10, 10, 1, 0.75f, 0.3f, 1);
         if (rooms[i].visited || i == P.room) draw_text(x + 4, y + 4, 1, m->id, 1, 1, 1, 0.8f);
         if (m->token && !(g_flags & m->token)) draw_text(x + 4, y + h - 13, 1, m->token == 1 ? "ID" : m->token == 2 ? "OVR" : "PWR", 1, 0.86f, 0.52f, 1);
@@ -1151,6 +1385,23 @@ static void draw_hud(void) {
             x += w + 6;
         }
         if (P.room >= 0) { sprintf(buf, "%s / %s", map_room_def(P.room)->id, map_room_def(P.room)->name); draw_text(x + 10, 14, 1.4f, buf, 1, 0.86f, 0.52f, 1); }
+    }
+    {   /* current objective and a direction marker */
+        const char *ob = objective();
+        draw_rect(10, 36, text_width(ob, 1.4f) + 16, 20, 0, 0, 0, 0.55f);
+        draw_text(18, 41, 1.4f, ob, 1, 1, 1, 1);
+        if (target_room >= 0 && target_room != P.room) {
+            V3 t = room_center(target_room), d = vsub(t, P.pos);
+            float a = atan2f(d.x, -d.z) - P.yaw, cx = W / 2, cy = 80;
+            char dist[32];
+            glBindTexture(GL_TEXTURE_2D, tex_white);
+            glPushMatrix(); glTranslatef(cx, cy, 0); glRotatef(a * DEG, 0, 0, 1);
+            glColor4f(1, 0.86f, 0.52f, 0.9f);
+            glBegin(GL_TRIANGLES); glVertex2f(0, -16); glVertex2f(10, 10); glVertex2f(-10, 10); glEnd();
+            glPopMatrix();
+            sprintf(dist, "%s  %dm", map_room_def(target_room)->id, (int)vlen(d));
+            draw_text(cx - text_width(dist, 1.3f) / 2, cy + 18, 1.3f, dist, 1, 0.86f, 0.52f, 0.9f);
+        }
     }
     bar(14, H - 70, 160, P.blink, 0.85f, 0.85f, 0.85f, "BLINK [SPACE]");
     bar(14, H - 40, 160, P.stamina, 0.4f, 0.8f, 0.5f, "STAMINA");
@@ -1193,14 +1444,17 @@ static void draw_title(void) {
     draw_text(W / 2 - text_width("/// BLACKWATER", 5) / 2, H * 0.16f, 5, "/// BLACKWATER", 1, 0.86f, 0.52f, 1);
     draw_text(W / 2 - text_width("SITE 09 - CONTAINMENT BREACH", 2) / 2, H * 0.16f + 60, 2, "SITE 09 - CONTAINMENT BREACH", 0.7f, 0.8f, 0.85f, 1);
     draw_text(W / 2 - 230, H * 0.42f, 1.6f,
-        "You are a Class-D. The power is out and the cells are open.\n"
-        "Find an ID card, the vault override and the generator,\n"
-        "then leave by the rail platform or the surface gate.\n\n"
+        "You are D-0917, a Class-D at Site-09. It is an ordinary\n"
+        "morning: count, chores, staff on their rounds. Follow the\n"
+        "objective line and the arrow at the top of the screen.\n"
+        "When it goes wrong, get an ID card, the vault override and\n"
+        "the generator, then leave by the rail platform or the surface.\n\n"
         "WASD move   SHIFT run   CTRL crouch   SPACE blink\n"
         "E use   Q run SCP-914   F flashlight   M map\n"
         "LMB fire   R reload   H first aid   ESC pause\n"
         "ALT+ENTER / F11 fullscreen", 0.85f, 0.88f, 0.9f, 1);
     draw_text(W / 2 - text_width("Press ENTER to begin", 2) / 2, H * 0.82f, 2, "Press ENTER to begin", 1, 1, 1, 0.6f + 0.4f * sinf(game_time * 3));
+    draw_text(W / 2 - text_width("B - skip straight to the breach", 1.4f) / 2, H * 0.82f + 30, 1.4f, "B - skip straight to the breach", 0.7f, 0.75f, 0.8f, 1);
     draw_text(8, H - 18, 1.1f, "SCP Foundation material CC BY-SA 3.0. Models & sounds from SCP - Containment Breach (CC BY-SA 3.0). See CREDITS.txt", 0.5f, 0.55f, 0.6f, 1);
     end_2d();
 }
@@ -1252,6 +1506,9 @@ static void run_test(void) {
         else if (!strncmp(tok, "open", 4)) { int d; for (d = 0; d < ndoors; d++) doors[d].target = doors[d].open = 1; }
         else if (!strncmp(tok, "npc:", 4)) { int k = atoi(tok + 4); V3 p = vadd(P.pos, vmul(v3(sinf(P.yaw), 0, -cosf(P.yaw)), 3.5f)); int j; for (j = 0; j < nnpc; j++) if (npc[j].kind == k) { npc[j].pos = p; npc[j].room = P.room; npc[j].alive = 1; npc[j].yaw = P.yaw + PI; npc[j].state = 0; break; } }
         else if (!strncmp(tok, "vm:", 3)) sscanf(tok + 3, "%f,%f,%f", &vm_rx, &vm_ry, &vm_rz);
+        else if (!strncmp(tok, "spawn:", 6)) { int k = atoi(tok + 6); V3 p = vadd(P.pos, vmul(v3(sinf(P.yaw), 0, -cosf(P.yaw)), 3.0f)); Npc *q = spawn(k, P.room, p); if (q) { q->yaw = P.yaw + PI; q->kind = k; q->state = 99; } }
+        else if (!strncmp(tok, "clear", 5)) { int j; for (j = 0; j < nnpc; j++) if (npc[j].kind != N_106) npc[j].alive = 0, npc[j].pos = v3(-100, 0, -100); }
+        else if (!strncmp(tok, "breach", 6)) { breach_at = game_time + 0.01f; phase = 3; }
         else if (!strncmp(tok, "time:", 5)) game_time = (float)atof(tok + 5);
         else if (!strncmp(tok, "frames:", 7)) wait = atoi(tok + 7);
         else if (!strncmp(tok, "shot:", 5)) strcpy(shot, tok + 5);
@@ -1281,6 +1538,7 @@ void game_frame(float dt) {
         glViewport(0, 0, g_win_w, g_win_h);
         draw_title();
         if (g_keys_hit[VK_RETURN]) new_game();
+        else if (g_keys_hit['B']) { new_game(); breach_at = game_time + 0.5f; phase = 3; }
         if (g_keys_hit[VK_ESCAPE]) g_quit = 1;
         return;
     }

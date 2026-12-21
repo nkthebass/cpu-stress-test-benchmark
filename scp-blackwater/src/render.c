@@ -3,6 +3,7 @@
 #include "game.h"
 
 GLuint tex_white;
+float g_model_tint[3] = {1, 1, 1};
 
 /* ---------------- textures ---------------- */
 typedef struct { char name[40]; GLuint id; } TexEntry;
@@ -129,7 +130,7 @@ void model_draw(Model *m, int clip, float t, float bright) {
     glEnable(GL_NORMALIZE);
     for (i = 0; i < m->nsub; i++) {
         glBindTexture(GL_TEXTURE_2D, m->sub[i].tex);
-        glColor3f(m->sub[i].col[0] * bright, m->sub[i].col[1] * bright, m->sub[i].col[2] * bright);
+        glColor3f(m->sub[i].col[0] * bright * g_model_tint[0], m->sub[i].col[1] * bright * g_model_tint[1], m->sub[i].col[2] * bright * g_model_tint[2]);
         glDrawElements(GL_TRIANGLES, m->sub[i].count, GL_UNSIGNED_SHORT, m->idx + m->sub[i].start);
     }
     glDisable(GL_NORMALIZE);

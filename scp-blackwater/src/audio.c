@@ -110,6 +110,11 @@ void snd_update(void) {
     plat_lock_audio(0);
 }
 
+int snd_debug_active(char *buf) {
+    int k, n = 0; buf[0] = 0;
+    for (k = 0; k < VOICES; k++) if (voices[k].active) { n++; sprintf(buf + strlen(buf), "[%s v%.2f p%d/%d] ", snames[voices[k].snd], voices[k].vol, voices[k].pos, sounds[voices[k].snd].len); if (strlen(buf) > 900) break; }
+    return n;
+}
 void snd_mix(short *out, int frames) {
     static int acc[4096 * 2];
     int i, k;
