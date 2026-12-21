@@ -751,6 +751,36 @@ static void pipe_run(V3 a, V3 b, float r, GLuint t, float br) {
     }
 }
 
+/* a pipe along the north (side 0) or south (side 1) wall that stays out of the way of the signs over the
+   doors: it stops short of each doorway and turns up into the ceiling */
+static void pipe_past_doors(int side, float y, float z, float r, GLuint t, float br) {
+    Room *R = B.R;
+    float x = R->x0;
+    int k;
+    for (k = 0; k <= B.ngap[side]; k++) {
+        const Gap *g = k < B.ngap[side] ? &B.gap[side][k] : NULL;
+        float end = R->x1;
+        if (g) {
+            if (g->heavy < 0) continue;   /* hallway joints and windows have no sign */
+            end = (g->s0 + g->s1) / 2 - 1.05f;
+            if (end > g->s0) end = g->s0;
+        }
+        if (end > x + 0.05f) pipe_run(v3(x, y, z), v3(end, y, z), r, t, br);
+        if (g) {
+            float again = (g->s0 + g->s1) / 2 + 1.05f;
+            if (again < g->s1) again = g->s1;
+            if (end > R->x0 + 0.05f) geo_box(v3(end - r, y - r, z - r), v3(end + r, WALL_H, z + r), t, 1, br);
+            if (again < R->x1 - 0.05f) geo_box(v3(again - r, y - r, z - r), v3(again + r, WALL_H, z + r), t, 1, br);
+            x = again;
+        }
+    }
+}
+static int over_door(int side, float x) {
+    int k;
+    for (k = 0; k < B.ngap[side]; k++) if (B.gap[side][k].heavy >= 0 && fabsf(x - (B.gap[side][k].s0 + B.gap[side][k].s1) / 2) < 1.05f) return 1;
+    return 0;
+}
+
 /* ---------------- furniture ---------------- */
 static void p_chair(Fr f, float u, float d, float back) {
     float bd = d + back * 0.2f;
@@ -1439,17 +1469,7 @@ static void room_paint(void) {
     else if (name_has(r, "Checkpoint")) add_paint(R->x0, cz - 0.15f, R->x1, cz + 0.15f, T_amber, 0.6f);
     else if (name_has(r, "035")) paint_frame(cx - 1.4f, cz - 1.4f, cx + 1.4f, cz + 1.4f, 0.15f, T_hazard, 0.9f);
     else if (name_has(r, "096")) { paint_frame(cx - 0.8f, cz - 0.8f, cx + 0.8f, cz + 0.8f, 0.1f, T_dark, 1); add_paint(cx - 0.7f, cz - 0.7f, cx + 0.7f, cz + 0.7f, T_grate, 1); }
-    else if (name_has(r, "173 chamber")) {   /* the floor it has been scraping */
-        add_paint(cx - 1.5f, cz - 3.4f, cx + 0.9f, cz - 1.8f, T_floor, 0.62f);
-        add_paint(cx - 0.6f, cz - 2.9f, cx + 1.8f, cz - 1.2f, T_floor, 0.72f);
-        add_paint(cx - 0.9f, cz - 3.0f, cx + 0.3f, cz - 2.2f, T_stained, 0.45f);
-        add_paint(cx + 2.2f, cz + 0.6f, cx + 3.0f, cz + 1.1f, T_flesh, 0.4f);
-    }
-    else if (name_has(r, "106")) {
-        add_paint(cx - 3.4f, cz - 2.2f, cx - 0.8f, cz + 0.4f, T_tar, 2.0f);
-        add_paint(cx - 1.4f, cz - 0.6f, cx + 2.2f, cz + 1.8f, T_stained, 0.35f);
-        add_paint(cx + 3.6f, cz - 4.2f, cx + 5.2f, cz - 2.8f, T_tar, 2.2f);
-    }
+    /* the stains in the 173 and 106 chambers are blended splats, drawn by the game */
 }
 
 /* ---------------- rooms ---------------- */
@@ -1532,8 +1552,8 @@ static void furnish_power(int r) {
             z = i ? R->z1 - 0.75f : R->z0 + 0.75f;
             if (p_tank(x, z, 0.55f, 2.1f, T_suit, 0)) { cyl(x, z, 2.24f, 2.36f, 0.12f, T_stained, 1, 1); }
         }
-        pipe_run(v3(R->x0, 2.9f, R->z0 + 0.75f), v3(R->x1, 2.9f, R->z0 + 0.75f), 0.07f, T_red, 0.8f);
-        pipe_run(v3(R->x0, 2.9f, R->z1 - 0.75f), v3(R->x1, 2.9f, R->z1 - 0.75f), 0.07f, T_red, 0.8f);
+        pipe_past_doors(0, 2.9f, R->z0 + 0.75f, 0.07f, T_red, 0.8f);
+        pipe_past_doors(1, 2.9f, R->z1 - 0.75f, 0.07f, T_red, 0.8f);
     } else if (name_has(r, "Switches") || name_has(r, "Metering") || name_has(r, "Electrical")) {
         for (z = R->z0 + 0.7f; z < R->z1 - 0.6f; z += 0.96f) { p_breaker(wallf(2, z)); p_breaker(wallf(3, z)); }
         if (name_has(r, "Electrical")) { machine(cx - 3.6f, cz - 1.0f, cx - 2.0f, cz + 1.0f, 1.7f, 0); machine(cx + 2.0f, cz - 1.0f, cx + 3.6f, cz + 1.0f, 1.7f, 0); }
@@ -1545,8 +1565,8 @@ static void furnish_power(int r) {
     d_ebox(0, R->x0 + 1.0f); d_extinguisher(1, R->x1 - 0.8f); d_camera(0, R->x1 - 0.5f);
     d_plate(0, R->x0 + 2.0f, 1.6f, 0.6f, 0.4f, T_hazard);
     /* steam and coolant mains overhead */
-    for (i = 0; i < 3; i++) pipe_run(v3(R->x0, WALL_H - 0.2f - i * 0.03f, R->z0 + 0.45f + i * 0.4f), v3(R->x1, WALL_H - 0.2f - i * 0.03f, R->z0 + 0.45f + i * 0.4f), 0.12f - i * 0.02f, i == 1 ? T_red : T_steel, i == 1 ? 0.7f : 1);
-    for (x = R->x0 + 1.5f; x < R->x1; x += 3.0f) geo_box(v3(x - 0.04f, WALL_H - 0.25f, R->z0 + 0.3f), v3(x + 0.04f, WALL_H, R->z0 + 1.4f), T_dark, 1, 1);
+    for (i = 0; i < 3; i++) pipe_past_doors(0, WALL_H - 0.2f - i * 0.03f, R->z0 + 0.45f + i * 0.4f, 0.12f - i * 0.02f, i == 1 ? T_red : T_steel, i == 1 ? 0.7f : 1);
+    for (x = R->x0 + 1.5f; x < R->x1; x += 3.0f) if (!over_door(0, x)) geo_box(v3(x - 0.04f, WALL_H - 0.25f, R->z0 + 0.3f), v3(x + 0.04f, WALL_H, R->z0 + 1.4f), T_dark, 1, 1);
 }
 
 static void furnish_medical(int r) {
@@ -1647,6 +1667,7 @@ static void furnish_chamber(int r) {   /* containment: bare floor, hard walls */
     Room *R = B.R;
     float cx = B.cx, cz = B.cz, z, x;
     int side;
+    if (name_has(r, "1162")) (void)wall_free(0, cx - 0.45f, cx + 0.45f, 0.9f, 1.7f);   /* keep the hole and its label clear */
     for (side = 0; side < 4; side++) {   /* bolted armour plating */
         float s, lo = side_lo(side), hi = side_hi(side);
         for (s = lo + 1.5f; s < hi - 1.0f; s += 2.6f)
@@ -1735,6 +1756,26 @@ static void furnish_observation(int r) {
     (void)r;
 }
 
+/* props that game.c draws itself: solid, and furniture keeps out of them */
+static void game_prop(float x0, float z0, float x1, float z1, float h) {
+    Box2 b;
+    b.x0 = x0; b.x1 = x1; b.z0 = z0; b.z1 = z1; b.glass = 0;
+    collide_box(&b, h);
+    if (nfoot < 128) { foot[nfoot].x0 = x0; foot[nfoot].z0 = z0; foot[nfoot].x1 = x1; foot[nfoot].z1 = z1; foot[nfoot].h = h; nfoot++; }
+}
+static void game_props(int r) {
+    Room *R = B.R;
+    float cx = B.cx, cz = B.cz;
+    int i;
+    if (name_eq(r, "Containment Controls") || name_eq(r, "Maintenance tunnel")) game_prop(R->x0, cz - 1.43f, R->x0 + 0.66f, cz + 1.43f, 1.9f);
+    if (name_eq(r, "Generator") || name_eq(r, "Exciter room")) game_prop(cx - 0.24f, cz + 1.25f, cx + 0.24f, cz + 1.66f, 1.1f);
+    if (name_eq(r, "Tesla gate")) for (i = 0; i < 2; i++) {   /* the two uprights */
+        float a = i ? 0.66f : 0.0f;
+        if (B.hasdoor[0] || B.hasdoor[1] || B.open[0] || B.open[1]) game_prop(i ? R->x1 - a : R->x0, cz - 0.42f, i ? R->x1 : R->x0 + 0.66f, cz + 0.42f, 3.0f);
+        else game_prop(cx - 0.42f, i ? R->z1 - a : R->z0, cx + 0.42f, i ? R->z1 : R->z0 + 0.66f, 3.0f);
+    }
+}
+
 /* what each ordinary room is for */
 static void furnish(int r) {
     Room *R = B.R;
@@ -1742,6 +1783,7 @@ static void furnish(int r) {
     char s = R->sector;
     int i;
 
+    game_props(r);
     if (!strncmp(map_rooms[r].name, "Cell ", 5)) {
         p_bed(freef(R->x0 + 0.5f, R->z1 - 0.02f, 2), T_olive);
         p_toilet(wallf(1, R->x1 - 0.4f));
@@ -2634,7 +2676,7 @@ void door_draw_all(V3 eye) {
         for (side = -1; side <= 1; side += 2) {
             GLuint lamp;
             V3 p;
-            int usable = door_usable(d, side < 0 ? (D->vertical ? (c.x > rooms[D->a].x1 ? D->b : D->a) : D->a) : -1, g_card, 0);
+            int from = door_side_room(d, (float)side), usable = door_usable(d, from, g_card, 0) || door_exit_ok(d, from, -1);
             k = side * (WALL_T + 0.045f);
             lamp = D->lock079 > 0 ? T_blue : (D->type == E_OPEN || D->type == E_DROP) ? T_green : usable ? T_green : T_red;
             if ((D->type == E_LOCK || D->type == E_EXIT) && !(g_flags & F_POWER)) lamp = T_dark;
@@ -2915,6 +2957,7 @@ static int can_pass(int d, int from, int card, int kind) {
     if (D->type == E_WINDOW) return 0;
     if (D->type == E_HALL) return 1;
     if (D->broken || D->open > 0.75f) return D->type != E_DROP || from == D->a || D->open > 0.75f;
+    if (D->type == E_EXIT) return 0;   /* only the player opens a gate */
     if (D->script_lock && kind != 4) return 0;
     switch (kind) {
     case 0: return door_usable(d, from, card, 0);
@@ -2965,3 +3008,72 @@ int room_reachable(int from, int to, int card) {
     return find_path_next(from, to, card, 0, NULL, &d);
 }
 
+
+/* ---------------- the player's own way through ----------------
+   Keycards let you in. A keycard room can always be left by the exit button on
+   its inside face; a checkpoint only lets you back the way you came, so going
+   forward through one (or through a gate) still takes the card. */
+int door_side_room(int d, float side) {
+    const Door *D = &doors[d];
+    V3 a = room_center(D->a);
+    return ((D->vertical ? a.x - D->pos.x : a.z - D->pos.z) < 0) == (side < 0) ? D->a : D->b;
+}
+
+static int is_checkpoint(int r) { return !strncmp(map_rooms[r].name, "Checkpoint", 10); }
+static int door_other(int d, int from) { return doors[d].a == from ? doors[d].b : doors[d].a; }
+
+/* the room behind you in a checkpoint; if unknown, the side nearer where you started */
+static int checkpoint_back(int chk, int came_from) {
+    int i, best = -1;
+    for (i = 0; i < rooms[chk].ndoors; i++) {
+        int o = door_other(rooms[chk].doors[i], chk);
+        if (o == came_from) return o;
+        if (best < 0 || map_rooms[o].y > map_rooms[best].y) best = o;
+    }
+    return best;
+}
+
+static int has_exit_button(int d, int from, int came_from) {
+    const Door *D = &doors[d];
+    int i;
+    if (from < 0 || (from != D->a && from != D->b) || D->script_lock || rooms[from].corridor) return 0;
+    if (is_checkpoint(from)) return (D->type == E_KEY || D->type == E_LOCK) && door_other(d, from) == checkpoint_back(from, came_from);
+    if (D->type != E_KEY) return 0;
+    if (rooms[door_other(d, from)].corridor) return 1;
+    for (i = 0; i < rooms[from].ndoors; i++) {   /* a room with no door onto a hallway may be left any way */
+        int e = rooms[from].doors[i];
+        if (doors[e].type != E_WINDOW && rooms[door_other(e, from)].corridor) return 0;
+    }
+    return 1;
+}
+int door_exit_ok(int d, int from, int came_from) { return doors[d].lock079 <= 0 && has_exit_button(d, from, came_from); }
+
+/* SCP-079's locks wear off, so they are ignored; a door standing open counts
+   (callers ask again every frame, so it stops counting when it shuts) */
+static unsigned char reach_mark[MAP_ROOMS];
+void reach_flood(int from, int card, int came_from) {
+    static int queue[MAP_ROOMS];
+    int qh = 0, qt = 0, i;
+    memset(reach_mark, 0, sizeof reach_mark);
+    if (from < 0) return;
+    reach_mark[from] = 1; queue[qt++] = from;
+    while (qh < qt) {
+        int a = queue[qh++];
+        for (i = 0; i < rooms[a].ndoors; i++) {
+            int d = rooms[a].doors[i], b = door_other(d, a), ok = 0;
+            const Door *D = &doors[d];
+            if (reach_mark[b] || D->type == E_WINDOW) continue;
+            if (D->type == E_HALL || D->broken || D->open > 0.75f) ok = 1;
+            else if (!D->script_lock) switch (D->type) {
+                case E_OPEN: ok = 1; break;
+                case E_KEY: ok = card >= D->level; break;
+                case E_LOCK: ok = (g_flags & F_UNLOCKED) && (g_flags & F_POWER) && card >= D->level; break;
+                case E_SEAL: ok = !(g_flags & F_POWER); break;
+                case E_DROP: ok = a == D->a; break;
+            }
+            if (!ok && has_exit_button(d, a, a == from ? came_from : -1)) ok = a == from || !is_checkpoint(a);
+            if (ok) { reach_mark[b] = 1; queue[qt++] = b; }
+        }
+    }
+}
+int reach_has(int room) { return room >= 0 && reach_mark[room]; }

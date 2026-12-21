@@ -1113,7 +1113,7 @@ def monitor():
     t.vary(0.05, 18, 1.0)
     lit = C(150, 236, 170)
     fr = np.clip(t.rect(4, 4, 252, 124) - t.rect(7, 7, 249, 121), 0, 1)
-    m = np.maximum(fr, text_mask(t, 'ANNEX 19-B', 128, 14, 4))
+    m = np.maximum(fr, text_mask(t, 'SITE-09', 128, 14, 4))
     m = np.maximum(m, text_mask(t, 'CCTV', 128, 52, 4))
     m = np.maximum(m, text_mask(t, 'LOCKDOWN', 128, 90, 4))
     for k in range(5):

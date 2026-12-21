@@ -35,6 +35,7 @@ extern int   g_keys[256], g_keys_hit[256];
 extern int   g_mouse_dx, g_mouse_dy, g_mouse_l, g_mouse_l_hit, g_mouse_r;
 extern int   g_mouse_captured;
 extern int   g_quit;
+extern int   g_lowdetail;   /* -low: smaller window, no grain or mood vignette */
 extern char  g_datadir[260];
 void  plat_set_mouse_capture(int on);
 void  plat_toggle_fullscreen(void);
@@ -151,6 +152,10 @@ int   collide_move(V3 *p, float radius, int ignore_doors);
 int   line_clear(V3 a, V3 b);        /* 2D line of sight through walls & closed doors */
 int   find_path_next(int from, int to, int card, int npc_kind, V3 *waypoint, int *door_out);
 int   room_reachable(int from, int to, int card);
+int   door_side_room(int d, float side);             /* the room on the negative / positive side of a door */
+int   door_exit_ok(int d, int from, int came_from);  /* a shut door with an exit button on this side */
+void  reach_flood(int from, int card, int came_from); /* where the player can get to with this card */
+int   reach_has(int room);
 void  world_draw(V3 eye, float yaw);
 void  doors_update(float dt);
 void  door_draw_all(V3 eye);
@@ -163,5 +168,6 @@ V3    room_random_point(int r, float margin);
 /* ---------------- game (game.c) ---------------- */
 void game_init(void);
 void game_frame(float dt);
+void game_focus_lost(void);          /* another window took over: pause */
 extern const char *g_test_script;
 #endif

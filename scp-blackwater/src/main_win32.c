@@ -6,7 +6,7 @@
 int  g_win_w = 800, g_win_h = 600;
 int  g_keys[256], g_keys_hit[256];
 int  g_mouse_dx, g_mouse_dy, g_mouse_l, g_mouse_l_hit, g_mouse_r;
-int  g_mouse_captured, g_quit;
+int  g_mouse_captured, g_quit, g_lowdetail;
 char g_datadir[260] = "data";
 const char *g_test_script;
 
@@ -112,16 +112,22 @@ static void audio_shutdown(void) {
 }
 
 /* ---------------- window ---------------- */
+/* put the captured cursor back in the middle and forget how far it was from there */
+static void centre_cursor(HWND h) {
+    RECT r; POINT c;
+    GetClientRect(h, &r);
+    c.x = r.right / 2; c.y = r.bottom / 2;
+    ClientToScreen(h, &c);
+    SetCursorPos(c.x, c.y);
+    g_mouse_dx = g_mouse_dy = 0;
+}
+
 void plat_set_mouse_capture(int on) {
     if (on == g_mouse_captured) return;
     g_mouse_captured = on;
     ShowCursor(on ? FALSE : TRUE);
     if (on) {
-        RECT r; POINT c;
-        GetClientRect(hwnd, &r);
-        c.x = r.right / 2; c.y = r.bottom / 2;
-        ClientToScreen(hwnd, &c);
-        SetCursorPos(c.x, c.y);
+        centre_cursor(hwnd);
         SetCapture(hwnd);
     } else ReleaseCapture();
 }
@@ -141,13 +147,26 @@ void plat_toggle_fullscreen(void) {
                      saved_rect.right - saved_rect.left, saved_rect.bottom - saved_rect.top, SWP_FRAMECHANGED);
         fullscreen = 0;
     }
+    if (g_mouse_captured) centre_cursor(hwnd);
 }
 
 static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
     case WM_CLOSE: g_quit = 1; return 0;
-    case WM_SIZE: g_win_w = LOWORD(l); g_win_h = HIWORD(l); if (g_win_h < 1) g_win_h = 1; return 0;
-    case WM_ACTIVATEAPP: active_app = (int)w; if (!w) plat_set_mouse_capture(0); return 0;
+    case WM_SIZE:
+        g_win_w = LOWORD(l); g_win_h = HIWORD(l); if (g_win_h < 1) g_win_h = 1;
+        if (g_mouse_captured) centre_cursor(h);   /* or the move of the centre reads as mouse movement */
+        return 0;
+    case WM_MOVE: if (g_mouse_captured) centre_cursor(h); return 0;
+    case WM_ACTIVATEAPP:
+        active_app = (int)w;
+        if (!w) {   /* the key-ups will go to the other window, and the game must not run on unseen */
+            plat_set_mouse_capture(0);
+            memset(g_keys, 0, sizeof g_keys); memset(g_keys_hit, 0, sizeof g_keys_hit);
+            g_mouse_l = g_mouse_l_hit = g_mouse_r = 0;
+            if (!g_test_script) game_focus_lost();
+        }
+        return 0;
     case WM_SYSKEYDOWN:
         if (w == VK_RETURN) { plat_toggle_fullscreen(); return 0; }
         if (w == VK_F4) { g_quit = 1; return 0; }
@@ -200,7 +219,13 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
         DWORD a = GetFileAttributes(g_datadir);
         if (a == INVALID_FILE_ATTRIBUTES || !(a & FILE_ATTRIBUTE_DIRECTORY)) strcpy(g_datadir, "data");
     }
+    if (cmd && strncmp(cmd, "-low", 4) == 0 && (!cmd[4] || cmd[4] == ' ')) {
+        g_lowdetail = 1;
+        for (cmd += 4; *cmd == ' '; cmd++) ;
+        wr.right = 800; wr.bottom = 600;
+    }
     if (cmd && strncmp(cmd, "-test ", 6) == 0) g_test_script = cmd + 6;
+    else srand(GetTickCount());   /* test runs stay repeatable */
 
     memset(&wc, 0, sizeof wc);
     wc.style = CS_OWNDC; wc.lpfnWndProc = wndproc; wc.hInstance = inst;
@@ -209,8 +234,22 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     wc.lpszClassName = "BlackwaterSite09";
     RegisterClass(&wc);
     AdjustWindowRect(&wr, WS_OVERLAPPEDWINDOW, FALSE);
-    hwnd = CreateWindow(wc.lpszClassName, "Blackwater - Site 09", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
-                        CW_USEDEFAULT, CW_USEDEFAULT, wr.right - wr.left, wr.bottom - wr.top, NULL, NULL, inst, NULL);
+    {   /* centred on the desktop; on a small screen start at 800x600 so the HUD isn't under the taskbar */
+        RECT wa;
+        int x = CW_USEDEFAULT, y = CW_USEDEFAULT, ww = wr.right - wr.left, wh = wr.bottom - wr.top;
+        if (!g_test_script && SystemParametersInfo(SPI_GETWORKAREA, 0, &wa, 0)) {
+            int aw = wa.right - wa.left, ah = wa.bottom - wa.top;
+            if (ww > aw || wh > ah) {
+                SetRect(&wr, 0, 0, 800, 600);
+                AdjustWindowRect(&wr, WS_OVERLAPPEDWINDOW, FALSE);
+                ww = wr.right - wr.left < aw ? wr.right - wr.left : aw;
+                wh = wr.bottom - wr.top < ah ? wr.bottom - wr.top : ah;
+            }
+            x = wa.left + (aw - ww) / 2; y = wa.top + (ah - wh) / 2;
+        }
+        hwnd = CreateWindow(wc.lpszClassName, "Blackwater - Site 09", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                            x, y, ww, wh, NULL, NULL, inst, NULL);
+    }
     hdc = GetDC(hwnd);
     memset(&pfd, 0, sizeof pfd);
     pfd.nSize = sizeof pfd; pfd.nVersion = 1;
@@ -222,6 +261,12 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     if (!hrc || !wglMakeCurrent(hdc, hrc)) {
         MessageBox(hwnd, "Could not create an OpenGL context.\nInstall your graphics driver.", "Blackwater", MB_ICONERROR);
         return 1;
+    }
+    {   /* XP without a vendor driver still hands out a context, rendered in software and very slowly */
+        const char *gl = (const char *)glGetString(GL_RENDERER);
+        if (gl && strstr(gl, "GDI Generic") && !g_test_script)
+            MessageBox(hwnd, "Windows is drawing OpenGL in software, so the game will be very slow.\n"
+                             "Install the driver for your graphics card.", "Blackwater", MB_ICONWARNING);
     }
     /* vsync if the driver offers it (WGL_EXT_swap_control) */
     {

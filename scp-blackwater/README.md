@@ -24,6 +24,9 @@ It works on Windows XP SP2/SP3 and on every later 32- or 64-bit Windows.
 | Esc | pause (+/- change mouse sensitivity) |
 | Alt+Enter or F11 | fullscreen |
 
+On a slow graphics chip, run `Blackwater.exe -low`: it starts in an 800x600 window without
+the film grain or the darkened screen edges (the flashlight beam stays).
+
 **How a run goes** (about 20-30 minutes; longer the first time):
 
 1. You are D-0917, waiting in Cell 4. The PA calls you for SCP-173 testing and a guard
