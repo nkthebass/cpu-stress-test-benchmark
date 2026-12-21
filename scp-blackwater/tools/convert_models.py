@@ -17,7 +17,7 @@ MODELS = {
  'scp049': ('scp-049.b3d', 1.95, [('idle',269,345,6,4,1),('walk',358,393,10,9,1),('grab',537,600,8,8,0)], None, 256),
  'scp096': ('scp096.b3d', 2.45, [('idle',936,1263,8,3,1),('walk',1383,1456,10,9,1),('rage',737,906,12,5,0),('run',907,935,8,14,1)], None, 256),
  'scp106': ('106_2.b3d', 1.95, [('idle',284,284,1,1,1),('walk',284,333,10,8,1),('rise',110,259,12,6,0)], None, 256),
- 'scp939': ('scp-939.b3d', 1.25, [('idle',290,405,6,3,1),('walk',644,683,10,9,1),('run',449,464,6,14,1),('attack',18,68,8,12,0)], None, 256),
+ 'scp939': ('scp-939.b3d', 1.35, [('idle',290,405,6,3,1),('walk',644,683,10,9,1),('run',449,464,6,14,1),('attack',18,68,8,12,0)], None, 256),
  'guard':  ('guard.b3d', 1.82, [('walk',1,38,10,9,1),('run',39,76,8,12,1),('idle',77,201,6,3,1),('aim',302,344,4,4,1)], None, 256),
  'classd': ('classd.b3d', 1.78, [('idle',320,320,1,1,1),('walk',236,260,8,9,1),('run',301,319,6,12,1)], None, 256),
  # SCP:CB's own 173 model. Private builds only: its likeness comes from Izumi Kato's
@@ -26,6 +26,8 @@ MODELS = {
  # the P90 carried by the MTF model, posed at rest, used as the player's weapon
  'p90':    ('MTF2.b3d', None, [('rest',None,None,1,1,1)], [1], 256),
 }
+
+PRE = {'scp939': lambda v: (v[0], v[2], -v[1])}   # CB: RotateEntity obj, pitch-90
 
 def texfile(b, brush_id):
     if brush_id < 0 or brush_id >= len(b.brushes): return None
@@ -63,6 +65,13 @@ def convert(name, spec):
             _, vs, ns = b3d.posed(b, fr)[0]
             fl.append(([vs[i] for i in used], [ns[i] for i in used]))
         frames.append((cname, fps, loop, fl))
+    # some rigs are authored lying down and rotated in-engine by CB (939: pitch -90)
+    if name in PRE:
+        f_ = PRE[name]
+        for c in frames:
+            for vs, ns in c[3]:
+                for i in range(len(vs)):
+                    vs[i] = f_(vs[i]); ns[i] = f_(ns[i])
     # left-handed -> right-handed: negate z
     for c in frames:
         for vs, ns in c[3]:
