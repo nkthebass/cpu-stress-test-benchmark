@@ -70,7 +70,7 @@ static void build_grids(void) {
 /* ---------------- textures used by the world ---------------- */
 static GLuint T_wall, T_stone, T_wallblue, T_wallwarm, T_wallpale, T_floor, T_ceiling, T_dark, T_steel, T_edge,
               T_lead, T_rubber, T_amber, T_hazard, T_panel, T_light, T_desk, T_document, T_sheet, T_grate, T_toxic,
-              T_monitor, T_door, T_heavydoor, T_red, T_green, T_blue, T_tan, T_olive, T_gun, T_sign[13], T_face079;
+              T_monitor, T_door, T_heavydoor, T_red, T_green, T_blue, T_tan, T_olive, T_gun, T_sign[13], T_signb[5], T_face079;
 static void load_world_textures(void) {
     int i; char n[16];
     T_wall = tex_load("bc_wall", 2); T_stone = tex_load("bc_stone", 2); T_wallblue = tex_load("bc_wallblue", 2);
@@ -85,6 +85,7 @@ static void load_world_textures(void) {
     T_tan = tex_load("bc_tan", 2); T_olive = tex_load("bc_olive", 2); T_gun = tex_load("bc_gun", 2);
     T_face079 = tex_load("bc_face079", 2);
     for (i = 0; i < 13; i++) { sprintf(n, "bc_sign%d", i); T_sign[i] = tex_load(n, 2); }
+    for (i = 0; i < 5; i++) { sprintf(n, "bc_signb%d", i); T_signb[i] = tex_load(n, 2); }
 }
 
 /* ---------------- props ---------------- */
@@ -278,6 +279,78 @@ static void wall_box(Room *R, int side, float s0, float s1, float y0, float y1, 
     geo_box(lo, hi, t, 0.6f, br);
 }
 
+/* door signs: a blank panel in the display list, the words drawn live on top */
+typedef struct { V3 o, u, n; char l1[16], l2[16], l3[12]; int style; } Sign;
+#define MAX_SIGNS 1200
+static Sign signs[MAX_SIGNS];
+static int nsigns;
+static const float sign_ink[5][3] = {{0.84f, 0.83f, 0.71f}, {0.87f, 0.83f, 0.74f}, {0.97f, 0.8f, 0.48f}, {0.94f, 0.83f, 0.81f}, {1.0f, 0.83f, 0.65f}};
+
+static int sign_style(const char *n) {
+    if (!strncmp(n, "Cell ", 5) || strstr(n, "Holding")) return 4;
+    if (strstr(n, "SCP-") || strstr(n, "Pressure") || strstr(n, "Femur") || strstr(n, "Isolation Cells") || strstr(n, "Tesla") || strstr(n, "Specimens")) return 1;
+    if (strstr(n, "Generator") || strstr(n, "Turbine") || strstr(n, "Capacitor") || strstr(n, "Exciter") || strstr(n, "Switches") || strstr(n, "Cooling") || strstr(n, "Electrical")) return 2;
+    if (strstr(n, "Medical") || strstr(n, "Clinic") || strstr(n, "Infirmary")) return 3;
+    return 0;
+}
+static void upcase(char *d, const char *s, int n) { int i; for (i = 0; s[i] && i < n - 1; i++) d[i] = (s[i] >= 'a' && s[i] <= 'z') ? s[i] - 32 : s[i]; d[i] = 0; }
+/* the words for a door into room r */
+static void sign_words(Sign *S, int r, int d) {
+    const MapRoom *m = &map_rooms[r];
+    const char *n = m->name, *dash = strstr(n, " - ");
+    char buf[64];
+    S->l1[0] = S->l2[0] = S->l3[0] = 0;
+    S->style = sign_style(n);
+    if (rooms[r].corridor) {
+        strcpy(S->l1, "CORRIDOR");
+        strcpy(S->l2, m->y <= 12 ? "ENTRANCE" : m->y <= 28 ? "HEAVY CONT." : "LIGHT CONT.");
+    } else if (dash) {
+        int k = (int)(dash - n); if (k > 15) k = 15;
+        upcase(S->l1, n, k + 1); upcase(S->l2, dash + 3, 16);
+    } else {
+        upcase(buf, n, 64);
+        if (strlen(buf) <= 13) strcpy(S->l1, buf);
+        else {   /* break at the space nearest the middle */
+            int i, best = -1, mid = (int)strlen(buf) / 2;
+            for (i = 0; buf[i]; i++) if (buf[i] == ' ' && (best < 0 || abs(i - mid) < abs(best - mid))) best = i;
+            if (best < 0) { memcpy(S->l1, buf, 15); S->l1[15] = 0; }
+            else { buf[best] = 0; snprintf(S->l1, 16, "%s", buf); snprintf(S->l2, 16, "%s", buf + best + 1); }
+        }
+    }
+    if (doors[d].type == E_KEY || doors[d].type == E_LOCK) sprintf(S->l3, "LEVEL %d", doors[d].level);
+    else if (doors[d].type == E_SEAL) strcpy(S->l3, "SEALED");
+}
+static void sign_line(const char *t, float y, float sc, float k, const float *ink, float *amb) {
+    float w = text_width(t, sc);
+    if (t[0]) draw_text((92.4f - w) / 2, y, sc, t, ink[0] * amb[0] * k, ink[1] * amb[1] * k, ink[2] * amb[2] * k, 1);
+}
+void sign_draw_all(V3 eye, float r, float g, float b) {
+    int i;
+    float amb[3];
+    amb[0] = r; amb[1] = g; amb[2] = b;
+    glDisable(GL_LIGHTING); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    for (i = 0; i < nsigns; i++) {
+        Sign *S = &signs[i];
+        V3 to = vsub(eye, S->o);
+        float m[16], sc = 1.1f / 92.4f;
+        if (vdot(to, to) > 14 * 14 || vdot(to, S->n) <= 0) continue;
+        m[0] = S->u.x * sc; m[1] = S->u.y * sc; m[2] = S->u.z * sc; m[3] = 0;
+        m[4] = 0; m[5] = -sc; m[6] = 0; m[7] = 0;
+        m[8] = S->n.x; m[9] = S->n.y; m[10] = S->n.z; m[11] = 0;
+        m[12] = S->o.x; m[13] = S->o.y; m[14] = S->o.z; m[15] = 1;
+        glPushMatrix(); glMultMatrixf(m);
+        if (S->l3[0]) {
+            if (S->l2[0]) { sign_line(S->l1, 6, 1, 1, sign_ink[S->style], amb); sign_line(S->l2, 17, 1, 1, sign_ink[S->style], amb); }
+            else sign_line(S->l1, 11, 1, 1, sign_ink[S->style], amb);
+            sign_line(S->l3, 31, 0.8f, 0.8f, sign_ink[S->style], amb);
+        } else if (S->l2[0]) { sign_line(S->l1, 10, 1, 1, sign_ink[S->style], amb); sign_line(S->l2, 23, 1, 1, sign_ink[S->style], amb); }
+        else sign_line(S->l1, 17, 1, 1, sign_ink[S->style], amb);
+        glPopMatrix();
+    }
+    glDepthMask(GL_TRUE); glDisable(GL_BLEND); glEnable(GL_LIGHTING);
+}
+
 static int sign_for(int r, int d) {
     const char *n = map_rooms[r].name;
     int t = doors[d].type;
@@ -357,13 +430,23 @@ static void build_room(int r) {
             wall_box(R, side, c + D->width/2, c + D->width/2 + 0.18f, 0, D->height + 0.15f, 0.08f, D->heavy ? T_hazard : T_steel, 1);
             wall_box(R, side, c - D->width/2 - 0.18f, c + D->width/2 + 0.18f, D->height, D->height + 0.15f, 0.08f, D->heavy ? T_hazard : T_steel, 1);
             {
-                int sg = sign_for(D->a == r ? D->b : D->a, R->doors[k]);
+                int other = D->a == r ? D->b : D->a, sg = sign_for(other, R->doors[k]);
                 float sw = 0.55f;
                 float sy = D->height + 0.76f > WALL_H - 0.04f ? WALL_H - 0.04f - 0.54f : D->height + 0.22f;
                 V3 p0 = side_point(R, side, c - sw, sy, 0.03f), p1 = side_point(R, side, c + sw, sy, 0.03f);
                 V3 p2 = side_point(R, side, c + sw, sy + 0.54f, 0.03f), p3 = side_point(R, side, c - sw, sy + 0.54f, 0.03f);
-                if (side == 0 || side == 3) geo_quad(p0, p1, p2, p3, T_sign[sg], 0, 0, 1.3f);
-                else geo_quad(p1, p0, p3, p2, T_sign[sg], 0, 0, 1.3f);
+                GLuint tx = T_sign[sg];
+                if (sg != 5 && nsigns < MAX_SIGNS) {
+                    Sign *S = &signs[nsigns++];
+                    sign_words(S, other, R->doors[k]);
+                    tx = T_signb[S->style];
+                    if (side == 0 || side == 3) { S->u = vnorm(vsub(p1, p0)); S->o = p3; }
+                    else { S->u = vnorm(vsub(p0, p1)); S->o = p2; }
+                    S->n = vnorm(vcross(S->u, v3(0, 1, 0)));
+                    S->o = vadd(S->o, vmul(S->n, 0.006f));
+                }
+                if (side == 0 || side == 3) geo_quad(p0, p1, p2, p3, tx, 0, 0, 1.3f);
+                else geo_quad(p1, p0, p3, p2, tx, 0, 0, 1.3f);
             }
         }
         for (k = 0; k < ng; k++) for (j = k + 1; j < ng; j++) if (g[j].s0 < g[k].s0) { Gap t = g[k]; g[k] = g[j]; g[j] = t; }
@@ -454,6 +537,7 @@ static GLuint frames_list;
 
 void world_build(void) {
     int i;
+    nsigns = 0;
     load_world_textures();
     nrooms = MAP_ROOMS; ndoors = MAP_EDGES; nwalls = 0;
     map_exit_rooms[0] = map_exits[0]; map_exit_rooms[1] = map_exits[1];

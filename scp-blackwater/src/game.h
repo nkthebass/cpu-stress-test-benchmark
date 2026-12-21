@@ -143,6 +143,7 @@ void  world_draw(V3 eye, float yaw);
 void  doors_update(float dt);
 void  door_draw_all(V3 eye);
 void  window_draw_all(V3 eye);
+void  sign_draw_all(V3 eye, float r, float g, float b);   /* door sign lettering, lit by the ambient colour */
 int   room_by_id(const char *id);
 V3    room_center(int r);
 V3    room_random_point(int r, float margin);

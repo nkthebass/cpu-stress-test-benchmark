@@ -34,17 +34,23 @@ It works on Windows XP SP2/SP3 and on every later 32- or 64-bit Windows.
 3. Take the researcher's **Level 1 keycard** in the booth. Keycards open doors up to
    their level (the reader lamp is green when yours is enough).
 4. Find **SCP-914** (Lab 02, east Light Containment). Put your card in the intake,
-   leave the dial on FINE and wind the key: the card comes back one level higher. Do it
-   until you have **Level 3** for **Checkpoint A**. The Admin offices keep an **S-NAV**
-   (full site map). 173 will find you again on the way.
-5. Heavy Containment is in lockdown. The only way east is through **SCP-096's** room.
-   Walk behind it and never look at its face.
-6. **SCP-049** leaves its chamber when you reach the east half. A researcher in
-   Observation 049 dropped a **Level 4** card. Lift the lockdown at
-   **Containment Controls**, then restart the **Generator** in the power wing
-   (SCP-939 is loose there: crouch).
-7. **Checkpoint B** opens into the Entrance Zone. The **Security chief's** office
-   holds a **Level 5** card. Leave by **Gate A** (surface) or **Gate B** (rail).
+   turn the dial to FINE (it starts on 1:1) and wind the key: the card comes back one
+   level higher. Do it until you have **Level 3** for **Checkpoint A**. The Admin
+   offices keep an **S-NAV** (full site map). 173 will find you again on the way.
+5. Heavy Containment is in lockdown. The only way east is through **SCP-096's** room,
+   and its doors are sealed: release them from the **Maintenance tunnel** in the far
+   west, past SCP-106's pit. Then walk behind 096 and never look at its face.
+6. **SCP-049** leaves its chamber when you reach the east half. Somebody who died
+   there carried a **Level 4** card (a different body each run). Lift the lockdown at
+   **Containment Controls**, prime the **field exciter**, then start the **Generator**
+   (SCP-939 is loose in the power wing: crouch).
+7. **Checkpoint B** opens into the Entrance Zone. One of the senior offices holds a
+   **Level 5** card (a different one each run). Leave by **Gate A** (surface) or
+   **Gate B** (rail).
+
+Nine-Tailed Fox come in about seven minutes into the breach, and a second team later.
+They search the rooms around you and shoot Class-D on sight. Some guards survive the
+breach and keep walking their beat.
 
 Press **B** on the title screen to skip the opening and start at the breach.
 
@@ -84,7 +90,6 @@ Press **B** on the title screen to skip the opening and start at the breach.
   Keycards, first aid kits, P90 magazines and the S-NAV can go in.
 - **SCP-1162** gives you something for something; reach in with nothing and it takes
   blood. **SCP-012** pulls you toward it. **SCP-035** asks to be worn. Don't.
-- **Nine-Tailed Fox** arrive at Gate A after main power returns and shoot Class-D.
 - The **Tesla gate** fires on a 4-second cycle while main power is on.
 
 **Optional original SCP-173:** if `data/models/scp173.bwm` and

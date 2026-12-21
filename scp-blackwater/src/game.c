@@ -85,6 +85,7 @@ static float tesla_t; static int tesla_voice = -1;
 static int amb_voice = -1, alarm_voice = -1, s096_voice = -1, s106_voice = -1;
 static float amb_cd, s079_cd, s106_cd, mtf_cd, flicker, alarm_left, s035_cd;
 static int mtf_spawned;
+static int r_maint, r_exciter, door_096w, exciter_on, r_l4, r_l5;
 /* SCP-173 after the test: 0 not met again yet, 1 met; cd until it may turn up again */
 static int s173_met, s173_hcz; static float s173_cd, s173_unseen; static int last_room = -1, pd_from = -1;
 /* SCP-914 */
@@ -222,7 +223,7 @@ static void new_game(void) {
     breached = 0; breach_at = -1; intro = IN_CELL; intro_t = 0; blackout = 0; pa_cd = 30; pa_step = 0;
     mtf_spawned = 0; s106_cd = 1e9f; s079_cd = 1e9f; mtf_cd = 0; amb_cd = 25; flicker = 0; ambient_fade = 1; alarm_left = 0; s035_cd = 0;
     s173_met = 0; s173_hcz = 0; s173_cd = 0; s173_unseen = 0; last_room = P.room;
-    s914_kind = -1; s914_run = 0; s914_setting = 3; s1162_cd = 0;
+    s914_kind = -1; s914_run = 0; s914_setting = 2; s1162_cd = 0; exciter_on = 0;
     show_map = 0; showdoc = -1; msg_timer = sub_timer = 0; arrow_on = 0;
     snd_stop_all(); amb_voice = alarm_voice = s096_voice = s106_voice = tesla_voice = -1;
     for (i = 0; i < ndoors; i++) { doors[i].open = doors[i].target = doors[i].type == E_HALL; doors[i].broken = 0; doors[i].lock079 = 0; doors[i].autoclose = 0; doors[i].script_lock = 0; }
@@ -234,6 +235,9 @@ static void new_game(void) {
     r_173 = R("SCP-173 chamber"); r_obs173 = R("Observation 173"); r_012 = R("SCP-012 room"); r_035 = R("SCP-035 chamber");
     r_914 = R("Lab 02 - SCP-914"); r_079 = R("SCP-079 chamber"); r_tesla = R("Tesla gate"); r_controls = R("Containment Controls");
     r_1162 = R("SCP-1162 room"); r_chkA = R("Checkpoint A"); r_chkB = R("Checkpoint B"); r_obs049 = R("Observation 049"); r_chief = R("Security chief");
+    r_maint = R("H23"); r_exciter = R("Exciter room");
+    door_096w = -1;
+    for (i = 0; i < rooms[r_096].ndoors; i++) { int d = rooms[r_096].doors[i]; if (doors[d].pos.x < room_center(r_096).x) door_096w = d; }
     door_cell = door_of(P.room); door_173 = door_of(r_173); door_049 = door_of(r_049);
     esc_point = door_side_point(door_173, doors[door_173].a == r_173 ? doors[door_173].b : doors[door_173].a, 1.8f);
     tesla_vert = 0;
@@ -310,7 +314,14 @@ static void new_game(void) {
     item_in(I_P90, "Armory", 0, 0.02f, 1.5f, 0);
     item_in(I_AMMO, "Armory", 1, 0.02f, 0, 0);
     item_in(I_AMMO, "Security HQ", -2, 0.02f, 1.5f, 0);
-    item_in(I_CARD, "Security chief", -1.2f, 0.82f, -2.8f, 5);
+    {   /* the Level 5 card is in one of the senior offices; which one changes every run */
+        static const char *c5[] = {"Security chief", "Director's office", "Security HQ", "Server room"};
+        int k = rand() % 4;
+        r_l5 = R(c5[k]);
+        item_in(I_CARD, c5[k], -1.2f, 0.82f, -1.8f, 5);
+        corpse(r_l5, at(c5[k], 0.8f, 0, 0.6f), 0);
+        item_in(I_DOC, c5[(k + 1) % 4], 0.5f, 0.02f, 0.5f, DCARD);
+    }
 
     amb_voice = snd_play(S("amb_vent"), 0.25f, 0, 1);
     state = ST_PLAY;
@@ -383,7 +394,7 @@ static int npc_goto(Npc *n, V3 target, float speed, float dt) {
     float l;
     if (cr >= 0) n->room = cr;
     if (tr >= 0 && n->room >= 0 && n->room != tr) {
-        int door, card = n->script ? 0 : (n->kind == N_MTF || n->kind == N_GUARD) ? 5 : n->kind == N_STAFF ? 3 : 0;
+        int door, card = n->script ? 0 : n->kind == N_MTF ? 6 : n->kind == N_GUARD ? 5 : n->kind == N_STAFF ? 3 : 0;
         if (find_path_next(n->room, tr, card, npc_kind_path(n->kind), &wp, &door)) {
             Door *D = &doors[door];
             if (D->type == E_HALL) wp = door_side_point(door, D->a == n->room ? D->b : D->a, 1.0f);
@@ -727,11 +738,21 @@ static void update_human(Npc *n, float dt) {
         }
     } else {
         n->clip = model_clip(n->model, "idle");
-        if (n->kind == N_MTF) {   /* sweep toward the player's area */
+        if (n->kind == N_MTF) {   /* hunt: each soldier searches a different room near where you are */
             n->think -= dt;
-            if (n->think <= 0) { n->think = 10; n->target = P.room >= 0 && zone_of(P.room) == 0 ? room_random_point(P.room, 1.5f) : n->target; if (n->voice_cd <= 0) { npc_voice(n, rand() & 1 ? "mtf_search1" : "mtf_search2", 1, 25); n->voice_cd = 15; } }
+            if (n->think <= 0 && P.room >= 0) {
+                int tries, pick = P.room;
+                n->think = 9 + frand() * 8;
+                for (tries = 0; tries < 60; tries++) { int q = rand() % nrooms; if (dist2d(room_center(q), P.pos) < 28 && zone_of(q) == zone_of(P.room)) { pick = q; break; } }
+                n->target = room_random_point(pick, 1.2f);
+                if (n->voice_cd <= 0 && dist2d(n->pos, P.pos) < 35) { npc_voice(n, rand() & 1 ? "mtf_search1" : "mtf_search2", 1, 25); n->voice_cd = 15; }
+            }
             n->clip = model_clip(n->model, "walk");
-            npc_goto(n, n->target, 1.8f, dt);
+            npc_goto(n, n->target, 1.9f, dt);
+        } else if (n->nroute) {   /* surviving guards keep walking their beat */
+            if (n->think <= 0) { n->think = 5 + frand() * 5; n->target = room_random_point(n->route[n->ridx], 1.5f); n->ridx = (n->ridx + 1) % n->nroute; }
+            if (npc_goto(n, n->target, 1.4f, dt)) { n->think -= dt; n->clip = model_clip(n->model, "idle"); }
+            else n->clip = model_clip(n->model, "walk");
         }
     }
 }
@@ -753,7 +774,7 @@ static void update_npcs(float dt) {
         }
         if (!n->alive) continue;
         /* far away and unimportant: let it be */
-        if (fd > 70 && !n->script && n->kind != N_173 && !(n->kind == N_096 && n->state) && !(n->kind == N_049 && n->state)) continue;
+        if (fd > 70 && !n->script && n->kind != N_173 && n->kind != N_MTF && !(n->kind == N_096 && n->state) && !(n->kind == N_049 && n->state)) continue;
         if (n->script) update_script_npc(n, dt);
         else switch (n->kind) {
         case N_173: update_173(n, dt); break;
@@ -979,6 +1000,7 @@ static int nearest_door(float maxd) {
 
 static int near_pt(V3 p, float r) { return dist2d(P.pos, p) < r; }
 static V3 controls_pt(void) { return v3(rooms[r_controls].x0 + 0.8f, 0, room_center(r_controls).z); }
+static V3 maint_pt(void) { return v3(rooms[r_maint].x0 + 0.8f, 0, room_center(r_maint).z); }
 static V3 hole_pt(void) { return v3(room_center(r_1162).x, 0, rooms[r_1162].z0 + 0.5f); }
 
 static const char *interact_prompt(int *what, int *idx) {
@@ -1006,6 +1028,8 @@ static const char *interact_prompt(int *what, int *idx) {
     }
     if (breached && P.room == r_gen && dist2d(P.pos, vadd(room_center(r_gen), v3(0, 0, 1.45f))) < 2.0f && !gen_on) { *what = 2; return "[E] Pull the generator start lever"; }
     if (breached && P.room == r_controls && near_pt(controls_pt(), 1.8f) && !(g_flags & F_UNLOCKED)) { *what = 6; return "[E] Lift the Heavy Containment lockdown"; }
+    if (breached && P.room == r_maint && near_pt(maint_pt(), 1.8f) && doors[door_096w].script_lock) { *what = 10; return "[E] Release SCP-096 containment doors"; }
+    if (breached && P.room == r_exciter && dist2d(P.pos, vadd(room_center(r_exciter), v3(0, 0, 1.45f))) < 2.0f && !exciter_on) { *what = 11; return "[E] Prime the field exciter"; }
     if (P.room == r_914) {
         if (near_pt(p914(-4.3f, 3.6f), 1.5f)) { *what = 3; return s914_kind >= 0 ? "Intake: loaded" : "[E] Put an item in the intake"; }
         if (near_pt(p914(-0.6f, 2.4f), 0.75f)) { *what = 7; sprintf(b, "[E] Turn the dial  (now: %s)", k914[s914_setting]); return b; }
@@ -1055,12 +1079,24 @@ static void interact(void) {
         case I_PILL: P.pills++; message("SCP-500. [H] uses it when you are badly hurt."); break;
         case I_DOC: showdoc = it->val; showdoc_timer = 14; P.docs |= 1 << showdoc; break;
         }
+    } else if (what == 2 && !exciter_on) {
+        snd_play(S("lever"), 0.8f, 0, 0); snd_play(S("door_error"), 0.7f, 0, 0);
+        message("The generator won't turn over. Its field exciter is offline - prime it in the Exciter room.");
     } else if (what == 2) {
         gen_on = 1; g_flags |= F_POWER; power_time = game_time;
         snd_play(S("lever"), 1, 0, 0);
         snd_play(S("generator"), 1, 0, 0);
         say(g_flags & F_UNLOCKED ? "PA: Main power restored. Checkpoint B is open." : "PA: Main power restored. Heavy Containment remains in lockdown.", 6);
         message("The generator spins up. The lights come back.");
+    } else if (what == 10) {
+        doors[door_096w].script_lock = 0;
+        snd_play(S("lever"), 1, 0, 0); snd_play(S("mtf_beep"), 0.6f, 0, 0);
+        say("PA: Warning. SCP-096 containment doors released by manual override.", 6);
+        message("The panel clunks. Somewhere east, SCP-096's door unlocks.");
+    } else if (what == 11) {
+        exciter_on = 1;
+        snd_play(S("lever"), 1, 0, 0); snd_play_at(S("tesla_windup"), room_center(r_exciter), 0.8f, 20, 0);
+        message("The field exciter whines up to speed. The generator will start now.");
     } else if (what == 6) {
         g_flags |= F_UNLOCKED;
         snd_play(S("lever"), 1, 0, 0); snd_play(S("mtf_beep"), 0.6f, 0, 0);
@@ -1094,7 +1130,8 @@ static void interact(void) {
             snd_play_at(S(D->heavy ? "heavy_open" : (rand() & 1) ? "door_open1" : "door_open2"), D->pos, 0.9f, 22, 0);
         } else {
             snd_play(S(D->type == E_OPEN || D->type == E_DROP ? "door_error" : "keycard_bad"), 0.8f, 0, 0);
-            message(door_reason(idx, P.card));
+            if (idx == door_096w && D->script_lock) message("Sealed by the lockdown. SCP-096's door controller is in the Maintenance tunnel, far west Heavy Containment.");
+            else message(door_reason(idx, P.card));
         }
     }
 }
@@ -1113,7 +1150,7 @@ static void do_breach(void) {
         if (n->kind == N_939) n->contained = 0;
         n->state = 0; n->think = frand() * 2;
         /* Light and Heavy Containment security was caught in the first minutes */
-        if (n->kind == N_GUARD && zone_of(n->room) != 0) {
+        if (n->kind == N_GUARD && zone_of(n->room) != 0 && (n->room == R("Watch desk") || n->room == R("Guard post") || frand() < 0.6f)) {
             int r = n->room;
             kill_npc(n);
             if (r == R("Watch desk")) { add_item(I_P90, r, vadd(n->pos, v3(0.6f, 0.02f, 0.4f)), 0); add_item(I_AMMO, r, vadd(n->pos, v3(-0.5f, 0.02f, 0.6f)), 0); }
@@ -1123,10 +1160,25 @@ static void do_breach(void) {
     /* people who didn't make it, and what they carried */
     corpse(R("Lockers"), at("Lockers", 0.5f, 0, 0.8f), 2); item_in(I_CARD, "Lockers", 1.1f, 0.03f, 0.4f, 1);
     corpse(R("Genetics lab"), at("Genetics lab", -1.0f, 0, 1.6f), 1); item_in(I_CARD, "Genetics lab", -0.3f, 0.03f, 1.2f, 1);
-    corpse(R("Observation 049"), at("Observation 049", -0.8f, 0, -1.0f), 1); item_in(I_CARD, "Observation 049", -0.2f, 0.03f, -0.6f, 4);
+    corpse(R("Observation 049"), at("Observation 049", -0.8f, 0, -1.0f), 1);
+    {   /* a Level 4 card on one of the dead in east Heavy Containment; which one changes every run */
+        static const char *c4[] = {"Turbine hall", "H30", "Security wing", "Capacitor bank", "Medical bay"};
+        int k = rand() % 5, j;
+        r_l4 = R(c4[k]);
+        for (j = 0; j < 5; j++) {
+            V3 p = room_random_point(R(c4[j]), 1.6f);
+            corpse(R(c4[j]), p, j & 1 ? 0 : 1);
+            if (j == k) add_item(I_CARD, R(c4[j]), vadd(p, v3(0.6f, 0.03f, 0.3f)), 4);
+            else if (j == (k + 2) % 5) add_item(I_MEDKIT, R(c4[j]), vadd(p, v3(0.6f, 0.02f, 0.3f)), 0);
+        }
+    }
+    /* security who held their posts: they shoot Class-D on sight */
+    { Npc *g = staff(N_GUARD, "Security wing", "Security wing|Medical bay|H30|Observation 049"); if (g) g->state = 0; }
+    { Npc *g = staff(N_GUARD, "Isolation hall", "Isolation hall|Sample prep|Waste processing|Transfer bay"); if (g) g->state = 0; }
+    doors[door_096w].script_lock = 1; doors[door_096w].target = 0;
     corpse(R("SCP-096 containment"), at("SCP-096 containment", -3.5f, 0, -2.5f), 2);
     corpse(R("Transfer bay"), at("Transfer bay", 1.0f, 0, 0.5f), 0);
-    s106_cd = 360 + frand() * 180; s079_cd = 90; amb_cd = 10;
+    s106_cd = 240 + frand() * 120; s079_cd = 90; amb_cd = 10;
 }
 
 /* lights out for a moment, and something moves */
@@ -1270,19 +1322,26 @@ static const char *objective(void) {
     if (P.card == 0) { target_room = r_obs173; return "Find a keycard. The researcher in the observation booth next door had one."; }
     if (z == 2) {
         if (!P.snav) hint = "Admin offices (Level 1) keeps S-NAV units. Without one, [M] shows only where you've been.";
-        if (P.card < 3) { target_room = r_914; return "Checkpoint A needs Level 3. Refine your card in SCP-914 (Lab 02, east side of Light Containment)."; }
+        if (P.card < 3) { target_room = r_914; if (P.room == r_914) hint = "Read the operator notes by the machine."; return "Checkpoint A needs Level 3. Refine your card in SCP-914 (Lab 02, east side of Light Containment)."; }
         target_room = r_chkA; return "You have Level 3. Leave Light Containment through Checkpoint A.";
     }
     if (z == 1) {
-        if (!P.seen_east) { target_room = r_096; hint = "SCP-096's containment is breached. Walk behind it. Never look at its face."; return "Containment Controls is on the far side of Heavy Containment, past SCP-096's room."; }
+        if (!P.seen_east) {
+            if (door_096w >= 0 && doors[door_096w].script_lock) { target_room = r_maint; hint = "SCP-106's pressure pit is out west. If the floor starts to rot under you, run."; return "The only way east is through SCP-096's room, and the lockdown sealed it. Release its doors from the Maintenance tunnel, far west Heavy Containment."; }
+            target_room = r_096; hint = "SCP-096 is in there. Walk behind it. Never look at its face."; return "Go through SCP-096's containment into east Heavy Containment.";
+        }
         if (!(g_flags & F_UNLOCKED)) {
-            if (P.card < 4) { target_room = r_obs049; hint = "SCP-049 is out of its chamber. It is slow - keep moving."; return "Controls needs Level 4. A researcher in Observation 049 carried one."; }
+            if (P.card < 4) { target_room = -1; hint = "SCP-049 is out of its chamber. It is slow - keep moving."; return "Containment Controls needs Level 4. Search the staff who died in east Heavy Containment."; }
             target_room = r_controls; return "Lift the lockdown at Containment Controls.";
         }
-        if (!(g_flags & F_POWER)) { target_room = r_gen; hint = "SCP-939 hunts the power wing by sound. Crouch [CTRL]."; return "Checkpoint B also needs main power: restart the Generator in the power wing (Level 3)."; }
+        if (!(g_flags & F_POWER)) {
+            hint = "SCP-939 hunts the power wing by sound. Crouch [CTRL].";
+            if (!exciter_on) { target_room = r_exciter; return "Checkpoint B also needs main power. Prime the field exciter in the power wing, then start the Generator."; }
+            target_room = r_gen; return "Start the Generator.";
+        }
         target_room = r_chkB; return "Checkpoint B is open. Get into the Entrance Zone.";
     }
-    if (P.card < 5) { target_room = r_chief; hint = P.has_gun ? NULL : "The Armory (Level 3) has a P90. Nine-Tailed Fox shoot Class-D on sight."; return "The gates need Level 5. The Security chief's office (Level 4) keeps one."; }
+    if (P.card < 5) { target_room = -1; hint = P.has_gun ? NULL : "The Armory (Level 3) has a P90. Nine-Tailed Fox shoot Class-D on sight."; return "The gates need Level 5. Senior staff keep them: search the Entrance Zone offices."; }
     {
         V3 a = room_center(map_exit_rooms[0]), b = room_center(map_exit_rooms[1]);
         target_room = dist2d(P.pos, a) < dist2d(P.pos, b) ? map_exit_rooms[0] : map_exit_rooms[1];
@@ -1329,12 +1388,24 @@ static void facility_update(float dt) {
     }
 
     /* Nine-Tailed Fox come in once the power is back (or after twenty minutes) */
-    if (!mtf_spawned && ((g_flags & F_POWER && game_time - power_time > 30) || game_time > breach_at + 1200)) {
-        int r = R("Gate A - Surface"), k;
-        mtf_spawned = 1;
+    if (mtf_spawned < 2 && intro == IN_FREE && P.room >= 0 &&
+        ((mtf_spawned == 0 && (game_time > breach_at + 420 || ((g_flags & F_POWER) && game_time - power_time > 30))) ||
+         (mtf_spawned == 1 && game_time > breach_at + 900))) {
+        /* they come in through the nearest checkpoint to wherever you are, out of sight */
+        int k, best = -1, tries;
+        for (tries = 0; tries < 400; tries++) {
+            int q = rand() % nrooms;
+            float dd = dist2d(room_center(q), P.pos);
+            if (!rooms[q].corridor || zone_of(q) != zone_of(P.room) || dd < 35 || dd > 70) continue;
+            if (line_clear(v3(room_center(q).x, 1.5f, room_center(q).z), eye_pos())) continue;
+            best = q; break;
+        }
+        if (best < 0) best = R("Gate A - Surface");
+        mtf_spawned++;
         snd_play(S("mtf_announce"), 1, 0, 0);
-        say("INTERCOM: Mobile Task Force unit Epsilon-11, designated Nine-Tailed Fox, has entered the facility.", 8);
-        for (k = 0; k < 3; k++) { Npc *n = spawn(N_MTF, r, room_random_point(r, 1.0f)); if (n) n->think = k * 2; }
+        say(mtf_spawned == 1 ? "INTERCOM: Mobile Task Force unit Epsilon-11, designated Nine-Tailed Fox, has entered the facility."
+                             : "INTERCOM: Epsilon-11 second team deployed. All Class-D personnel are to be terminated on sight.", 8);
+        for (k = 0; k < 3; k++) { Npc *n = spawn(N_MTF, best, room_random_point(best, 0.8f)); if (n) n->think = k * 3; }
     }
 
     /* SCP-079 locks doors near the player and talks on the PA */
@@ -1514,18 +1585,24 @@ static void draw_props_dynamic(void) {
         }
         glPopMatrix();
     }
-    /* generator lever */
-    if (r_gen >= 0 && dist2d(room_center(r_gen), P.pos) < 30) {
-        V3 c = room_center(r_gen);
+    /* generator and field exciter levers */
+    for (i = 0; i < 2; i++) {
+        int rr = i ? r_exciter : r_gen, on = i ? exciter_on : gen_on && breached;
+        V3 c;
+        if (rr < 0 || dist2d(room_center(rr), P.pos) > 30) continue;
+        c = room_center(rr);
         glColor3f(1, 1, 1);
         draw_box(v3(c.x - 0.15f, 0, c.z + 1.3f), v3(c.x + 0.15f, 1.1f, c.z + 1.6f), T_dark);
-        glPushMatrix(); glTranslatef(c.x, 1.0f, c.z + 1.45f); glRotatef(gen_on && breached ? 50.0f : -50.0f, 1, 0, 0);
+        glPushMatrix(); glTranslatef(c.x, 1.0f, c.z + 1.45f); glRotatef(on ? 50.0f : -50.0f, 1, 0, 0);
         draw_box(v3(-0.03f, 0, -0.03f), v3(0.03f, 0.45f, 0.03f), T_hazard); glPopMatrix();
     }
-    /* Containment Controls console */
-    if (r_controls >= 0 && dist2d(room_center(r_controls), P.pos) < 30) {
-        V3 c = controls_pt();
-        float x0 = rooms[r_controls].x0;
+    /* Containment Controls console, and the Maintenance door controller */
+    for (i = 0; i < 2; i++) {
+        int rr = i ? r_maint : r_controls, lit = i ? (door_096w >= 0 && !doors[door_096w].script_lock) : (g_flags & F_UNLOCKED) != 0;
+        V3 c;
+        float x0;
+        if (rr < 0 || dist2d(room_center(rr), P.pos) > 30) continue;
+        c = v3(rooms[rr].x0 + 0.8f, 0, room_center(rr).z); x0 = rooms[rr].x0;
         glColor3f(0.9f, 0.9f, 0.9f);
         draw_box(v3(x0, 0, c.z - 1.4f), v3(x0 + 0.55f, 0.95f, c.z + 1.4f), T_steel);
         draw_box(v3(x0, 0.95f, c.z - 1.3f), v3(x0 + 0.2f, 1.6f, c.z + 1.3f), T_dark);
@@ -1533,7 +1610,7 @@ static void draw_props_dynamic(void) {
         draw_box(v3(x0 + 0.2f, 1.02f, c.z - 1.2f), v3(x0 + 0.21f, 1.55f, c.z - 0.1f), T_monitor);
         draw_box(v3(x0 + 0.2f, 1.02f, c.z + 0.1f), v3(x0 + 0.21f, 1.55f, c.z + 1.2f), T_monitor);
         /* the lockdown switch: red until lifted */
-        if (g_flags & F_UNLOCKED) glColor3f(0.3f, 1.6f, 0.4f); else glColor3f(1.8f, 0.25f, 0.2f);
+        if (lit) glColor3f(0.3f, 1.6f, 0.4f); else glColor3f(1.8f, 0.25f, 0.2f);
         draw_box(v3(x0 + 0.3f, 0.95f, c.z - 0.12f), v3(x0 + 0.5f, 1.05f, c.z + 0.12f), T_light);
     }
     /* SCP-914: intake booth, the clockwork body, output booth */
@@ -1708,6 +1785,7 @@ static float light_level(void) {
     if (flicker > 0 && rand() % 3 == 0) k *= 0.25f;
     return k;
 }
+static float sign_amb[3];
 static void setup_lights(float k) {
     float amb[4], dif[4] = {0.95f, 0.92f, 0.82f, 1}, zero[4] = {0, 0, 0, 1}, pos[4] = {0, 0, 0, 1}, dir[3] = {0, 0, -1};
     float mat_d[4] = {0.9f, 0.9f, 0.9f, 1};
@@ -1719,6 +1797,7 @@ static void setup_lights(float k) {
         amb[0] = 0.3f + pulse + k * 0.3f; amb[1] = 0.07f + k * 0.32f; amb[2] = 0.07f + k * 0.3f;
     } else { amb[0] = 0.04f + k * 0.92f; amb[1] = 0.04f + k * 0.92f; amb[2] = 0.04f + k * 0.92f; }
     amb[3] = 1;
+    { int q; for (q = 0; q < 3; q++) sign_amb[q] = clampf(amb[q] * 1.25f, 0, 1); }
     if (P.flash > 0) { amb[0] += 0.3f; amb[1] += 0.25f; amb[2] += 0.15f; }
     glLightModelfv(GL_LIGHT_MODEL_AMBIENT, amb);
     glEnable(GL_LIGHTING);
@@ -1765,6 +1844,7 @@ static void draw_world(void) {
     world_draw(e, P.yaw);
     glDisable(GL_CULL_FACE);
     door_draw_all(e);
+    sign_draw_all(e, sign_amb[0], sign_amb[1], sign_amb[2]);
     draw_props_dynamic();
     draw_npcs();
     window_draw_all(e);
@@ -2015,7 +2095,7 @@ static void run_test(void) {
         else if (!strncmp(tok, "dump", 4)) {
             int j;
             printf("t=%.1f intro=%d it=%.1f room=%d(%s) pos=%.1f,%.1f card=%d hp=%.0f state=%d flags=%d %s\n", game_time, intro, intro_t, P.room, P.room >= 0 ? map_room_def(P.room)->name : "-", P.pos.x, P.pos.z, P.card, P.hp, state, g_flags, state == ST_DEAD ? death_cause : "");
-            for (j = 0; j < nnpc; j++) if (npc[j].script || npc[j].kind == N_173) printf("  npc kind=%d sc=%d alive=%d room=%d pos=%.1f,%.1f st=%d\n", npc[j].kind, npc[j].script, npc[j].alive, npc[j].room, npc[j].pos.x, npc[j].pos.z, npc[j].state);
+            for (j = 0; j < nnpc; j++) if (npc[j].script || npc[j].kind == N_173 || npc[j].kind == N_MTF) printf("  npc kind=%d sc=%d alive=%d room=%d pos=%.1f,%.1f st=%d\n", npc[j].kind, npc[j].script, npc[j].alive, npc[j].room, npc[j].pos.x, npc[j].pos.z, npc[j].state);
             fflush(stdout);
         }
     }
