@@ -15,7 +15,7 @@ os.makedirs(OUT + '/models', exist_ok=True); os.makedirs(OUT + '/textures', exis
 # name: (file, target height m, clips [(name, first, last, nframes, fps, loop)], keep brushes or None, texsize)
 MODELS = {
  'scp049': ('scp-049.b3d', 1.95, [('idle',269,345,6,4,1),('walk',358,393,10,9,1),('grab',537,600,8,8,0)], None, 256),
- 'scp096': ('scp096.b3d', 2.45, [('idle',936,1263,8,3,1),('walk',1383,1456,10,9,1),('rage',737,906,12,5,0),('run',907,935,8,14,1)], None, 256),
+ 'scp096': ('scp096.b3d', 2.38, [('idle',936,1263,8,3,1),('walk',1383,1456,10,9,1),('rage',737,906,12,5,0),('run',907,935,8,14,1)], None, 256),
  'scp106': ('106_2.b3d', 1.95, [('idle',284,284,1,1,1),('walk',284,333,10,8,1),('rise',110,259,12,6,0)], None, 256),
  'scp939': ('scp-939.b3d', 1.35, [('idle',290,405,6,3,1),('walk',644,683,10,9,1),('run',449,464,6,14,1),('attack',18,68,8,12,0)], None, 256),
  'guard':  ('guard.b3d', 1.82, [('walk',1,38,10,9,1),('run',39,76,8,12,1),('idle',77,201,6,3,1),('aim',302,344,4,4,1)], None, 256),
@@ -27,6 +27,7 @@ MODELS = {
  'p90':    ('MTF2.b3d', None, [('rest',None,None,1,1,1)], [1], 256),
 }
 
+SCALE_REF = {'scp096': 'walk'}
 PRE = {'scp939': lambda v: (v[0], v[2], -v[1])}   # CB: RotateEntity obj, pitch-90
 
 def texfile(b, brush_id):
@@ -77,7 +78,9 @@ def convert(name, spec):
         for vs, ns in c[3]:
             for i in range(len(vs)):
                 vs[i] = (vs[i][0], vs[i][1], -vs[i][2]); ns[i] = (ns[i][0], ns[i][1], -ns[i][2])
-    rv = frames[0][3][0][0]
+    # measure height on a standing pose (096's first clip is it sitting on the floor)
+    ref = SCALE_REF.get(name)
+    rv = ([c for c in frames if c[0] == ref] or frames)[0][3][0][0]
     xs = [v[0] for v in rv]; ys = [v[1] for v in rv]; zs = [v[2] for v in rv]
     if height:
         s = height / (max(ys) - min(ys)); ox = (max(xs) + min(xs)) / 2; oz = (max(zs) + min(zs)) / 2; oy = min(ys)

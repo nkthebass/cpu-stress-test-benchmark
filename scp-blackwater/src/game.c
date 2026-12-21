@@ -475,12 +475,16 @@ static void update_096(Npc *n, float dt) {
     float d = dist2d(n->pos, P.pos);
     if (n->state == 0) {
         n->clip = 0;
-        /* face: in front of 096 and on screen */
-        if (d < 26 && P.blink_closed <= 0) {
+        /* it sobs quietly while it sits: you hear it before you see it */
+        if (d < 22 && s096_voice < 0) s096_voice = snd_play_at(S("s096_cry"), v3(n->pos.x, 1.0f, n->pos.z), 0.45f, 22, 1);
+        else if (d > 26 && s096_voice >= 0) { snd_stop(s096_voice); s096_voice = -1; }
+        /* face: in front of 096 and on screen (not while it is still in containment) */
+        if (!n->contained && d < 26 && P.blink_closed <= 0) {
             V3 face = v3(sinf(n->yaw), 0, -cosf(n->yaw)), to = vnorm(vsub(P.pos, n->pos));
             if (vdot(face, to) > 0.2f && player_sees(n->pos, 2.0f, 0.82f)) {
                 n->state = 1; n->timer = 0;
                 snd_play(S("s096_trigger"), 1, 0, 0);
+                if (s096_voice >= 0) snd_stop(s096_voice);
                 s096_voice = snd_play_at(S("s096_cry"), v3(n->pos.x, 1.6f, n->pos.z), 1, 60, 1);
                 say("You saw its face.", 3);
             }
