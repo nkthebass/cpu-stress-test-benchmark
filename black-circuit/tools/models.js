@@ -43,6 +43,9 @@ function material(color,type="paint",emissive=0,repeat=1){
       if((x<3||x>60)&&(y<3||y>60)) wear+=24;
     } else if(type==="hazard"){
       wear+=((x+y)>>4)%2===0?12:-76;
+    } else if(type==="plate"){ /* a door leaf: brushed, darker rim, a rivet in each corner */
+      wear+=Math.sin(x*1.7)*2+(x<2||x>61||y<2||y>61?-14:0);
+      for(const [px,py] of [[5,5],[58,5],[5,58],[58,58]]){const dx=x-px,dy=y-py;if(dx*dx+dy*dy<5) wear+=18;}
     } else if(type==="glass"){
       wear+=(y%5===0?10:-2)+Math.sin(x*.14)*5;
     } else if(type==="grate"){
@@ -100,6 +103,8 @@ const mat={
   sick:material(0x7d9a62,"paint",0,2.1), stained:material(0x8f5a2c,"cloth",.05,2.1), glow:material(0xff5a3c,"glass",.9),
   mtfWhite:material(0xd9dcd6,"cloth",.06,1.6), mtfBlack:material(0x1b1d1e,"cloth",0,1.8), mtfVisor:material(0xf0c020,"glass",.42),
   gun:material(0x26292a,"metal",0,2.2), coat:material(0xdedfd8,"cloth",.08,1.5), slacks:material(0x3e4247,"cloth",0,1.6),
+  /* doors: the standard leaf and the heavy containment leaf */
+  door:material(0x7b8584,"plate",0,.5), heavyDoor:material(0x4b5352,"plate",0,.5),
   olive:material(0x56603e,"cloth",0,1.7), tan:material(0x8a7a55,"cloth",0,1.8), mask035:material(0xd9c49a,"paint",.12,1.6),
   monitor:signage(["ANNEX 19-B","CCTV","LOCKDOWN"],"#a3d7ab","#17382e"),
   /* contained SCPs' props: SCP-079's face on its CRT, SCP-012's score in red */
@@ -166,6 +171,23 @@ function reshape(mesh,start,fn){
 function slab(mesh,surface,x,z,y,w,d){
   quad(mesh,surface,[[x-w/2,y,z-d/2],[x-w/2,y,z+d/2],[x+w/2,y,z+d/2],[x+w/2,y,z-d/2]],[[0,0],[0,d],[w,d],[w,0]]);
 }
+/* A flat panel facing +z (dir 1) or -z (dir -1): two triangles. */
+function face(mesh,surface,x,y,z,w,h,dir){
+  const l=x-w/2*dir, r=x+w/2*dir;
+  quad(mesh,surface,[[l,y+h/2,z],[l,y-h/2,z],[r,y-h/2,z],[r,y+h/2,z]],[[0,0],[0,h],[w,h],[w,0]]);
+}
+/* Keycard reader: a dark box with a card slot, a small display and a status light, on a door frame's
+   post. dir: +1 faces +z, -1 faces -z. lamp: the light's material (green opens, red refuses). */
+function keyReader(mesh,x,y,z,dir,lamp){
+  box(mesh,mat.dark,x,y,z,.17,.27,.05);
+  const f=z+dir*.027;
+  face(mesh,mat.edge,x,y-.005,f,.135,.235,dir);
+  face(mesh,mat.visor,x,y+.055,f+dir*.003,.1,.06,dir);     /* display */
+  face(mesh,mat.rubber,x,y-.035,f+dir*.003,.11,.022,dir);  /* card slot */
+  if(lamp) face(mesh,lamp,x,y-.088,f+dir*.003,.045,.03,dir);
+}
+/* Door frame on camera: steel posts and lintel, a hazard strip, and a reader on the right post.
+   The reader's light is green here; the shut door (movingDoor) covers it with a red one. */
 function doorFrame(mesh,x,z,w=2.14,h=2.79){
   box(mesh,mat.dark,x,h/2+.02,z-.5,w+.16,h+.07,.12);
   box(mesh,mat.steel,x-w/2-.12,h/2,z,.22,h,.42);
@@ -173,17 +195,39 @@ function doorFrame(mesh,x,z,w=2.14,h=2.79){
   box(mesh,mat.steel,x,h,z,w+.43,.20,.42);
   box(mesh,mat.edge,x,h+.025,z+.23,w+.39,.035,.025);
   box(mesh,mat.hazard,x,.018,z+.34,w+.41,.03,.22);
+  keyReader(mesh,x+w/2+.12,1.3,z+.235,1,mat.green);
 }
-function movingDoor(x,z,w=2.14,h=2.69){
+/* One leaf of a sliding door pair: the seam at x, reaching w/2 toward dir (-1 left, +1 right), centred on
+   z, with the same face on both sides (the first-person game turns the left leaf round to make the right).
+   Its trim stays within 5 cm of the centre so the leaf hides inside a 10 cm wall when it slides open.
+   heavy: a containment door, dark with hazard bands. */
+function doorLeaf(mesh,x,z,dir,heavy,w=2.14,h=2.69){
+  const half=w/2, cx=x+dir*half/2, t=.08;
+  box(mesh,heavy?mat.heavyDoor:mat.door,cx,h/2,z,half,h,t);
+  for(const s of [-1,1]){
+    const fz=z+s*(t/2+.004);
+    face(mesh,mat.dark,x+dir*.02,h/2,fz,.04,h,s);                  /* the seam */
+    face(mesh,mat.edge,x+dir*(half-.03),h/2,fz,.06,h,s);           /* the edge that slides into the wall */
+    if(heavy){
+      face(mesh,mat.hazard,cx,.55,fz,half-.12,.42,s);
+      face(mesh,mat.hazard,cx,h-.3,fz,half-.12,.18,s);
+      face(mesh,mat.steel,cx,h*.55,fz,half-.3,.05,s);
+      face(mesh,mat.steel,cx,h*.55+.5,fz,half-.3,.05,s);
+    } else {
+      face(mesh,mat.steel,cx,.16,fz,half-.12,.3,s);                 /* kick plate */
+      for(const y of [h*.4,h*.72]) face(mesh,mat.dark,cx,y,fz,half-.16,.025,s); /* grooves */
+    }
+  }
+}
+/* A shut door pair as the cameras see it, with the red light that covers the frame's green one. */
+function movingDoor(x,z,heavy=false,w=2.14,h=2.69){
   const mesh=[];
-  box(mesh,mat.steel,x,h/2,z,w,h,.25);
-  box(mesh,mat.dark,x,h/2,z+.13,.045,h,.021);
-  for(let n=1;n<7;n++) box(mesh,mat.dark,x,n*h/7,z+.13,w,.032,.028);
-  box(mesh,mat.hazard,x,.58,z+.15,w,.31,.025);
-  box(mesh,mat.red,x-.55,h-.35,z+.16,.12,.07,.04);
-  box(mesh,mat.edge,x+.59,h*.48,z+.17,.33,.14,.044);
+  doorLeaf(mesh,x,z,-1,heavy,w,h);
+  doorLeaf(mesh,x,z,1,heavy,w,h);
+  keyReaderLamp(mesh,x+w/2+.12,1.3,z-.145+.235,mat.red);
   return mesh;
 }
+function keyReaderLamp(mesh,x,y,z,lamp){ face(mesh,lamp,x,y-.088,z+.034,.045,.03,1); }
 function crate(mesh,x,y,z,size){
   box(mesh,mat.panel,x,y+size*.43,z,size,.86*size,size*.81);
   box(mesh,mat.steel,x,y+size*.84,z,size+.06,.1,size*.84);
@@ -393,7 +437,7 @@ function buildRoom(room){
       box(mesh,mat.steel,.6,2.3,1.6,.5,.05,.5);
       break;
   }
-  const shut=movingDoor(doorX,doorZ+.145);
+  const shut=movingDoor(doorX,doorZ+.145,room===0||room===6||room===9||room===11);
   return {...spec,mesh,shut};
 }
 const cctv=roomSpecs.map((_,index)=>buildRoom(index));
@@ -841,19 +885,24 @@ function walkInterior(visual){
   }
   return {mesh,solids};
 }
-/* Door: 2.14 x 2.69 m, centred on 0, sliding along x. Frame posts sit at x = +-1.19. */
-function walkDoor(){ return movingDoor(0,0); }
-function walkFrame(){
+/* Doors: 2.14 x 2.69 m pairs, centred on 0, parting along x. A leaf is the left half (seam at 0); the right
+   half is the same leaf turned round. Frame posts sit at x = +-1.19, each with a keycard reader. */
+function walkLeaf(heavy){ const mesh=[]; doorLeaf(mesh,0,0,-1,heavy); return mesh; }
+/* lamps: bit 0 the reader facing +z is green (else red), bit 1 the one facing -z */
+function walkFrame(lamps){
   const mesh=[], w=2.14, h=2.79;
   for(const s of [-1,1]) box(mesh,mat.steel,s*(w/2+.12),h/2,0,.22,h,.3);
   box(mesh,mat.steel,0,h,0,w+.43,.2,.3);
   box(mesh,mat.edge,0,h+.025,.16,w+.39,.035,.025); box(mesh,mat.edge,0,h+.025,-.16,w+.39,.035,.025);
   slab(mesh,mat.hazard,0,0,.01,w,.36);
+  /* readers on the right-hand post from each side */
+  keyReader(mesh,w/2+.12,1.3,.175,1,lamps&1?mat.green:mat.red);
+  keyReader(mesh,-(w/2+.12),1.3,-.175,-1,lamps&2?mat.green:mat.red);
   return mesh;
 }
 const walk={
   interiors:Array.from({length:13},(_,v)=>walkInterior(v)),
-  door:walkDoor(), frame:walkFrame(),
+  leaf:walkLeaf(false), heavyLeaf:walkLeaf(true), frames:[0,1,2,3].map(walkFrame),
   style:roomSpecs.map((spec,v)=>({wall:spec.wall.id,inner:spec.inner.id,sign:roomSigns[v].id})),
   floor:mat.floor.id, ceiling:mat.ceiling.id, hazard:mat.hazard.id, dark:mat.dark.id, steel:mat.steel.id, grate:mat.grate.id
 };

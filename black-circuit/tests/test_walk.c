@@ -168,6 +168,25 @@ int main(int argc, char **argv) {
         bc_walker_place(&w, &site, BC_R_SURVEIL); w.yaw = 3.14159265f * .75f; shot(dir, "fp_surveillance", &w);
         for (i = 0; i < site.doorCount; i++) site.door[i].open = 0;
         bc_walker_place(&w, &site, BC_R_LCZHALL2); w.yaw = 0; shot(dir, "fp_shut", &w);
+        /* close up: a standard door and a heavy containment door, from the outside, shut and half open */
+        for (i = 0; i < site.doorCount; i++) {
+            const bc_door *d = &site.door[i];
+            int cell = BC_ROOM[d->a].kind == BC_K_CELL ? d->a : d->b, out = cell == d->a ? d->b : d->a;
+            float dx, dz, len;
+            static int doneHeavy, doneStandard;
+            if (d->sealed || (d->heavy ? doneHeavy : doneStandard)) continue;
+            if (!d->heavy) out = d->a, cell = d->b;
+            dx = site.tile[cell].cx - site.tile[out].cx; dz = site.tile[cell].cz - site.tile[out].cz;
+            len = sqrtf(dx * dx + dz * dz); dx /= len; dz /= len;
+            w.room = out; w.x = d->x - dx * 2.6f + dz * .35f; w.z = d->z - dz * 2.6f - dx * .35f;
+            w.yaw = atan2f(dx, -dz) + .12f; w.pitch = -.05f;
+            site.door[i].open = 0;
+            shot(dir, d->heavy ? "fp_door_heavy" : "fp_door", &w);
+            site.door[i].open = .45f;
+            shot(dir, d->heavy ? "fp_door_heavy_open" : "fp_door_open", &w);
+            site.door[i].open = 0;
+            if (d->heavy) doneHeavy = 1; else doneStandard = 1;
+        }
     }
     printf("all walk tests passed\n");
     return 0;

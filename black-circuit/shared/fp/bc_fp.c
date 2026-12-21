@@ -37,17 +37,18 @@ static void say(bc_fp *g, const char *text) {
 
 /* Is the player's card too low for this door (from the room they stand in)? Someone in the room whose
    card does open it badges them through, as D-Class are taken where they go. */
-static int card_short(const bc_fp *g, int door) {
-    int level = bc_door_level(&g->site, door, g->walker.room), i;
+static int card_short_from(const bc_fp *g, int door, int room) {
+    int level = bc_door_level(&g->site, door, room), i;
     if (level <= BC_ROLE[g->sim.role].card) return 0;
     for (i = 0; i < BC_MAX_UNITS; i++) {
         const bc_unit *u = &g->sim.unit[i];
-        if (u->alive && !u->you && u->state != BC_ST_HOSTILE && u->type < BC_CREW && u->room == g->walker.room &&
+        if (u->alive && !u->you && u->state != BC_ST_HOSTILE && u->type < BC_CREW && u->room == room &&
             bc_clearance(u->type) >= level)
             return 0;
     }
     return 1;
 }
+static int card_short(const bc_fp *g, int door) { return card_short_from(g, door, g->walker.room); }
 
 static float frand(bc_fp *g) {
     g->rng = g->rng * 1664525u + 1013904223u;
@@ -690,8 +691,19 @@ static void play(bc_fp *g, const bc_fp_input *in, float dt) {
             say(g, why);
             sfx(g, BC_SFX_DOOR_LOCKED, .7f, 0);
         } else if (!bc_door_toggle(&g->site, &g->sim, g->door)) { say(g, "LOCKED: CHECKPOINT LOCKDOWN"); sfx(g, BC_SFX_DOOR_LOCKED, .7f, 0); }
+        else if (d->target && bc_door_level(&g->site, g->door, w->room) > 0) {
+            char why[40];
+            snprintf(why, sizeof why, "LEVEL %d CARD ACCEPTED", bc_door_level(&g->site, g->door, w->room));
+            say(g, why);
+        }
     }
     bc_site_update(&g->site, &g->sim, dt);
+    /* keycard readers: green on a side the player's card (or a badge in that room) opens the door from */
+    for (p = 0; p < g->site.doorCount; p++) {
+        bc_door *d = &g->site.door[p];
+        if (!d->lamp) continue; /* locked or sealed: red both sides */
+        d->lamp = (uint8_t)((card_short_from(g, p, d->a) ? 0 : 1) | (card_short_from(g, p, d->b) ? 0 : 2));
+    }
     for (p = 0; p < g->site.doorCount; p++) { /* doors anyone opens or shuts, heard where they are */
         const bc_door *d = &g->site.door[p];
         if ((uint8_t)d->target != g->doorWas[p]) {

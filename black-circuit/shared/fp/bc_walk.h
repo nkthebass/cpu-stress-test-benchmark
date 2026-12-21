@@ -39,7 +39,10 @@ typedef struct { uint8_t floor, ceiling, hazard, dark, steel, grate; } bc_walk_s
 
 #define BC_WALK_914 12 /* interior index of SCP-914's chamber */
 extern const bc_walk_interior BC_WALK_INTERIOR[13];
-extern const bc_mesh BC_WALK_DOOR, BC_WALK_FRAME;
+/* Doors part in the middle: a leaf is the left half, turned round for the right. Containment cells
+   take the heavy leaf. BC_WALK_FRAME[lamps]: the frame with a keycard reader on each face, lamps bit 0
+   green on the reader facing the frame's +z, bit 1 on the one facing -z (red otherwise). */
+extern const bc_mesh BC_WALK_LEAF, BC_WALK_HEAVY_LEAF, BC_WALK_FRAME[4];
 extern const bc_walk_style BC_WALK_STYLE[12];
 extern const bc_walk_surfaces BC_WALK_SURF;
 extern const float BC_WALK_REPEAT[];
@@ -83,6 +86,9 @@ typedef struct {
     float open;            /* 0 shut .. 1 open */
     int8_t target;         /* 1 opening, 0 closing */
     uint8_t lockWas;       /* checkpoint lock last frame (BC_LOCK_*): an alert lockdown slams it once */
+    uint8_t heavy;         /* into an SCP's cell: a heavy containment door */
+    uint8_t lamp;          /* keycard readers lit green: bit 0 the one facing room a, bit 1 facing room b.
+                              bc_site_update lights the side a door opens from; the game may refine it. */
 } bc_door;
 
 typedef struct {
@@ -92,7 +98,7 @@ typedef struct {
     int doorCount;
     bc_vertex *pool;       /* vertex pool (linear memory on 3DS) */
     int poolUsed, poolSize;
-    const bc_vertex *doorVertices, *frameVertices; /* the door and frame meshes, copied into the pool */
+    const bc_vertex *leafVertices, *heavyVertices, *frameVertices[4]; /* door meshes, copied into the pool */
     int full;              /* 1 if the pool ran out while building */
     int8_t grid[BC_MAP_H][BC_MAP_W]; /* room on each map cell, or -1 */
 } bc_site;

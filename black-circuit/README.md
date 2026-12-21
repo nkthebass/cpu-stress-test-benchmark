@@ -78,6 +78,18 @@ through it, and an alarm opens every door to the response team. A CI mole can
 only sabotage a cell its card opens, and a CI raid stops for a tick to blow a
 Level 3 chamber door. The STAFF tab shows each kind's card.
 
+### Doors and keycard readers
+
+Doors are steel pairs that part in the middle and slide into the wall. The
+doors of the SCP cells are heavy containment doors, darker and banded with
+hazard stripes. Every door frame carries a keycard reader on the right-hand
+post on each side: a card slot, a small display and a status light. On the
+CCTV feeds the light is red while a cell door is shut and green when it is
+open. In Black Circuit 3D each reader shows whether it will let you through
+from its side: green when your card opens the door (or someone in the room can
+badge you through), red when it needs a higher card, is locked down or leads
+out of the site. A higher-level door you open says "LEVEL N CARD ACCEPTED".
+
 ## Class E
 
 Staff exposed to an anomaly are Class E until the Medical Bay clears them.
@@ -250,7 +262,9 @@ pc/          WebAssembly adapters, software 3D renderer, tiny libc, page shells
 web/         The packed PC builds (the director game, and the 3D preview)
 tools/       models.js (model builders), export_assets.mjs, import_models.py + b3d.py
              (SCP:CB model import), import_sounds.py (SCP:CB sounds; needs ffmpeg),
-             imported/ (converted SCP-173, SCP:CB credits)
+             pack_textures.py (the texture pack), imported/ (converted SCP-173, SCP:CB credits)
+textures/    Every texture as PNG: 3ds/ (3DS and PC), ds/ (16-colour DS), a contact
+             sheet, the font, INDEX.txt, and all of it in BlackCircuit_Textures.zip
 tests/       core tests with a scripted director, UI fuzzer, host screen preview,
              walk tests, first-person game tests and a first-person fuzzer
 ```
@@ -259,6 +273,9 @@ The core uses only integers and a fixed LCG, so every build plays the same
 game for the same seed and orders. One tick is ten game minutes.
 
 ## Building
+
+The texture pack (textures/) is made from the generated data:
+`node tools/export_assets.mjs && python3 tools/pack_textures.py` (needs Pillow).
 
 3DS (devkitPro):
 

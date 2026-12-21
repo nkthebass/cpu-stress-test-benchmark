@@ -431,8 +431,9 @@ void bc_site_build(bc_site *site, const bc_state *s, int zones, bc_vertex *pool,
     site->zones = zones;
     site->pool = pool;
     site->poolSize = poolSize;
-    site->doorVertices = copy_mesh(site, &BC_WALK_DOOR);
-    site->frameVertices = copy_mesh(site, &BC_WALK_FRAME);
+    site->leafVertices = copy_mesh(site, &BC_WALK_LEAF);
+    site->heavyVertices = copy_mesh(site, &BC_WALK_HEAVY_LEAF);
+    for (i = 0; i < 4; i++) site->frameVertices[i] = copy_mesh(site, &BC_WALK_FRAME[i]);
     for (r = 0; r < BC_ROOMS; r++) {
         bc_tile *t = &site->tile[r];
         t->built = (zones >> BC_ROOM[r].zone) & 1;
@@ -459,6 +460,8 @@ void bc_site_build(bc_site *site, const bc_state *s, int zones, bc_vertex *pool,
                 d->b = (uint8_t)o;
                 d->side = (uint8_t)sd;
                 d->sealed = !t->built || !site->tile[o].built;
+                d->heavy = BC_ROOM[r].kind == BC_K_CELL || BC_ROOM[o].kind == BC_K_CELL;
+                d->lamp = d->sealed ? 0 : 3;
                 d->x = (t->cx + site->tile[o].cx) * .5f;
                 d->z = (t->cz + site->tile[o].cz) * .5f;
                 site->doorCount++;
@@ -525,6 +528,7 @@ void bc_site_update(bc_site *site, const bc_state *s, float seconds) {
             if (lock == BC_LOCK_ALERT && d->lockWas != BC_LOCK_ALERT) d->target = 0; /* an alert seals it, once */
             d->lockWas = (uint8_t)lock;
         }
+        d->lamp = bc_door_locked(site, s, i) ? 0 : 3;
         if (d->target) d->open = d->open + step > 1 ? 1 : d->open + step;
         else d->open = d->open - step < 0 ? 0 : d->open - step;
     }
@@ -696,24 +700,32 @@ int bc_site_view(const bc_site *site, const bc_walker *w, float tanHalfX, bc_dra
         tile_model(&out[n].model, t->cx, 0, t->cz, 0);
         n++;
     }
-    for (i = 0; i < site->doorCount && n + 2 <= max; i++) {
+    for (i = 0; i < site->doorCount && n + 3 <= max; i++) {
         const bc_door *d = &site->door[i];
-        int quarter = d->side == BC_SIDE_N || d->side == BC_SIDE_S ? 0 : 1;
-        float slide = d->open * 2.05f;
+        int quarter = d->side == BC_SIDE_N || d->side == BC_SIDE_S ? 0 : 1, leaf, lamps;
+        /* each leaf slides its own width into the wall; the frame's local +z is world +z (quarter 0)
+           or world -x (quarter 1) */
+        float slide = d->open * 1.05f, dx = quarter ? 0 : slide, dz = quarter ? slide : 0;
+        const bc_mesh *mesh = d->heavy ? &BC_WALK_HEAVY_LEAF : &BC_WALK_LEAF;
+        int aPlus = quarter ? site->tile[d->a].cx < d->x : site->tile[d->a].cz > d->z;
         if (!doorSeen[i] || !bc_in_view(w, d->x, d->z, 1.6f, tanHalfX)) continue;
-        out[n].vertices = site->frameVertices;
-        out[n].batches = BC_WALK_FRAME.batches;
-        out[n].batchCount = BC_WALK_FRAME.batchCount;
-        out[n].triangles = BC_WALK_FRAME.triangles;
+        lamps = aPlus ? d->lamp : ((d->lamp & 1) << 1) | ((d->lamp >> 1) & 1);
+        out[n].vertices = site->frameVertices[lamps & 3];
+        out[n].batches = BC_WALK_FRAME[lamps & 3].batches;
+        out[n].batchCount = BC_WALK_FRAME[lamps & 3].batchCount;
+        out[n].triangles = BC_WALK_FRAME[lamps & 3].triangles;
         tile_model(&out[n].model, d->x, 0, d->z, quarter);
         n++;
         if (d->open >= .999f) continue;
-        out[n].vertices = site->doorVertices;
-        out[n].batches = BC_WALK_DOOR.batches;
-        out[n].batchCount = BC_WALK_DOOR.batchCount;
-        out[n].triangles = BC_WALK_DOOR.triangles;
-        tile_model(&out[n].model, d->x + (quarter ? 0 : slide), 0, d->z + (quarter ? slide : 0), quarter);
-        n++;
+        for (leaf = 0; leaf < 2; leaf++) { /* the left leaf, then the right: the same leaf turned round */
+            float sign = leaf ? 1.f : -1.f;
+            out[n].vertices = d->heavy ? site->heavyVertices : site->leafVertices;
+            out[n].batches = mesh->batches;
+            out[n].batchCount = mesh->batchCount;
+            out[n].triangles = mesh->triangles;
+            tile_model(&out[n].model, d->x + sign * dx, 0, d->z + sign * dz, quarter + leaf * 2);
+            n++;
+        }
     }
     return n;
 }
