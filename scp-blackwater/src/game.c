@@ -344,18 +344,31 @@ static void update_173(Npc *n, float dt) {
             }
         }
     }
-    if (seen) { n->timer = 0; if (n->voice >= 0) { snd_stop(n->voice); n->voice = -1; } return; }
-    /* unobserved: it moves - very fast up close */
-    {
-        float sp = d < 14 ? 11.0f : 2.2f;
-        V3 old = n->pos;
-        if (P.room >= 0 && (n->room == P.room || line_clear(n->pos, P.pos) || d < 14)) npc_goto(n, P.pos, sp, dt);
-        else if (P.room >= 0) npc_goto(n, room_center(P.room), sp, dt);
-        if (dist2d(old, n->pos) > 0.001f && (n->voice < 0 || !snd_playing(n->voice)) && d < 20)
-            n->voice = snd_play_at(S("s173_drag"), n->pos, 0.7f, 18, 0);
-        if (n->voice >= 0) snd_set_pos(n->voice, n->pos);
+    {   /* first sighting / getting close: a sting so it never arrives unannounced */
+        static float warn_cd;
+        int closing = d < 12 && (n->room == P.room || line_clear(v3(n->pos.x, 1.2f, n->pos.z), eye_pos()));
+        warn_cd -= dt;
+        if (closing && warn_cd <= 0) {
+            static const char *st[] = {"horror1", "horror2", "horror3", "horror4"};
+            snd_play(S(st[rand() % 4]), 0.8f, 0, 0);
+            snd_play_at(S("s173_rattle"), n->pos, 1, 30, 0);
+            warn_cd = 45;
+        }
+        if (seen) { n->timer = 0; if (n->voice >= 0) { snd_stop(n->voice); n->voice = -1; } return; }
+        n->timer += dt;
+        /* unobserved: it moves. Fast only when it has a clear run at you (same room or
+           line of sight); otherwise it travels through the corridors at walking pace. */
+        {
+            float sp = closing ? 9.0f : 2.2f;
+            V3 old = n->pos;
+            if (P.room >= 0) npc_goto(n, P.pos, sp, dt);
+            if (dist2d(old, n->pos) > 0.001f && (n->voice < 0 || !snd_playing(n->voice)) && d < 35)
+                n->voice = snd_play_at(S("s173_drag"), n->pos, 1.0f, 32, 0);
+            if (n->voice >= 0) snd_set_pos(n->voice, n->pos);
+        }
     }
-    if (dist2d(n->pos, P.pos) < 0.8f && state == ST_PLAY) {
+    /* it must reach you and you must have been looking away for a moment */
+    if (dist2d(n->pos, P.pos) < 0.8f && n->timer > 0.3f && state == ST_PLAY) {
         static const char *snaps[] = {"s173_snap1", "s173_snap2", "s173_snap3"};
         snd_play(S(snaps[rand() % 3]), 1, 0, 0);
         kill_player("SCP-173 snapped your neck while you weren't looking.");
