@@ -68,6 +68,13 @@ checkpoint, open only while the power is off), both (power + override) and one-w
   Epsilon-11 "Nine-Tailed Fox"** is announced, enters at the Surface and sweeps toward you.
 - A **Tesla gate** in the North walk fires on a 4-second cycle once the power is on.
 
+**Optional original SCP-173:** if `data/models/scp173.bwm` and
+`data/textures/173texture.tga` are present, the game uses the SCP: Containment Breach
+173 model instead of the built-in figure. Build them with
+`python3 tools/convert_models.py <scpcb>/GFX/npcs data scp173`. That model's likeness
+comes from Izumi Kato's copyrighted sculpture, so it is for private copies only and
+is kept out of this repository.
+
 ## Build (from Linux)
 
 ```bash

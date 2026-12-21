@@ -58,7 +58,7 @@ typedef struct {
 #define MAX_NPC 48
 static Npc npc[MAX_NPC];
 static int nnpc;
-static Model *m049, *m096, *m106, *m939, *mmtf, *mguard, *mclassd, *m0492, *mp90;
+static Model *m173, *m049, *m096, *m106, *m939, *mmtf, *mguard, *mclassd, *m0492, *mp90;
 
 typedef struct { int kind; V3 pos; int taken; int room; } Item;
 enum { I_IDCARD, I_OVERRIDE, I_P90, I_AMMO, I_MEDKIT, I_DOC, I_CRATE };
@@ -236,6 +236,7 @@ void game_init(void) {
     mguard = model_load("guard"); mclassd = model_load("classd"); mmtf = mguard; m0492 = mclassd;
     T_scientist = tex_load("scientist", 1); T_crate = tex_load("bc_tan", 2);
     mp90 = model_load("p90");
+    m173 = model_load("scp173");   /* optional private add-on; falls back to the built-in figure */
     T_stone = tex_load("bc_stone", 2); T_orange = tex_load("bc_orange", 2); T_skin = tex_load("bc_skin", 2);
     T_score = tex_load("bc_score012", 2); T_mask035 = tex_load("bc_mask035", 2); T_914 = tex_load("bc_scp914", 2);
     T_card = tex_load("bc_patch", 2); T_doc = tex_load("bc_document", 2); T_glow = tex_load("bc_glow", 2);
@@ -785,7 +786,8 @@ static void do_breach(void) {
     g_flags = 0; gen_on = 0; power_time = -1; ambient_fade = 0;
     carrying = 0;
     snd_play(S("blackout"), 1, 0, 0);
-    alarm_voice = snd_play(S("alarm2"), 0.35f, 0, 1);
+    snd_play(S("alarm2"), 0.55f, 0, 0);                  /* spoken announcement, once */
+    alarm_voice = snd_play(S("alarm"), 0.22f, 0, 1);      /* klaxon keeps going until power returns */
     say("PA: Main power lost. Containment breach in Heavy Containment. All personnel evacuate. Class-D are to be detained.", 9);
     /* without power the magnetic locks on the chambers release */
     for (i = 0; i < ndoors; i++) {
@@ -800,7 +802,7 @@ static void do_breach(void) {
         if (n->kind == N_GUARD && n->room == r_watch) {
             V3 c = room_center(r_watch);
             n->alive = 0; n->kind = N_CORPSE; n->pos = vadd(c, v3(-1.5f, 0, 1.2f)); n->yaw = 0.7f;
-            add_item(I_IDCARD, r_watch, vadd(c, v3(-1.5f, 0.79f, -2.8f)));
+            add_item(I_IDCARD, r_watch, vadd(c, v3(-0.8f, 0.03f, 0.5f)));
             add_item(I_P90, r_watch, vadd(c, v3(-0.6f, 0.02f, 1.6f)));
         }
     }
@@ -1086,7 +1088,7 @@ static void draw_props_dynamic(void) {
         glRotatef(t * 40 + i * 30, 0, 1, 0);
         glColor3f(1, 1, 1);
         switch (it->kind) {
-        case I_IDCARD: draw_box(v3(-0.09f, 0, -0.055f), v3(0.09f, 0.01f, 0.055f), T_card); break;
+        case I_IDCARD: glColor3f(1.6f, 1.6f, 1.6f); draw_box(v3(-0.14f, 0, -0.09f), v3(0.14f, 0.015f, 0.09f), T_card); break;
         case I_OVERRIDE: glColor3f(1.5f, 0.6f, 0.5f); draw_box(v3(-0.09f, 0, -0.055f), v3(0.09f, 0.012f, 0.055f), T_paint); break;
         case I_P90: glRotatef(90, 0, 0, 1); glTranslatef(0.1f, 0, 0); glColor3f(1, 1, 1); model_draw(mp90, 0, 0, 1); break;
         case I_AMMO: draw_box(v3(-0.12f, 0, -0.04f), v3(0.12f, 0.05f, 0.04f), T_dark); break;
@@ -1183,7 +1185,7 @@ static void draw_npcs(void) {
         glRotatef(-n->yaw * DEG, 0, 1, 0);
         /* the human rigs from SCP:CB face +Z after conversion; the SCP rigs face -Z */
         if (n->model == mguard || n->model == mmtf || n->model == mclassd || n->model == m0492) glRotatef(180, 0, 1, 0);
-        if (n->kind == N_173) draw_173();
+        if (n->kind == N_173) { if (m173) { glRotatef(180, 0, 1, 0); glColor3f(1, 1, 1); model_draw(m173, 0, 0, bright); } else draw_173(); }
         else if (n->kind == N_106) {
             float rise = n->state == 1 ? clampf(n->timer / 3.0f, 0, 1) : 1;
             glColor4f(1, 1, 1, 1);
@@ -1239,17 +1241,10 @@ static void draw_viewmodel(void) {
     glRotatef(vm_rz, 0, 0, 1);
     glColor3f(1, 1, 1);
     model_draw(mp90, 0, 0, 1.1f);
-    /* sleeves and hands (orange jumpsuit) */
     glPopMatrix();
     glPushMatrix();
     glLoadIdentity();
     glTranslatef(0.17f + bob, -0.2f - bob2 - lower + P.recoil * 0.01f, -0.36f + P.recoil * 0.04f);
-    glRotatef(P.recoil * 3, 1, 0, 0);
-    glColor3f(1, 1, 1);
-    draw_box(v3(-0.03f, -0.13f, 0.02f), v3(0.04f, -0.05f, 0.30f), T_orange);    /* right forearm */
-    draw_box(v3(-0.025f, -0.09f, -0.03f), v3(0.035f, -0.03f, 0.04f), T_skin);   /* right hand on grip */
-    draw_box(v3(-0.20f, -0.12f, -0.02f), v3(-0.13f, -0.05f, 0.22f), T_orange);  /* left forearm */
-    draw_box(v3(-0.13f, -0.08f, -0.14f), v3(-0.06f, -0.02f, -0.06f), T_skin);   /* left hand under barrel */
     if (P.flash > 0) {
         glDisable(GL_LIGHTING); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE);
         glColor4f(1, 0.85f, 0.5f, 0.9f);

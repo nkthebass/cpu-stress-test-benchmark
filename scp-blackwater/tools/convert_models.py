@@ -19,7 +19,10 @@ MODELS = {
  'scp106': ('106_2.b3d', 1.95, [('idle',284,284,1,1,1),('walk',284,333,10,8,1),('rise',110,259,12,6,0)], None, 256),
  'scp939': ('scp-939.b3d', 1.25, [('idle',290,405,6,3,1),('walk',644,683,10,9,1),('run',449,464,6,14,1),('attack',18,68,8,12,0)], None, 256),
  'guard':  ('guard.b3d', 1.82, [('walk',1,38,10,9,1),('run',39,76,8,12,1),('idle',77,201,6,3,1),('aim',302,344,4,4,1)], None, 256),
- 'classd': ('classd.b3d', 1.78, [('idle',210,235,4,3,1),('walk',236,260,8,9,1),('run',301,319,6,12,1)], None, 256),
+ 'classd': ('classd.b3d', 1.78, [('idle',320,320,1,1,1),('walk',236,260,8,9,1),('run',301,319,6,12,1)], None, 256),
+ # SCP:CB's own 173 model. Private builds only: its likeness comes from Izumi Kato's
+ # "Untitled 2004", so the file is kept out of git (see .gitignore).
+ 'scp173': ('173_2.b3d', 2.05, [('idle',None,None,1,1,1)], None, 512),
  # the P90 carried by the MTF model, posed at rest, used as the player's weapon
  'p90':    ('MTF2.b3d', None, [('rest',None,None,1,1,1)], [1], 256),
 }

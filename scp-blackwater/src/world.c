@@ -49,16 +49,45 @@ static void load_world_textures(void) {
 }
 
 /* ---------------- props ---------------- */
-static void prop(V3 lo, V3 hi, GLuint t, float ts, float br, int solid) {
+static int prop_room = -1;
+/* true if a box would stand in front of one of the current room's doors */
+static int in_doorway(V3 lo, V3 hi) {
+    Room *R;
+    int k;
+    if (prop_room < 0) return 0;
+    R = &rooms[prop_room];
+    for (k = 0; k < R->ndoors; k++) {
+        Door *D = &doors[R->doors[k]];
+        float hw = D->width / 2 + 0.45f, dep = 1.7f;
+        float x0, x1, z0, z1;
+        if (D->vertical) { x0 = D->pos.x - dep; x1 = D->pos.x + dep; z0 = D->pos.z - hw; z1 = D->pos.z + hw; }
+        else { x0 = D->pos.x - hw; x1 = D->pos.x + hw; z0 = D->pos.z - dep; z1 = D->pos.z + dep; }
+        if (hi.x > x0 && lo.x < x1 && hi.z > z0 && lo.z < z1) return 1;
+    }
+    return 0;
+}
+static int prop(V3 lo, V3 hi, GLuint t, float ts, float br, int solid) {
+    if (in_doorway(lo, hi)) return 0;
     geo_box(lo, hi, t, ts, br);
     if (solid) add_wall(lo.x, lo.z, hi.x, hi.z);
+    return 1;
+}
+/* table top on four legs */
+static int table(V3 lo, V3 hi, GLuint top) {
+    float y = hi.y - 0.06f, i = 0.06f, l = 0.06f;
+    if (in_doorway(lo, hi)) return 0;
+    geo_box(v3(lo.x, y, lo.z), hi, top, 1, 1);
+    geo_box(v3(lo.x + i, 0, lo.z + i), v3(lo.x + i + l, y, lo.z + i + l), T_steel, 1, 1);
+    geo_box(v3(hi.x - i - l, 0, lo.z + i), v3(hi.x - i, y, lo.z + i + l), T_steel, 1, 1);
+    geo_box(v3(lo.x + i, 0, hi.z - i - l), v3(lo.x + i + l, y, hi.z - i), T_steel, 1, 1);
+    geo_box(v3(hi.x - i - l, 0, hi.z - i - l), v3(hi.x - i, y, hi.z - i), T_steel, 1, 1);
+    add_wall(lo.x, lo.z, hi.x, hi.z);
+    return 1;
 }
 /* desk with a monitor facing direction (0=-z 1=+x 2=+z 3=-x) */
 static void desk(float x, float z, int face) {
     float w = (face & 1) ? 0.7f : 1.6f, d = (face & 1) ? 1.6f : 0.7f;
-    prop(v3(x - w/2, 0.72f, z - d/2), v3(x + w/2, 0.78f, z + d/2), T_desk, 1, 1, 1);
-    prop(v3(x - w/2 + 0.05f, 0, z - d/2 + 0.05f), v3(x - w/2 + 0.12f, 0.72f, z + d/2 - 0.05f), T_steel, 1, 1, 0);
-    prop(v3(x + w/2 - 0.12f, 0, z - d/2 + 0.05f), v3(x + w/2 - 0.05f, 0.72f, z + d/2 - 0.05f), T_steel, 1, 1, 0);
+    if (!table(v3(x - w/2, 0, z - d/2), v3(x + w/2, 0.78f, z + d/2), T_desk)) return;
     {   /* monitor */
         float mx = x, mz = z;
         V3 lo = v3(mx - 0.25f, 0.78f, mz - 0.2f), hi = v3(mx + 0.25f, 1.15f, mz + 0.2f);
@@ -73,17 +102,24 @@ static void desk(float x, float z, int face) {
 }
 static void bed(float x, float z, int along_x) {
     float w = along_x ? 2.0f : 0.9f, d = along_x ? 0.9f : 2.0f;
-    prop(v3(x - w/2, 0, z - d/2), v3(x + w/2, 0.35f, z + d/2), T_steel, 1, 1, 1);
+    if (!prop(v3(x - w/2, 0, z - d/2), v3(x + w/2, 0.35f, z + d/2), T_steel, 1, 1, 1)) return;
     geo_box(v3(x - w/2 + 0.04f, 0.35f, z - d/2 + 0.04f), v3(x + w/2 - 0.04f, 0.52f, z + d/2 - 0.04f), T_sheet, 1, 1);
 }
 static void lockers(float x0, float z0, float x1, float z1) {
-    prop(v3(x0, 0, z0), v3(x1, 2.0f, z1), T_panel, 0.5f, 1, 1);
+    float u = 0.9f, a;
+    if (x1 - x0 > z1 - z0) { for (a = x0; a + 0.3f < x1; a += u) prop(v3(a, 0, z0), v3(a + u - 0.04f < x1 ? a + u - 0.04f : x1, 2.0f, z1), T_panel, 0.5f, 1, 1); }
+    else { for (a = z0; a + 0.3f < z1; a += u) prop(v3(x0, 0, a), v3(x1, 2.0f, a + u - 0.04f < z1 ? a + u - 0.04f : z1), T_panel, 0.5f, 1, 1); }
+}
+/* long counter along a wall, in sections */
+static void counter(float x0, float z0, float x1, float z1, float h, GLuint t) {
+    float u = 1.2f, a;
+    for (a = x0; a + 0.3f < x1; a += u) prop(v3(a, 0, z0), v3(a + u < x1 ? a + u : x1, h, z1), t, 1, 1, 1);
 }
 static void crate(float x, float z, float s) {
     prop(v3(x - s/2, 0, z - s/2), v3(x + s/2, s, z + s/2), T_tan, s, 1, 1);
 }
 static void machine(float x0, float z0, float x1, float z1, float h) {
-    prop(v3(x0, 0, z0), v3(x1, h, z1), T_dark, 1, 1, 1);
+    if (!prop(v3(x0, 0, z0), v3(x1, h, z1), T_dark, 1, 1, 1)) return;
     geo_box(v3(x0 - 0.02f, h * 0.55f, z0 - 0.02f), v3(x1 + 0.02f, h * 0.62f, z1 + 0.02f), T_hazard, 0.5f, 1);
     geo_box(v3((x0+x1)/2 - 0.1f, h, (z0+z1)/2 - 0.1f), v3((x0+x1)/2 + 0.1f, h + 0.08f, (z0+z1)/2 + 0.1f), T_amber, 1, -1);
 }
@@ -99,17 +135,18 @@ static void room_props(int r) {
     float cx = (R->x0 + R->x1) / 2, cz = (R->z0 + R->z1) / 2, w = R->x1 - R->x0;
     const char *n = map_rooms[r].name;
     char s = R->sector;
+    prop_room = r;
     if (strstr(n, "Cell") || strstr(n, "Holding")) {
         bed(R->x0 + 1.2f, R->z0 + 1.5f, 0); bed(R->x0 + 2.6f, R->z0 + 1.5f, 0); bed(R->x1 - 1.2f, R->z0 + 1.5f, 0);
         prop(v3(R->x1 - 1.0f, 0, R->z1 - 1.0f), v3(R->x1 - 0.3f, 0.45f, R->z1 - 0.3f), T_sheet, 1, 1, 1);
     } else if (strstr(n, "Mess") || strstr(n, "Day room") || strstr(n, "Briefing")) {
         float x;
         for (x = R->x0 + 2.5f; x < R->x1 - 1.5f; x += 3.5f) {
-            prop(v3(x - 1.2f, 0.72f, cz - 1.4f), v3(x + 1.2f, 0.78f, cz - 0.6f), T_desk, 1, 1, 1);
-            prop(v3(x - 1.2f, 0.72f, cz + 0.6f), v3(x + 1.2f, 0.78f, cz + 1.4f), T_desk, 1, 1, 1);
+            table(v3(x - 1.2f, 0, cz - 1.4f), v3(x + 1.2f, 0.78f, cz - 0.6f), T_desk);
+            table(v3(x - 1.2f, 0, cz + 0.6f), v3(x + 1.2f, 0.78f, cz + 1.4f), T_desk);
         }
     } else if (strstr(n, "Kitchen") || strstr(n, "Pantry") || strstr(n, "Stores")) {
-        prop(v3(R->x0 + 0.1f, 0, R->z0 + 0.1f), v3(R->x1 - 1.6f, 0.9f, R->z0 + 0.8f), T_steel, 1, 1, 1);
+        counter(R->x0 + 0.1f, R->z0 + 0.1f, R->x1 - 1.6f, R->z0 + 0.8f, 0.9f, T_steel);
         crate(R->x1 - 1.0f, R->z1 - 1.0f, 1.0f); crate(R->x1 - 1.0f, R->z1 - 2.2f, 0.8f);
     } else if (strstr(n, "desk") || strstr(n, "Booking") || strstr(n, "Reception") || strstr(n, "Offices") ||
                strstr(n, "Records") || strstr(n, "Dispatch") || strstr(n, "Director") || strstr(n, "Controls") ||
@@ -126,7 +163,7 @@ static void room_props(int r) {
     } else if (strstr(n, "Armory")) {
         float z;
         for (z = R->z0 + 1.0f; z < R->z1 - 1.0f; z += 1.6f) {
-            prop(v3(R->x0 + 0.05f, 0, z), v3(R->x0 + 0.55f, 1.9f, z + 1.2f), T_dark, 1, 1, 1);
+            if (prop(v3(R->x0 + 0.05f, 0, z), v3(R->x0 + 0.55f, 1.9f, z + 1.2f), T_dark, 1, 1, 1))
             geo_box(v3(R->x0 + 0.56f, 0.9f, z + 0.1f), v3(R->x0 + 0.62f, 1.6f, z + 1.1f), T_gun, 1, 1);
         }
     } else if (s == 'P') {
@@ -140,26 +177,27 @@ static void room_props(int r) {
     } else if (s == 'S') {
         if (strstr(n, "Conveyor")) prop(v3(R->x0 + 1, 0, cz - 0.6f), v3(R->x1 - 1, 0.8f, cz + 0.6f), T_rubber, 1, 1, 1);
         else if (strstr(n, "Motor")) { prop(v3(cx - 2.5f, 0, cz - 1.1f), v3(cx + 2.5f, 1.7f, cz + 1.1f), T_olive, 1, 1, 1); }
-        else { crate(R->x0 + 1.2f, R->z0 + 1.2f, 1.2f); crate(R->x0 + 2.5f, R->z0 + 1.0f, 0.9f); crate(R->x1 - 1.3f, R->z1 - 1.3f, 1.3f); crate(R->x0 + 1.1f, R->z0 + 1.1f + 0, 0.0f); }
+        else { crate(R->x0 + 1.2f, R->z0 + 1.2f, 1.2f); crate(R->x0 + 2.5f, R->z0 + 1.0f, 0.9f); crate(R->x1 - 1.3f, R->z1 - 1.3f, 1.3f); }
     } else if (strstr(n, "Showers") || strstr(n, "Washdown") || strstr(n, "Sluice")) {
         geo_quad(v3(R->x0 + 1, 0.01f, R->z1 - 1), v3(R->x1 - 1, 0.01f, R->z1 - 1), v3(R->x1 - 1, 0.01f, R->z0 + 1), v3(R->x0 + 1, 0.01f, R->z0 + 1), T_grate, 1, 1, 1);
     } else if (strstr(n, "Filtration")) {
         float x;  /* SCP-008 tanks */
         for (x = R->x0 + 1.5f; x < R->x1 - 1; x += 2.2f) {
-            prop(v3(x - 0.7f, 0, R->z0 + 0.4f), v3(x + 0.7f, 2.4f, R->z0 + 1.8f), T_toxic, 1, 1.2f, 1);
+            if (prop(v3(x - 0.7f, 0, R->z0 + 0.4f), v3(x + 0.7f, 2.4f, R->z0 + 1.8f), T_toxic, 1, 1.2f, 1))
             geo_box(v3(x - 0.75f, 2.4f, R->z0 + 0.35f), v3(x + 0.75f, 2.6f, R->z0 + 1.85f), T_steel, 1, 1);
         }
     } else if (strstr(n, "Cold storage") || strstr(n, "Specimens") || strstr(n, "Deep archive")) {
         lockers(R->x0 + 0.05f, R->z0 + 0.5f, R->x0 + 0.7f, R->z1 - 0.5f);
         lockers(R->x1 - 0.7f, R->z0 + 0.5f, R->x1 - 0.05f, R->z1 - 0.5f);
     } else if (strstr(n, "Genetics") || strstr(n, "Lab") || strstr(n, "Wet lab") || strstr(n, "Scan")) {
-        prop(v3(R->x0 + 0.1f, 0, R->z0 + 0.1f), v3(R->x1 - 0.1f, 0.9f, R->z0 + 0.8f), T_wallpale, 1, 1, 1);
+        counter(R->x0 + 0.1f, R->z0 + 0.1f, R->x1 - 0.1f, R->z0 + 0.8f, 0.9f, T_wallpale);
         desk(cx, cz + 1.0f, 0);
     } else if (strstr(n, "Rail")) {
         /* platform edge and tracks */
         prop(v3(R->x0, 0, R->z0), v3(R->x1, 0.02f, R->z0 + 3.2f), T_grate, 1, 1, 1);
         geo_box(v3(R->x0, 0, R->z0 + 3.2f), v3(R->x1, 0.03f, R->z0 + 3.6f), T_hazard, 0.5f, 1);
     }
+    prop_room = -1;
 }
 
 /* ---------------- room shell ---------------- */
@@ -568,19 +606,20 @@ void door_draw_all(void) {
     int d, side;
     for (d = 0; d < ndoors; d++) {
         Door *D = &doors[d];
-        float hw = D->width / 2, off = D->open * hw * 0.98f, th = 0.09f, k;
+        float hw = D->width / 2, ov = 0.12f, off = D->open * (hw + 0.02f), th = 0.09f, k, top;
         V3 c = D->pos;
         GLuint t = D->heavy ? T_heavydoor : T_door;
         float lit = 0.6f;
         if (fabsf(c.x - rooms[0].x0) > 1e6f) continue;
         glColor3f(lit, lit, lit);
         if (!D->broken) {
+            top = D->height + 0.1f;   /* runs up into the wall above the opening */
             if (D->vertical) {
-                slab(v3(c.x - th, 0, c.z - hw - off), v3(c.x + th, D->height, c.z - off), t);
-                slab(v3(c.x - th, 0, c.z + off), v3(c.x + th, D->height, c.z + hw + off), t);
+                slab(v3(c.x - th, 0, c.z - hw - ov - off), v3(c.x + th, top, c.z + 0.01f - off), t);
+                slab(v3(c.x - th + 0.005f, 0, c.z - 0.01f + off), v3(c.x + th - 0.005f, top, c.z + hw + ov + off), t);
             } else {
-                slab(v3(c.x - hw - off, 0, c.z - th), v3(c.x - off, D->height, c.z + th), t);
-                slab(v3(c.x + off, 0, c.z - th), v3(c.x + hw + off, D->height, c.z + th), t);
+                slab(v3(c.x - hw - ov - off, 0, c.z - th), v3(c.x + 0.01f - off, top, c.z + th), t);
+                slab(v3(c.x - 0.01f + off, 0, c.z - th + 0.005f), v3(c.x + hw + ov + off, top, c.z + th - 0.005f), t);
             }
         }
         /* button / keycard reader on both sides, right of the door */
