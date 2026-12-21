@@ -79,17 +79,27 @@ void   end_2d(void);
 extern GLuint tex_white;
 extern float g_model_tint[3];
 
+#define WALL_H 3.6f
 /* geometry builder used for rooms and props (display lists) */
+typedef struct { V3 p; float r, g, b, hx, hz; } GeoLamp;   /* colour includes power; hx/hz: fitting half size */
+typedef float (*GeoOcclusion)(V3 p, V3 n);                  /* 0 fully occluded .. 1 open */
+enum { GEO_PX = 1, GEO_NX = 2, GEO_PY = 4, GEO_NY = 8, GEO_PZ = 16, GEO_NZ = 32 };
+void geo_lighting(const GeoLamp *lamps, int n, float amb_r, float amb_g, float amb_b, GeoOcclusion occ);
 void geo_begin(void);
-void geo_uv_offset(float u, float v);   /* for the next geo_quad only */
+void geo_tint(float r, float g, float b);   /* multiplies the light of the following lit geometry */
+void geo_uv_offset(float u, float v);       /* for the next geo_quad only */
+void geo_poly(const V3 *p4, const float *uv8, GLuint tex, float bright);
+void geo_emit(const V3 *p4, GLuint tex, float r, float g, float b);
 void geo_quad(V3 a, V3 b, V3 c, V3 d, GLuint tex, float tu, float tv, float bright);
 void geo_box(V3 lo, V3 hi, GLuint tex, float tscale, float bright);
-void geo_set_lights(const V3 *lights, int n, float base, float r, float g, float b);
-GLuint geo_end(void);   /* returns display list */
+void geo_box_faces(V3 lo, V3 hi, GLuint tex, float tscale, float bright, int skip);
+void geo_shadow(float x0, float z0, float x1, float z1, float y, float spread, float alpha, int core);
+GLuint geo_end(void);           /* returns display list */
+GLuint geo_end_shadows(void);   /* display list of the contact shadows, or 0 */
+int geo_last_tris(void);
 
 /* ---------------- world (world.c) ---------------- */
 #define CELL 4.5f
-#define WALL_H 3.6f
 #define WALL_T 0.25f
 typedef struct { const char *id, *name; int x, y, w, h, token; } MapRoom;
 typedef struct { int a, b, type, vertical; float px, py; int level; } MapEdge;
@@ -115,7 +125,8 @@ typedef struct {
 typedef struct {
     float x0, z0, x1, z1;      /* interior bounds */
     char sector;
-    GLuint list;
+    GLuint list, shadows;
+    int tris;                  /* triangles in list + shadows */
     int visited;
     int ndoors, doors[12];
     V3 lights[16]; int nlights;
