@@ -1425,7 +1425,7 @@ static const char *objective(void) {
     if (z == 2) {
         if (!P.snav) hint = "Admin offices (Level 1) keeps S-NAV units. Without one, [M] shows only where you've been.";
         if (P.card < 3) { target_room = r_914; if (P.room == r_914) hint = "Read the operator notes by the machine."; return "Checkpoint A needs Level 3. Refine your card in SCP-914 (Lab 02, east side of Light Containment)."; }
-        target_room = r_chkA; return "You have Level 3. Leave Light Containment through Checkpoint A.";
+        target_room = r_chkA; { static char l[96]; sprintf(l, "You have Level %d. Leave Light Containment through Checkpoint A.", P.card); return l; }
     }
     if (z == 1) {
         if (!P.seen_east) {
