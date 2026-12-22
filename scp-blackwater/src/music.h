@@ -1,6 +1,6 @@
 /* The score: one track at a time, cross-faded. What is after you decides what plays. */
 static int mus_v = -1, mus_out = -1, mus_id;
-static float mus_vol, mus_out_vol, mus_level = 1.0f;
+static float mus_vol, mus_out_vol, mus_level = 1.0f, music_peek;
 static void music_want(const char *name, float vol, float dt) {
     int id = name ? S(name) : 0;
     if (id != mus_id || (id && !snd_playing(mus_v))) {
@@ -22,7 +22,7 @@ static void music_update(float dt) {
     if (state == ST_TITLE) { music_want("m_menu", 0.5f, dt); chase = NULL; return; }
     if (state == ST_WIN) { music_want("m_end", 0.6f, dt); chase = NULL; return; }
     if (state == ST_DEAD) { music_want(NULL, 0, dt); chase = NULL; return; }
-    if (state == ST_PAUSE) { if (mus_v >= 0) snd_set_vol(mus_v, mus_vol * 0.4f); return; }
+    if (state == ST_PAUSE) { if (mus_v >= 0) snd_set_vol(mus_v, 0.27f * mus_level); return; }
     if (pd_on || P.pd_timer > 0) { music_want(pd_on && pd_throne > 0 ? "m_pdt" : "m_pd", 0.55f, dt); chase = NULL; return; }
     if (n096->alive && n096->state == 2) t = "m_096c", v = 0.7f;
     else if (n096->alive && n096->state == 1) t = "m_096a", v = 0.65f;

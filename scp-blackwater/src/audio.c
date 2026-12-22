@@ -126,6 +126,8 @@ int snd_debug_active(char *buf) {
     for (k = 0; k < VOICES; k++) if (voices[k].active) { n++; sprintf(buf + strlen(buf), "[%s v%.2f p%d/%d] ", snames[voices[k].snd], voices[k].vol, voices[k].pos, sounds[voices[k].snd].len); if (strlen(buf) > 900) break; }
     return n;
 }
+static int frozen, frozen_keep = -1;   /* while paused: only the kept voice (if any) goes on, the rest wait where they are */
+void snd_freeze(int on, int keep) { frozen = on; frozen_keep = keep; }
 void snd_mix(short *out, int frames) {
     static int acc[4096 * 2];
     int i, k;
@@ -134,7 +136,7 @@ void snd_mix(short *out, int frames) {
         Voice *v = &voices[k];
         Sound *s;
         int lv, rv;
-        if (!v->active) continue;
+        if (!v->active || (frozen && (frozen_keep < 0 || k != (frozen_keep & 0xff)))) continue;
         s = &sounds[v->snd];
         lv = (int)(v->lv * snd_master * 256); rv = (int)(v->rv * snd_master * 256);
         if (s->stream) {

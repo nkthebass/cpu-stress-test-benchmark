@@ -39,8 +39,8 @@ the film grain or the darkened screen edges (the flashlight beam stays).
    their level (the reader lamp is green when yours is enough).
 4. Find **SCP-914** (Lab 02, east Light Containment). Put your card in the intake,
    turn the dial to FINE (it starts on 1:1) and wind the key: the card comes back one
-   level higher. Do it until you have **Level 3** for **Checkpoint A**. The Admin
-   offices keep an **S-NAV** (full site map). 173 will find you again on the way.
+   level higher. Do it until you have **Level 3** for **Checkpoint A**. An **S-NAV** (full
+   site map) lies somewhere in the offices, stores, archive or break room; it moves every run. 173 will find you again on the way.
 5. Heavy Containment is in lockdown. The only way east is through **SCP-096's** room,
    and its doors are sealed: release them from the **Maintenance tunnel** in the far
    west, past SCP-106's pit. Then walk behind 096 and never look at its face.
@@ -53,7 +53,8 @@ the film grain or the darkened screen edges (the flashlight beam stays).
    **Gate B** (rail).
 
 Nine-Tailed Fox come in about seven minutes into the breach, and a second team later.
-They search the rooms around you and shoot Class-D on sight. Some guards survive the
+They search the rooms around you and shoot Class-D on sight. Once you reach the Entrance Zone with
+a Level 5 card they hold the gates instead, each soldier walking a beat with gaps in between. Some guards survive the
 breach and keep walking their beat. Guards and soldiers see a cone in front of them (shorter in
 the dark or when you crouch, longer if your flashlight is on) and hear running and gunfire. An
 eye opens on screen as they notice you. Break line of sight and they search where they last saw you.
@@ -106,11 +107,14 @@ pit (Gate A) and whether you made a deal with SCP-079 (Gate B).
 - **SCP-079** is in the door system: it locks doors near you, throws them open, cuts the
   lights and talks over the PA. With main power back it will offer to lift the lockdown
   itself, which saves finding the Level 4 card.
+- **One at a time:** SCP-173, SCP-106 and SCP-079 wait for each other. While one is after you, the
+  others hold off, and you get a short breather afterwards.
 - **They fight each other:** guards and soldiers shoot 049-2 and 939, hold 173 still by watching
   it (until they blink), and run from 049 and 106. The SCPs kill them too, and 049 raises the dead.
 - **SCP-914**: ROUGH and COARSE break things down, 1:1 swaps, FINE improves (a card
   goes up one level, a first aid kit becomes two), VERY FINE is unpredictable.
-  Keycards, first aid kits, P90 magazines and the S-NAV can go in.
+  Keycards, first aid kits, P90 magazines and the S-NAV can go in. Magazines and kits it has
+  already multiplied can't be multiplied again.
 - **SCP-1162** gives you something for something; reach in with nothing and it takes
   blood. **SCP-012** pulls you toward it. **SCP-035** asks to be worn. Don't.
 - The **Tesla gate** fires on a 4-second cycle while main power is on.

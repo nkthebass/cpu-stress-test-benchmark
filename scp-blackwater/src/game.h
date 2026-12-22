@@ -54,6 +54,7 @@ void  snd_set_vol(int voice, float vol);
 void  snd_stop(int voice);
 int   snd_playing(int voice);
 void  snd_stop_all(void);
+void  snd_freeze(int on, int keep);
 void  snd_listener(V3 pos, float yaw);
 void  snd_update(void);
 void  snd_mix(short *out, int frames);       /* stereo 22050 */

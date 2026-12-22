@@ -8,7 +8,7 @@ static SaveBit save_bits[] = {
     SV(game_time), SV(power_time), SV(breached), SV(breach_at), SV(intro), SV(intro_t), SV(pa_cd), SV(pa_step), SV(rooms_crossed), SV(ambient_fade),
     SV(gen_on), SV(tesla_t), SV(amb_cd), SV(s079_cd), SV(s106_cd), SV(mtf_cd), SV(alarm_left), SV(s035_cd), SV(mtf_spawned), SV(exciter_on), SV(r_l4), SV(r_l5),
     SV(s173_met), SV(s173_hcz), SV(s173_cd), SV(s173_unseen), SV(last_room), SV(pd_from), SV(s914_setting), SV(card_item), SV(s914_kind), SV(s914_val), SV(s914_run), SV(s1162_cd),
-    SV(s106_done), SV(s106_first), SV(s079_deal), SV(s079_talk), SV(ev_dark), SV(mtf_line173), SV(femur_t),
+    SV(s106_done), SV(s106_first), SV(s079_deal), SV(s079_talk), SV(ev_dark), SV(mtf_line173), SV(femur_t), SV(gate_team),
 };
 #define NSAVE (int)(sizeof save_bits / sizeof save_bits[0])
 static const Model *const *save_models(int *n) {
