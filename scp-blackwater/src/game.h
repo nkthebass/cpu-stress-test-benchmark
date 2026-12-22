@@ -43,8 +43,8 @@ void *plat_read_file(const char *path, int *size);
 void  plat_lock_audio(int lock);
 
 /* ---------------- audio (audio.c) ---------------- */
-typedef struct { short *data; int len; } Sound;
-#define MAX_SOUNDS 160
+typedef struct { short *data; int len; void *stream; } Sound;   /* stream: music, decoded as it plays */
+#define MAX_SOUNDS 256
 int   snd_load(const char *name);            /* name without extension, returns id or 0 */
 int   snd_find(const char *name);
 int   snd_play(int id, float vol, float pan, int loop);      /* 2D, returns voice handle */
@@ -157,6 +157,7 @@ int   door_exit_ok(int d, int from, int came_from);  /* a shut door with an exit
 void  reach_flood(int from, int card, int came_from); /* where the player can get to with this card */
 int   reach_has(int room);
 void  world_draw(V3 eye, float yaw);
+int   room_visible(int r);
 void  doors_update(float dt);
 void  door_draw_all(V3 eye);
 void  window_draw_all(V3 eye);

@@ -21,7 +21,8 @@ It works on Windows XP SP2/SP3 and on every later 32- or 64-bit Windows.
 | Left mouse / R | fire / reload the P90 |
 | H | heal: first aid kit, or an SCP-500 pill when badly hurt |
 | M or Tab | map (the full site map needs an S-NAV) |
-| Esc | pause (+/- change mouse sensitivity) |
+| F5 | save (after the breach, when nothing dangerous is near) |
+| Esc | pause: sensitivity, brightness, music, quit |
 | Alt+Enter or F11 | fullscreen |
 
 On a slow graphics chip, run `Blackwater.exe -low`: it starts in an 800x600 window without
@@ -53,9 +54,21 @@ the film grain or the darkened screen edges (the flashlight beam stays).
 
 Nine-Tailed Fox come in about seven minutes into the breach, and a second team later.
 They search the rooms around you and shoot Class-D on sight. Some guards survive the
-breach and keep walking their beat.
+breach and keep walking their beat. Guards and soldiers see a cone in front of them (shorter in
+the dark or when you crouch, longer if your flashlight is on) and hear running and gunfire. An
+eye opens on screen as they notice you. Break line of sight and they search where they last saw you.
 
-Press **B** on the title screen to skip the opening and start at the breach.
+Press **B** on the title screen to skip the opening and start at the breach, and **D** to
+change the class: **Safe** (less damage, longer gaps between visits), **Euclid**, or
+**Keter** (faster SCPs, sharper guards, no quicksaves).
+
+**Saving:** the game saves by itself at milestones and every few minutes, but only when
+nothing dangerous is near, and F5 saves on demand. Dying loads the last save; **C** on the title
+continues it. The save is `blackwater.sav` next to the exe. A new version of the game may refuse
+an old save.
+
+**Endings:** there are two per gate. Which one you get depends on whether SCP-106 is back in its
+pit (Gate A) and whether you made a deal with SCP-079 (Gate B).
 
 **The site** has three zones, south to north:
 
@@ -80,14 +93,21 @@ Press **B** on the title screen to skip the opening and start at the breach.
   while it is close, it snaps your neck.
 - **SCP-106** comes up through the floor a few minutes into the breach and every
   few minutes after. It walks through walls. If it catches you, it drags you into
-  its pocket dimension and you come out hurt somewhere else in the same zone.
+  its pocket dimension: a small maze where you slowly rot. One of two pools is the way out
+  (listen for the ventilation fan), a third lies across a void, and something on a throne
+  wants you to kneel. The **Femur breaker** beside its pit recontains it for good, if you
+  survive the half minute it takes.
 - **SCP-049** speaks when it sees you, follows you through doors, and its touch
   kills. People it reaches rise as **049-2**, which can be shot.
 - **SCP-096** sits crying with its face to the wall. If its *face* is on screen, it is
   distressed for about 25 s, then charges at you through every door. Don't look.
 - **SCP-939** is blind and hunts by sound; crouching is silent. It calls out in the
   voices of its victims.
-- **SCP-079** is in the door system: it locks doors near you and talks over the PA.
+- **SCP-079** is in the door system: it locks doors near you, throws them open, cuts the
+  lights and talks over the PA. With main power back it will offer to lift the lockdown
+  itself, which saves finding the Level 4 card.
+- **They fight each other:** guards and soldiers shoot 049-2 and 939, hold 173 still by watching
+  it (until they blink), and run from 049 and 106. The SCPs kill them too, and 049 raises the dead.
 - **SCP-914**: ROUGH and COARSE break things down, 1:1 swaps, FINE improves (a card
   goes up one level, a first aid kit becomes two), VERY FINE is unpredictable.
   Keycards, first aid kits, P90 magazines and the S-NAV can go in.

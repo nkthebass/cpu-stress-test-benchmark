@@ -112,7 +112,7 @@ HCZ_LEGEND = {
     's': ('H', 'Supply room', 'open'),
     'a': ('H', 'Medical bay', 'open'),
     'Z': ('C', 'Checkpoint B', None),         # placeholder, the real one is in the EZ legend
-    'S': ('H', 'SCP-079 chamber', 'k4'),
+    'S': ('H', 'SCP-079 chamber', 'k3'),
     'H': ('H', 'Heavy armory', 'k4'),
     'E': ('H', 'SCP-106 Pressure pit', 'k3'),
     'f': ('H', 'Femur breaker', 'k3'),

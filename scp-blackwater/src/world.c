@@ -1469,6 +1469,25 @@ static void room_paint(void) {
     else if (name_has(r, "Checkpoint")) add_paint(R->x0, cz - 0.15f, R->x1, cz + 0.15f, T_amber, 0.6f);
     else if (name_has(r, "035")) paint_frame(cx - 1.4f, cz - 1.4f, cx + 1.4f, cz + 1.4f, 0.15f, T_hazard, 0.9f);
     else if (name_has(r, "096")) { paint_frame(cx - 0.8f, cz - 0.8f, cx + 0.8f, cz + 0.8f, 0.1f, T_dark, 1); add_paint(cx - 0.7f, cz - 0.7f, cx + 0.7f, cz + 0.7f, T_grate, 1); }
+    else if (name_has(r, "106 Pressure")) {   /* the black sump under the hanging cell */
+        paint_frame(cx - 4.3f, cz - 3.3f, cx + 4.3f, cz + 3.3f, 0.3f, T_hazard, 0.9f);
+        add_paint(cx - 4.0f, cz - 3.0f, cx + 4.0f, cz + 3.0f, T_dark, 0.45f);
+        add_paint(cx - 2.6f, cz - 1.9f, cx + 2.6f, cz + 1.9f, T_grate, 0.8f);
+    }
+    else if (name_has(r, "Femur")) {
+        paint_frame(cx - 4.0f, cz + 1.1f, cx - 0.8f, cz + 4.1f, 0.16f, T_hazard, 0.9f);
+        add_paint(cx - 3.84f, cz + 1.26f, cx - 0.96f, cz + 3.94f, T_flesh, 0.35f);
+    }
+    else if (name_has(r, "049 chamber")) {
+        paint_frame(cx - 1.8f, cz + 0.6f, cx + 1.4f, cz + 4.0f, 0.1f, T_suit, 0.6f);
+        add_paint(cx - 1.7f, cz + 0.7f, cx + 1.3f, cz + 3.9f, T_wallpale, 0.55f);
+    }
+    else if (name_has(r, "173 chamber")) {   /* the line nobody crosses, and where the Class-D stand */
+        int i;
+        add_paint(R->x0, cz - 0.75f, R->x1, cz - 0.5f, T_hazard, 0.9f);
+        paint_frame(cx - 1.7f, cz - 4.4f, cx + 1.7f, cz - 1.4f, 0.12f, T_red, 0.7f);
+        for (i = -1; i <= 1; i++) paint_frame(cx + i * 2.2f - 0.4f, cz + 0.8f, cx + i * 2.2f + 0.4f, cz + 1.6f, 0.07f, T_amber, 0.8f);
+    }
     /* the stains in the 173 and 106 chambers are blended splats, drawn by the game */
 }
 
@@ -1683,11 +1702,57 @@ static void furnish_chamber(int r) {   /* containment: bare floor, hard walls */
     d_vent(0, cx, 2.9f); d_vent(3, cz - 2.5f, 2.9f); d_vent(2, cz + 2.5f, 2.9f);
     d_plate(1, cx - 2.4f, 1.6f, 0.8f, 0.45f, T_hazard);
     if (name_has(r, "049")) {   /* its "surgery" */
+        {   /* the operating table under a surgical lamp, and what it has done there */
+            float tx = cx - 0.2f, tz = cz + 2.3f;
+            Box2 b; b.x0 = tx - 0.45f; b.x1 = tx + 0.45f; b.z0 = tz - 1.05f; b.z1 = tz + 1.05f; b.glass = 0;
+            if (claim_box(&b, 1.0f, SOLID | SHADOW | FORCE)) {
+                int i;
+                geo_box(v3(tx - 0.12f, 0, tz - 0.3f), v3(tx + 0.12f, 0.78f, tz + 0.3f), T_dark, 1, 1.3f);
+                geo_box(v3(tx - 0.4f, 0, tz - 0.5f), v3(tx + 0.4f, 0.06f, tz + 0.5f), T_steel, 1, 0.9f);
+                geo_box(v3(tx - 0.42f, 0.78f, tz - 1.02f), v3(tx + 0.42f, 0.86f, tz + 1.02f), T_steel, 1, 1.2f);
+                geo_box(v3(tx - 0.36f, 0.86f, tz - 0.95f), v3(tx + 0.36f, 0.92f, tz + 0.95f), T_sheet, 1, 0.75f);
+                for (i = 0; i < 3; i++) geo_box(v3(tx - 0.43f, 0.9f, tz - 0.7f + i * 0.62f), v3(tx + 0.43f, 0.935f, tz - 0.62f + i * 0.62f), T_tan, 1, 0.7f);
+                cyl(tx, tz, 2.62f, WALL_H, 0.045f, T_steel, 1, 0);
+                cyl(tx, tz, 2.42f, 2.62f, 0.42f, T_steel, 1.1f, 1);
+                {
+                    V3 q[4];
+                    q[0] = v3(tx - 0.27f, 2.41f, tz - 0.27f); q[1] = v3(tx + 0.27f, 2.41f, tz - 0.27f); q[2] = v3(tx + 0.27f, 2.41f, tz + 0.27f); q[3] = v3(tx - 0.27f, 2.41f, tz + 0.27f);
+                    geo_emit(q, tex_white, 1.6f, 1.55f, 1.35f);
+                }
+            }
+            p_iv(tx + 0.95f, tz + 0.6f);
+        }
         if (p_bed(wallf(2, cz + 3.6f), T_stained)) p_iv(R->x0 + 0.5f, cz + 2.6f);
+        for (x = -1.1f; x < 1.2f; x += 0.75f) d_poster(3, cz + x);
         p_desk(wallf(1, R->x1 - 2.0f), D_NOCHAIR, 0);
         p_labbench(wallf(2, cz - 2.6f), 2.2f, 4);
         p_shelf(wallf(1, R->x0 + 1.4f), 1, 0);
     } else if (name_has(r, "106")) {
+        /* the lead-lined cell hangs over a black sump, between four magnet towers */
+        {
+            int i;
+            Box2 b; b.x0 = cx - 1.5f; b.x1 = cx + 1.5f; b.z0 = cz - 1.2f; b.z1 = cz + 1.2f; b.glass = 0;
+            if (claim_box(&b, 3.0f, SOLID | SHADOW | FORCE)) {
+                geo_box(v3(cx - 1.5f, 0.35f, cz - 1.2f), v3(cx + 1.5f, 0.6f, cz + 1.2f), T_lead, 1, 1.0f);
+                geo_box(v3(cx - 1.4f, 0.6f, cz - 1.1f), v3(cx + 1.4f, 2.7f, cz + 1.1f), T_stained, 0.8f, 0.42f);
+                geo_box(v3(cx - 1.5f, 2.7f, cz - 1.2f), v3(cx + 1.5f, 2.95f, cz + 1.2f), T_lead, 1, 1.0f);
+                for (i = 0; i < 4; i++) {
+                    float sx = i & 1 ? 1.0f : -1.0f, sz = i & 2 ? 1.0f : -1.0f;
+                    geo_box(v3(cx + sx * 1.38f - 0.14f, 0.35f, cz + sz * 1.08f - 0.14f), v3(cx + sx * 1.38f + 0.14f, 2.95f, cz + sz * 1.08f + 0.14f), T_steel, 1, 0.9f);
+                    cyl(cx + sx * 1.1f, cz + sz * 0.85f, 2.95f, WALL_H, 0.07f, T_steel, 1, 0);
+                    cyl(cx + sx * 1.1f, cz + sz * 0.85f, 0, 0.35f, 0.09f, T_dark, 1, 0);
+                }
+            }
+            for (i = 0; i < 4; i++) {   /* magnet towers: a core with copper windings */
+                float mx = cx + (i & 1 ? 3.45f : -3.45f), mz = cz + (i & 2 ? 2.45f : -2.45f), y;
+                Box2 m; m.x0 = mx - 0.42f; m.x1 = mx + 0.42f; m.z0 = mz - 0.42f; m.z1 = mz + 0.42f; m.glass = 0;
+                if (!claim_box(&m, 3.0f, SOLID | SHADOW | FORCE)) continue;
+                geo_box(v3(mx - 0.42f, 0, mz - 0.42f), v3(mx + 0.42f, 0.3f, mz + 0.42f), T_steel, 1, 0.8f);
+                cyl(mx, mz, 0.3f, WALL_H, 0.2f, T_dark, 1.3f, 0);
+                for (y = 0.45f; y < 2.7f; y += 0.42f) { geo_tint(1.1f, 0.6f, 0.32f); cyl(mx, mz, y, y + 0.27f, 0.37f, T_steel, 1.1f, 1); geo_tint(1, 1, 1); }
+                pipe_run(v3(mx, 3.15f, mz), v3(cx, 3.15f, mz), 0.05f, T_dark, 1.4f);
+            }
+        }
         for (z = R->z0 + 1.0f; z < R->z1 - 1; z += 3.2f) { d_risers(2, z); d_risers(3, z + 1.2f); }
         for (x = R->x0 + 1.5f; x < R->x1 - 1; x += 2.8f) d_plate(0, x, 1.2f, 0.9f, 0.6f, T_stained);
     } else if (name_has(r, "Femur")) {   /* the press */
@@ -1700,6 +1765,10 @@ static void furnish_chamber(int r) {   /* containment: bare floor, hard walls */
             geo_box(v3(px - 0.65f, 0, pz - 0.5f), v3(px + 0.65f, 0.7f, pz + 0.5f), T_steel, 1, 0.9f);
             geo_box(v3(px - 0.55f, 1.55f, pz - 0.4f), v3(px + 0.55f, 1.85f, pz + 0.4f), T_lead, 1, 1.2f);
             cyl(px, pz, 1.85f, 2.5f, 0.12f, T_steel, 1, 0);
+            geo_box(v3(px - 0.3f, 0.7f, pz - 0.44f), v3(px + 0.3f, 0.78f, pz + 0.44f), T_stained, 1, 1);
+            geo_box(v3(px - 0.45f, 0.78f, pz - 0.3f), v3(px + 0.45f, 0.83f, pz - 0.22f), T_tan, 1, 0.7f);
+            geo_box(v3(px - 0.45f, 0.78f, pz + 0.22f), v3(px + 0.45f, 0.83f, pz + 0.3f), T_tan, 1, 0.7f);
+            for (x = -1; x <= 1; x += 2) { cyl(px + x * 0.45f, pz, 2.85f, WALL_H, 0.08f, T_steel, 1, 0); geo_tint(1.5f, 0.78f, 0.38f); cyl(px + x * 0.45f, pz, 2.95f, 3.3f, 0.16f, T_steel, 1.1f, 1); geo_tint(1, 1, 1); }
         }
         p_console(wallf(3, cz + 1.0f), 1.6f, 0);
     } else if (name_has(r, "079")) {
@@ -2607,6 +2676,8 @@ static void vis_update(V3 eye) {
         }
     }
 }
+
+int room_visible(int r) { return r < 0 || vmark[r] == vframe; }   /* was it drawn this frame? */
 
 /* ---------------- drawing ---------------- */
 void world_draw(V3 eye, float yaw) {

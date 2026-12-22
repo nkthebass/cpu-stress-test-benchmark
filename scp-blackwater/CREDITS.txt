@@ -18,10 +18,13 @@ Models (data/models) and sounds (data/sfx)
   Converted (re-sampled, re-posed, animation baked) by tools/convert_models.py and
   the ffmpeg step in README.md. Full contributor list: third_party/SCPCB_Credits.txt
     scp049, scp096, scp106, scp939, guard, classd models and textures, and the
-    scientist skin (researchers use the classd rig with it; MTF reuse the guard rig
-    and 049-2 the classd rig, tinted)
+    scientist skin (researchers use the classd rig with it), mtf (MTF2.b3d) and
+    zombie (zombie1.b3d, SCP-049-2)
     p90: the P90 carried by the MTF model, levelled for first person
     every .ogg in data/sfx (doors, steps, alarms, SCP voices, MTF radio, ambience)
+    music: data/sfx/m_*.ogg, the game's soundtrack. m_lcz is an excerpt of "The Dread"
+    by Kevin MacLeod (incompetech.com), CC BY 3.0; the others are by the contributors
+    listed under Sound Effects and Music in third_party/SCPCB_Credits.txt
     (including SCP-914's machine sounds and the light surge / blackout sounds used
     in the opening). The opening's dialogue is written for this game and only shown
     as subtitles; none of SCP - Containment Breach's voiced intro is used.

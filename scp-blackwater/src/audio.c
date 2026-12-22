@@ -37,6 +37,13 @@ int snd_load(const char *name) {
     sprintf(path, "sfx/%s.ogg", name);
     buf = plat_read_file(path, &size);
     if (!buf) return 0;
+    if (!strncmp(name, "m_", 2) || !strcmp(name, "femur") || !strcmp(name, "pd_voices")) {   /* music stays compressed: quicker to load and far less memory */
+        stb_vorbis *v = stb_vorbis_open_memory((unsigned char *)buf, size, NULL, NULL);
+        if (!v) { free(buf); return 0; }
+        sounds[nsounds].stream = v; sounds[nsounds].data = NULL; sounds[nsounds].len = 0;
+        strncpy(snames[nsounds], name, 31);
+        return nsounds++;   /* buf stays: the decoder reads from it */
+    }
     n = stb_vorbis_decode_memory((unsigned char *)buf, size, &ch, &rate, &out);
     free(buf);
     if (n <= 0) return 0;
@@ -77,6 +84,10 @@ static int start(int id, float vol, float pan, int loop, int positional, V3 at, 
     Voice *v;
     if (id <= 0 || id >= nsounds) return -1;
     plat_lock_audio(1);
+    if (sounds[id].stream) {   /* one decoder, so one voice at a time */
+        for (i = 0; i < VOICES; i++) if (voices[i].active && voices[i].snd == id) voices[i].active = 0;
+        stb_vorbis_seek_start((stb_vorbis *)sounds[id].stream);
+    }
     i = alloc_voice(); v = &voices[i];
     memset(v, 0, sizeof *v);
     v->snd = id; v->loop = loop; v->active = 1; v->base = vol; v->vol = vol; v->pan = pan;
@@ -126,6 +137,18 @@ void snd_mix(short *out, int frames) {
         if (!v->active) continue;
         s = &sounds[v->snd];
         lv = (int)(v->lv * snd_master * 256); rv = (int)(v->rv * snd_master * 256);
+        if (s->stream) {
+            static short tmp[4096];
+            int got = 0, tries = 0;
+            while (got < frames) {
+                int n = stb_vorbis_get_samples_short_interleaved((stb_vorbis *)s->stream, 1, tmp + got, frames - got);
+                if (n > 0) { got += n; tries = 0; continue; }
+                if (!v->loop || tries++) { v->active = 0; break; }
+                stb_vorbis_seek_start((stb_vorbis *)s->stream);
+            }
+            for (i = 0; i < got; i++) { acc[i*2] += (tmp[i] * lv) >> 8; acc[i*2+1] += (tmp[i] * rv) >> 8; }
+            continue;
+        }
         for (i = 0; i < frames; i++) {
             int smp;
             if (v->pos >= s->len) {

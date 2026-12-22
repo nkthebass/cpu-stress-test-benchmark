@@ -10,8 +10,7 @@ SRC = sys.argv[1]           # .../scpcb/GFX/npcs
 OUT = sys.argv[2]           # data dir
 os.makedirs(OUT + '/models', exist_ok=True); os.makedirs(OUT + '/textures', exist_ok=True)
 
-# MTF2.b3d and zombie1.b3d are left out: their rigs contain duplicate skeletons and
-# weights over 1, and bake into garbage. MTF and 049-2 reuse the guard / D-class rigs.
+# MTF2.b3d and zombie1.b3d are authored lying down (see PRE), like SCP-939.
 # name: (file, target height m, clips [(name, first, last, nframes, fps, loop)], keep brushes or None, texsize)
 MODELS = {
  'scp049': ('scp-049.b3d', 1.95, [('idle',269,345,6,4,1),('walk',358,393,10,9,1),('grab',537,600,8,8,0)], None, 256),
@@ -20,6 +19,8 @@ MODELS = {
  'scp939': ('scp-939.b3d', 1.35, [('idle',290,405,6,3,1),('walk',644,683,10,9,1),('run',449,464,6,14,1),('attack',18,68,8,12,0)], None, 256),
  'guard':  ('guard.b3d', 1.82, [('walk',1,38,10,9,1),('run',39,76,8,12,1),('idle',77,201,6,3,1),('aim',302,344,4,4,1)], None, 256),
  'classd': ('classd.b3d', 1.78, [('idle',320,320,1,1,1),('walk',236,260,8,9,1),('run',301,319,6,12,1)], None, 256),
+ 'mtf':    ('MTF2.b3d', 1.86, [('idle',962,1259,5,2,1),('walk',488,522,10,11,1),('aim',346,351,1,1,1),('dead',532,532,1,1,1)], None, 512),
+ 'zombie': ('zombie1.b3d', 1.84, [('idle',778,926,5,2,1),('walk',936,1017,10,8,1),('attack',2,65,8,9,1),('rise',155,682,16,4,0),('dead',777,777,1,1,1)], None, 512),
  # SCP:CB's own 173 model. Private builds only: its likeness comes from Izumi Kato's
  # "Untitled 2004", so the file is kept out of git (see .gitignore).
  'scp173': ('173_2.b3d', 2.05, [('idle',None,None,1,1,1)], None, 512),
@@ -28,7 +29,7 @@ MODELS = {
 }
 
 SCALE_REF = {'scp096': 'walk'}
-PRE = {'scp939': lambda v: (v[0], v[2], -v[1])}   # CB: RotateEntity obj, pitch-90
+PRE = {k: (lambda v: (v[0], v[2], -v[1])) for k in ('scp939', 'mtf', 'zombie')}   # CB: RotateEntity obj, pitch-90
 
 def texfile(b, brush_id):
     if brush_id < 0 or brush_id >= len(b.brushes): return None
@@ -41,12 +42,13 @@ def convert_texture(name, size):
     dst = OUT + '/textures/' + base + '.tga'
     if not os.path.exists(dst):
         src = None
+        name = {'helmet.jpg': 'helmet_guard.jpg'}.get(name.lower(), name)
         for cand in os.listdir(SRC):
             if cand.lower() == name.lower(): src = SRC + '/' + cand
         if not src:
             print('  missing texture', name); return None
         im = Image.open(src).convert('RGB').resize((size, size), Image.LANCZOS)
-        im.save(dst)
+        im.save(dst, compression='tga_rle')
     return base
 
 def convert(name, spec):
